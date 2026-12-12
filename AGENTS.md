@@ -63,7 +63,7 @@ In dieser Reihenfolge:
 3. [`spec/architecture.md`](spec/architecture.md) — Komponenten- und Sequenzsicht.
 4. [`docs/plan/adr/`](docs/plan/adr/) — ADR-Verzeichnis und -Index.
 5. [`docs/plan/planning/in-progress/roadmap.md`](docs/plan/planning/in-progress/roadmap.md) — Wellen-Sequenz.
-6. `docs/user/*` *(falls vorhanden)* — Operations, Quality, Releasing. <!-- d-check:ignore (Verzeichnis optional; entlinkt, da im frischen Repo selten vorhanden) -->
+6. `docs/user/*` *(falls vorhanden)* — Operations, Quality, Releasing. <!-- d-check:ignore (Verzeichnis optional) -->
 7. [`README.md`](README.md) — Projekt-Überblick.
 8. **AGENTS.md (diese Datei).**
 9. [`harness/README.md`](harness/README.md) — Harness-Einstieg.
@@ -72,19 +72,18 @@ In dieser Reihenfolge:
 
 
 
-### 3.1 Docker-only
+### 3.1 Umgebungs-Zusage
 
+Alles läuft über `make`. Träger der Umgebungs-Zusage sind Tool-Pins und der
+Tool-/Versions-Check `make environment-check`; sein Inventar ist
+`tools/harness/environment-inventory.txt`. Docker ist für `make gates` nicht
+erforderlich.
 
+**Falsch:** ein Werkzeug voraussetzen, das nicht im Inventar steht.
+**Richtig:** das Werkzeug ins Inventar aufnehmen, dann `make environment-check`.
 
-Kein lokales <venv/SDK/Toolchain-Install>. Alles läuft über `make`
-(das Docker nutzt). Der Host braucht mindestens Docker und `make`; führt das
-Repo einen Tool-/Versions-Check, nennt dessen Inventar den Rest (Pfad in
-`harness/sensors/environment-check.md`).
-
-**Falsch:** <z.B. `pip install ...`>
-**Richtig:** <z.B. `<make-target>`>
-
-**Begründung:** Toolchain-Reproduzierbarkeit — Docker ist hier der Träger der Umgebungs-Zusage (Baseline-Regelwerk `modul-14-docker-harness.md`).
+**Begründung:** Baseline-Regelwerk `modul-14-docker-harness.md`
+§Die Umgebungs-Zusage — Anforderung vor Träger.
 
 ### 3.2 Suppression-Verbot
 
