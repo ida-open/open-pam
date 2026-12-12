@@ -20,7 +20,15 @@ scan:
   # Bootstrap dem Repo und bleiben trotzdem ungeprueft, ein Verweis darin faellt keinem Modul
   # auf). Daneben liegen dort das Sprachskelett-Staging und der Zustands-Bereich .harness/state/.
   ignore: ["**/*.template.md", ".tmp/**", ".claude/worktrees/**", ".harness/**"]
-modules: [links, anchors, ids, matrix, codepaths, spans, planning, structure, targets]
+modules: [links, anchors, ids, matrix, codepaths, spans, planning, structure, targets, linelength]
+
+# linelength (Teil von make docs-check, Modul in modules:):
+# keine Zeile einer Markdown-Datei der Scan-Menge hat mehr als 120 Zeichen. exempt-paths nimmt die Datei
+# aus, die das Werkzeug ai-harness-init bei jedem Lauf neu schreibt, und die Rollen-Typen und Workflow-Commands
+# unter .claude/, die der Bootstrap aus seinen Vorlagen ablegt: ihre description steht im Frontmatter in einer Zeile.
+linelength:
+  max-chars: 120
+  exempt-paths: ["harness/mk/ai-harness-init.md", ".claude/**"]
 ids:
   patterns:
     - {regex: 'ADR-([A-Z]+-)?\d{4}', target: docs/plan/adr/, link-policy: always}
