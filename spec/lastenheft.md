@@ -695,8 +695,8 @@ ausdrücklich autorisierten und sicher ausführbaren Kompensationen; fehlgeschla
 ### LH-RB-04 — Lizenz und Datenschutz
 
 - **Art:** rechtlich
-- **Vorgabe:** Permissive Open-Source-Lizenz; konkrete Lizenz und Aufbewahrungsfristen vor Annahme beziehungsweise
-  produktiver Nutzung festlegen.
+- **Vorgabe:** Open PAM wird unter der MIT-Lizenz veröffentlicht. Aufbewahrungsfristen sind vor produktiver Nutzung
+  festzulegen.
 - **Nachweis:** Lizenzprüfung und dokumentierte Datenschutzvorgaben.
 
 ## 5. Globale Out-of-Scope-Punkte
