@@ -548,10 +548,23 @@ für unterschiedliche Fähigkeitsprofile, insbesondere Identitäts-, Ressourcen-
 Grant-Verwaltung, absolute Ablaufdurchsetzung, Sitzungsbeobachtung, Aufzeichnung, Beendigung, Credential-Rotation,
 dynamische Credentials, Widerruf, Operationsbegrenzung und Abgleich. Nicht jede Fähigkeit ist für jeden Adapter
 verpflichtend; nicht unterstützte erforderliche Fähigkeiten führen zur Abweisung statt zu wirkungslosen
-Implementierungen. Das veröffentlichte Testkit (Technology Compatibility Kit, TCK) erlaubt externen Adapterprojekten,
-die für ihre deklarierten Fähigkeiten einschlägigen gemeinsamen Verträge reproduzierbar zu prüfen. Produktspezifische
-API-Abbildungen, unterstützte Versionen und reale Integrationsnachweise liegen bei den Adapterprojekten. Simulierte
-Ziele belegen Framework-Verhalten, nicht die tatsächliche Durchsetzung in einem realen Produkt.
+Implementierungen. Eine Komposition betreibt mehrere unterschiedliche Adapter und mehrere Instanzen desselben Adapters
+gleichzeitig. Eine Adapterinstanz bedient genau eine Zielinstanz für genau einen Mandanten mit eigener Konfiguration und
+eigenen technischen Zugangsdaten; Instanzen verschiedener Adapter dürfen dieselbe Zielinstanz bedienen. Jede Zielbindung
+ist ausdrücklich genau einer Adapterinstanz zugeordnet; die Zuordnung wird nicht aus Fähigkeiten oder Zielmerkmalen
+abgeleitet. Benötigt ein Grant Fähigkeiten mehrerer Adapter, nutzt er mehrere Zielbindungen. Fehlt die Zuordnung, ist
+sie nicht eindeutig oder gehören Adapterinstanz und Zielbindung zu verschiedenen Mandanten, wird die Zielbindung nicht
+freigegeben. Fähigkeiten werden je Zielbindung und Operation nachgewiesen. Ausfall, Sperre oder Drift einer
+Adapterinstanz wirken nur auf deren Zielbindungen; Ausfall oder Drift einer Zielinstanz wirken auf alle Zielbindungen
+dieser Zielinstanz. Operationen werden nicht an eine andere Instanz umgeleitet. Diese Isolation ist logisch; die
+Erschöpfung gemeinsamer Ressourcen der Komposition durch Adaptercode ist nicht abgedeckt. Ein Adapter wird über eine
+versionsunabhängige, an seine Herkunft gebundene Adapterkennung bestimmt. Von einem Adapter ist in einer Komposition
+genau eine Version eingebunden, auch in gemeinsamen Kompositionen mit anderen Domänen; ein Versionswechsel stellt alle
+Instanzen dieses Adapters gemeinsam um und folgt den Regeln des Adapterwechsels. Das veröffentlichte Testkit (Technology
+Compatibility Kit, TCK) erlaubt externen Adapterprojekten, die für ihre deklarierten Fähigkeiten einschlägigen
+gemeinsamen Verträge reproduzierbar zu prüfen. Produktspezifische API-Abbildungen, unterstützte Versionen und reale
+Integrationsnachweise liegen bei den Adapterprojekten. Simulierte Ziele belegen Framework-Verhalten, nicht die
+tatsächliche Durchsetzung in einem realen Produkt.
 
 **Akzeptanzkriterien:**
 
@@ -572,8 +585,31 @@ Ziele belegen Framework-Verhalten, nicht die tatsächliche Durchsetzung in einem
 - **Negative (unbelegte Fähigkeit):** Gegeben: Ein Adapter deklariert eine zwingend erforderliche Fähigkeit ohne
   geeigneten Nachweis. Wenn: die produktive Zielbindung freigegeben werden soll. Dann: die betroffene Freigabe wird
   verweigert.
+- **Happy Path (Parallelbetrieb):** Gegeben: Vier Adapterinstanzen eines Mandanten sind eingebunden: zwei Instanzen
+  desselben Credential-Adapters für die getrennten Zielinstanzen A und B, eine Instanz eines Sitzungsadapters für
+  Zielinstanz A und eine Instanz eines weiteren Credential-Adapters für Zielinstanz C. Wenn: Operationen für
+  Zielbindungen aller vier Instanzen gleichzeitig ausgeführt werden. Dann: jede Operation wirkt ausschließlich über die
+  Instanz ihrer Zielbindung.
+- **Negative (Instanzisolation):** Gegeben: Eine Adapterinstanz fällt aus, wird gesperrt oder driftet; ihre Zielinstanz
+  bleibt intakt. Wenn: Operationen für Zielbindungen dieser und anderer Instanzen anstehen. Dann: neue Freigaben werden
+  nur für Zielbindungen dieser Adapterinstanz verweigert und deren bestehende Zugriffe gemäß Entzugsvorgabe behandelt;
+  Zielbindungen anderer Adapterinstanzen, auch auf derselben Zielinstanz, bleiben unberührt, und keine Operation wird an
+  eine andere Instanz umgeleitet.
+- **Boundary (Zielinstanz):** Gegeben: Eine Zielinstanz, die von zwei Adapterinstanzen bedient wird, driftet. Wenn: neue
+  Freigaben geprüft werden. Dann: sie werden für die Zielbindungen beider Adapterinstanzen verweigert; Zielbindungen
+  anderer Zielinstanzen bleiben unberührt.
+- **Negative (Zuordnung):** Gegeben: Einer Zielbindung ist keine, mehr als eine oder eine mandantenfremde Adapterinstanz
+  zugeordnet. Wenn: die Zielbindung freigegeben werden soll. Dann: die Freigabe wird verweigert; es wird keine Instanz
+  automatisch gewählt.
+- **Negative (Versionsparallelität):** Gegeben: Zwei Versionen eines Adapters mit derselben Adapterkennung sollen in
+  einer Komposition eingebunden werden, auch unter abweichendem Artefaktnamen. Wenn: die Kompositionsprüfung erfolgt.
+  Dann: die Komposition wird nicht als betriebsbereit ausgewiesen.
+- **Negative (Teilumstellung):** Gegeben: Zwei Instanzen eines Adapters sind eingebunden. Wenn: eine neue Version nur
+  für eine der beiden Instanzen aktiviert werden soll. Dann: die Umstellung wird abgewiesen; beide Instanzen behalten
+  die bisherige Version.
 
-**Out-of-Scope:** Entwicklung und produktspezifische Zertifizierung konkreter Adapter.
+**Out-of-Scope:** Entwicklung und produktspezifische Zertifizierung konkreter Adapter; Isolation gegen
+Erschöpfung gemeinsamer Ressourcen der Komposition durch Adaptercode.
 
 ---
 
@@ -650,10 +686,12 @@ ausdrücklich autorisierten und sicher ausführbaren Kompensationen; fehlgeschla
 ### LH-QA-08 — Adapterkonformität
 
 - **Anforderung:** Framework-Nachweis durch simulierte PAM-Ziele und reproduzierbare Contract-Tests; reale Sicherheits-
-  und Integrationsnachweise je externem Adapter und freigegebener Zielkonfiguration. Simulation allein ist kein
-  produktiver Sicherheitsnachweis.
+  und Integrationsnachweise je externem Adapter und freigegebener Zielkonfiguration. Der Framework-Nachweis umfasst den
+  gleichzeitigen Betrieb mehrerer Adapter und Adapterinstanzen. Simulation allein ist kein produktiver
+  Sicherheitsnachweis.
 - **Messmethode:** Unabhängig entwickelter Testadapter gegen das veröffentlichte TCK, positive und negative Tests je
-  Fähigkeitsprofil sowie produktspezifische Nachweise vor produktiver Freigabe. Framework-Release und produktive
+  Fähigkeitsprofil, ein Lauf mit mindestens zwei unterschiedlichen Adaptern und zwei Instanzen desselben Adapters
+  gleichzeitig sowie produktspezifische Nachweise vor produktiver Freigabe. Framework-Release und produktive
   Zielbindung sind getrennte Nachweise.
 
 ### LH-QA-09 — Beobachtbarkeit und Datenschutz
@@ -726,6 +764,10 @@ ausdrücklich autorisierten und sicher ausführbaren Kompensationen; fehlgeschla
 | Session                 | Privilegierte Sitzung in einem externen System                                                |
 | Break Glass             | Vorab geregelter Notfallzugriff                                                               |
 | Zielbindung             | Autorisierte Verbindung mit begrenztem Verwaltungsumfang                                      |
+| Zielinstanz             | Betriebene Ausprägung eines Zielsystems (PamTargetSystem), etwa ein bestimmter Cluster        |
+| Adapterinstanz          | Konfigurierte Ausprägung eines Adapters für genau eine Zielinstanz und einen Mandanten        |
+| Adapterkennung          | Versionsunabhängige, an die Herkunft gebundene Identität eines Adapters                       |
+| Komposition             | Zusammenstellung von Open PAM, BLF-Fähigkeiten, Adapterinstanzen, optional weiteren Domänen   |
 | Drift                   | Abweichung des beobachteten Zustands von der Vorgabe                                          |
 | Verbleibende Exposition | Nicht nachweislich entzogener privilegierter Zugriff                                          |
 | Quarantäne              | Zustand, der unsichere automatische Fortsetzung verhindert                                    |
