@@ -106,7 +106,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 | ID | Komponente | Rolle |
 |---|---|---|
 | `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung |
-| `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Verträge für Credentials und Sitzungen |
+| `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
 | `ARC-005` | Adapter- und Bindungsverwaltung | Adapterprüfung, Instanzen, Konfiguration, Zielbindungen, Nachweise, Sperren |
@@ -114,7 +114,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 | `ARC-007` | Audit und Betriebssteuerung | Korrelierte Nachweise, Eskalation, Betriebsgrenzen |
 | `ARC-008` | Provisionierungsanbindung | Übersetzt zwischen Kern und BLF-Provisionierung, entscheidet nicht |
 | `ARC-009` | Testkit | Simuliertes Ziel und Vertragstests für die PAM-Verträge eines Adapters |
-| `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Ressourcen und Zuordnung; effektive Rechte; Bestandsabgleich, Abweichungen und ihre Entscheidung |
+| `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Ressourcen und Zuordnung; effektive Rechte; Bestandsabgleich, Abweichungen und ihre Entscheidung; Übernahme vorhandener Ressourcen |
 
 ## 2. Schichten und Constraints
 
@@ -140,6 +140,8 @@ Für alle Schichten gilt (`LH-QA-06`):
 - Ports der BLF-Provisionierung ruft allein `ARC-008` auf, und allein `ARC-008` setzt sie um. Auch den Deskriptor eines
   Connectors liest `ARC-008` und gibt ihn an die Adapterprüfung in `ARC-005`; nur einen geprüften Connector reicht es
   an die BLF weiter. Den Auftragszustand liest `ARC-008` selbst, weil die BLF ihn nicht meldet.
+- Eine Übernahme gibt `ARC-016` frei. `ARC-008` ruft sie auf und nimmt ihren Auftrag nur an, wenn er in den
+  Unterschieden liegt, die `ARC-016` nennt; ein anderer Weg zur Übernahme besteht nicht.
 - Fähigkeiten und ihre Verwendung (`SPEC-003`, `SPEC-006`) sind Datentypen von `ARC-002`; `ARC-001` nutzt dieselben.
 - Eigene Datensätze eines Mandanten hält der Kern allein über den Arbeitsbereich für externe Module aus `blf-api`
   (`open-iam:SPEC-446` Nr. 7); dieselbe Transaktion trägt die Aufzeichnung des Sollzustands. Daten der ganzen
@@ -302,6 +304,7 @@ sequenceDiagram
 | Zielsystem nicht erreichbar | `ARC-005` sperrt neue Zugriffe, `ARC-004` führt offene Entzüge weiter | Freigabesperre, Eskalation |
 | Umgebung oder Nachweis passt nicht mehr | `ARC-005` sperrt neue Zugriffe und hält Erweiterungen in der BLF an | Freigabesperre mit Code |
 | Ziel weicht vom Sollzustand ab | `ARC-016` meldet und legt Entscheidungen vor; nichts wird von selbst wiederhergestellt | Abweichung, Eskalation |
+| Ressource fremd oder im Ziel durch eine gleichnamige ersetzt | `ARC-012` schreibt nicht; `ARC-016` meldet und führt die Übernahme durch zwei Personen | Exposition, Eskalation |
 | Adapter unverträglich oder nicht freigegeben | `ARC-005` bindet ihn nicht ein; die Installation startet | Code der Adapterprüfung, Freigabesperre, offene Entzüge als Exposition |
 | Zwingender Auditnachweis nicht speicherbar | `ARC-007` meldet; `ARC-003`, `ARC-004` und `ARC-006` beginnen nichts Neues, Entzüge laufen weiter | Nachweislücke, Eskalation |
 | Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
@@ -321,11 +324,11 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
 | `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz |
-| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006` | Profil, Umgebungsmerkmale, Ergebnisse, Lease- und Sitzungsreferenzen |
+| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen |
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Adapterfreigaben, Adaptersperren, Zielinstanzen und Angabe eines Restores bei jedem Start; im Betrieb die Berechtigung für die ganze Installation |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
-| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, BLF, Adapter | Referenzen; `ARC-005` löst nur lesende Zugänge der Umgebungsabfrage auf, die BLF die schreibenden; Werte nur zum Aufruf |
+| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, BLF, Adapter | Referenzen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage auf, die BLF die schreibenden; Werte nur zum Aufruf |
 | `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
 
 **Mandantengrenze:** Sie verläuft durch alle Komponenten. Jeder Vorgang trägt seinen Mandanten vom authentisierten
