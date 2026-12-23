@@ -42,18 +42,21 @@ Sitzungsoperationen.
 
 **Pflichten der Fachdomäne:** PAM setzt aus `blf-provisioning-api` um:
 
-- `ProvisioningAuthority` (`open-iam:SPEC-674` Nr. 3) mit je einer eigenen Berechtigung für jede `AuthorityOperation`.
-  `EXTENSION_HOLD`, `EXTENSION_RELEASE` und `ENVIRONMENT_CONFIRM` erhält allein die technische Identität, unter der PAM
-  selbst arbeitet, keine Person; sie hat außerdem `READ`, `INVENTORY`, `RELEASE_REMOVAL` nur für `RELEASE` nach „Letzter
-  Bedarf“ und `ORDER_DECISION`. Für `BINDING_BLOCK` ist sie nur berechtigt, um eine in PAM schon festgehaltene Sperre in
-  der BLF umzusetzen. PAM nutzt `ORDER_DECISION` nur für `RESUME` einschränkender Aufträge und setzt diese Grenze vor
-  dem Aufruf selbst durch, weil `ProvisioningAuthority` weder Entscheidung noch Auftragsart erfährt. `BINDING_PROPOSE`
-  und `BINDING_APPROVE` erlaubt PAM nur für einen Aufruf, den es selbst aus einer Vorlage oder einem Freigabeantrag
-  ausführt. `RESTORE_RELEASE` ist nur nach „Restore“ zulässig. `ADOPT` erlaubt PAM nur für einen Aufruf, den es selbst
-  aus einem freigegebenen Übernahmeantrag (`SPEC-037`) ausführt, `ABSENCE_CONFIRM`, `OWNERSHIP_RELEASE` und bei
-  Bindungen ohne BLF-Anteil `BINDING_RETIRE` nur für einen Aufruf, den es selbst nach seiner Prüfung für eine Person mit
-  je eigener Berechtigung ausführt, die beiden ersten nach „Fehlende Ressource nach einem Wechsel“ und „Übernahme einer
-  vorhandenen Ressource“;
+- `ProvisioningAuthority` (`open-iam:SPEC-674` Nr. 3) mit je einer eigenen Berechtigung für jede `AuthorityOperation`
+  außer `REMOVAL_CONFIRM`, das PAM niemandem erlaubt. `EXTENSION_HOLD`, `EXTENSION_RELEASE` und `ENVIRONMENT_CONFIRM`
+  erhält allein die technische Identität, unter der PAM selbst arbeitet, keine Person; sie hat außerdem `READ`,
+  `INVENTORY`, `RELEASE_REMOVAL` nur für `RELEASE` nach „Letzter Bedarf“ und `ORDER_DECISION`. Für `BINDING_BLOCK` ist
+  sie nur berechtigt, um eine in PAM schon festgehaltene Sperre in der BLF umzusetzen. PAM nutzt `ORDER_DECISION` nur
+  für `RESUME` einschränkender Aufträge und setzt diese Grenze vor dem Aufruf selbst durch, weil `ProvisioningAuthority`
+  weder Entscheidung noch Auftragsart erfährt. `BINDING_PROPOSE` und `BINDING_APPROVE` erlaubt PAM nur für einen Aufruf,
+  den es selbst aus einer Vorlage oder einem Freigabeantrag ausführt. `RESTORE_RELEASE` ist nur nach „Restore“ zulässig.
+  Die folgenden erlaubt PAM nur für einen Aufruf, den es selbst nach seiner Prüfung für eine Person mit der jeweiligen
+  Berechtigung ausführt:
+  - `ADOPT` aus einem freigegebenen Übernahmeantrag (`SPEC-037`);
+  - `ABSENCE_CONFIRM` nach „Fehlende Ressource nach einem Wechsel“;
+  - `OWNERSHIP_RELEASE` nach „Übernahme einer vorhandenen Ressource“;
+  - `IDENTITY_DISCLOSE` nach „Verlorene Kennung“;
+  - `BINDING_RETIRE` bei Bindungen ohne BLF-Anteil;
 - den **Aufbau** der Bedarfe nach `open-iam:SPEC-676` Nr. 1 a) (1): Nach dem Start übergibt PAM je Mandant alle lebenden
   Bedarfe aus seinem eigenen Bestand in einer konsistenten Transaktion. Kann PAM Bedarfe nicht vollständig ermitteln,
   meldet es das nach Nr. 1 c). Ohne den daraus entstehenden Vollständigkeitsbeleg hält die BLF Entzüge ohne Auftrag
@@ -405,8 +408,8 @@ mehr; er bleibt offen und eskaliert. Je nach Fall gibt es einen Ausweg:
   erteilt PAM die Freigabe nach „Letzter Bedarf“ erneut, weil die frühere nicht auflebt; hatte eine Person den Entzug
   verworfen, stößt ihn nur eine Person neu an.
 - **Verwerfen** mit `DISCARD` durch eine berechtigte Person (`open-iam:SPEC-677` Nr. 5). PAM lässt es nur zu, wenn kein
-  Bedarf, auch kein Grundbedarf, und keine Schutzmaßnahme die Ressource mehr betrifft; Ausnahmen nennt allein „Übernahme
-  einer vorhandenen Ressource“, Nr. 2 und Nr. 5. PAM hält die Entscheidung zuerst je Ressource fest. Steht nach
+  Bedarf, auch kein Grundbedarf, und keine Schutzmaßnahme die Ressource mehr betrifft; eine Ausnahme nennt allein
+  „Übernahme einer vorhandenen Ressource“, Nr. 5. PAM hält die Entscheidung zuerst je Ressource fest. Steht nach
   `onLastDemand` noch ein Löschen oder Deaktivieren aus, erklärt PAM unter der Identität derselben Person zuerst `KEEP`
   (`open-iam:SPEC-675` Nr. 2 c) (5)), weil `DISCARD` diese Behandlung nicht aufgibt; die Person braucht dafür neben
   `ORDER_DECISION` auch `RELEASE_REMOVAL`, und PAM prüft beides vorher. Danach verwirft PAM unter derselben Identität
@@ -457,11 +460,14 @@ verlangt (`open-iam:SPEC-677` Nr. 7 a)). PAM lässt den Zugang deshalb nie allei
   Bedarfe; sie wirkt nachträglich (`open-iam:SPEC-675` Nr. 2 c)). Ist inzwischen ein neuer Bedarf entstanden, weist die
   BLF sie ab, und nichts wird gelöscht. PAM wiederholt sie, solange die Behandlung aussteht und keine Freigabe besteht,
   auch nach einem Neustart, nach einem Auftrag, der ohne Entscheidung einer Person verworfen wurde, ebenso bei
-  `DISABLE`. Hat eine Person den Entzug nach „Wiederaufnahme von Entzügen“ verworfen, erteilt PAM sie nicht mehr von
-  selbst, sondern erst, wenn eine berechtigte Person den Entzug erneut anstößt oder ein neuer Bedarf entstanden und
-  wieder entfallen ist. Hat die Ressource keinen Eigentumsnachweis, etwa nach dem Aufgeben einer Zuordnung, erteilt PAM
-  keine Löschfreigabe. `KEEP` verwendet PAM allein, wenn eine Person den Entzug verwirft; eine spätere Löschfreigabe
-  ersetzt es.
+  `DISABLE`. Hat eine Person den Entzug nach „Wiederaufnahme von Entzügen“ verworfen oder die Löschfreigabe nach einem
+  Restore beendet, erteilt PAM sie nicht mehr von selbst, sondern erst, wenn eine berechtigte Person den Entzug erneut
+  anstößt oder ein neuer Bedarf entstanden und wieder entfallen ist. Hat die Ressource keinen Eigentumsnachweis, etwa
+  nach dem Aufgeben einer Zuordnung, erteilt PAM keine Löschfreigabe. Mit der Aufnahme jeder Übernahme endet eine
+  geltende, auch wenn die Übernahme später scheitert (`open-iam:SPEC-675` Nr. 5 d)); solange sie läuft, weist die BLF
+  eine neue ab. Nach deren Ende erteilt PAM sie wie sonst, wenn kein Bedarf mehr besteht, auch wenn der letzte schon
+  während der Übernahme entfallen ist. `KEEP` verwendet PAM allein, wenn eine Person den Entzug verwirft oder nach einem
+  Restore eine alte Löschfreigabe beendet; eine spätere Löschfreigabe ersetzt es.
 
 Ein Zugang gilt erst als entzogen, wenn sein Fehlen oder die Deaktivierung der Ressource im Ziel nachgelesen ist. Dass
 die BLF eine Ressource nicht mehr führt, belegt das nicht (`open-iam:SPEC-679` Nr. 4 f)). Eine verwaiste Ressource ohne
@@ -472,65 +478,94 @@ Konto, ist fremd: PAM meldet sie und lässt sie unverändert (LH-FA-13), auch we
 Verwaltung kommt sie allein durch eine Übernahme, je Ressource einzeln und durch zwei Personen (`open-iam:SPEC-675` Nr.
 5 c) und d)). Ein übereinstimmender Name genügt nie; maßgeblich ist die stabile Kennung im Ziel.
 
-1. **Voraussetzungen.** Die Bindung ist `ACTIVE` und trägt keine Freigabesperre. Kein Auftrag einer früheren Übernahme
-   der Ressource ist offen. Ein lebender Bedarf verlangt die Ressource, und die BLF zeigt für sie kein
-   `previousFoundElsewhere`. Der Adapter liefert eine Vorschauabfrage, und die Übernahme ist für die Klasse
-   nachgewiesen; eine Klasse in `unguardedClasses` ist ausgeschlossen, ebenso eine Übernahme, die eine Operation aus
-   `unprovenOperations` braucht. Für das Anlegen braucht es keinen Nachweis. Fehlt etwas davon, nimmt PAM keinen Antrag
-   an.
-2. **Wartenden Auftrag verwerfen.** Jeden Auftrag der Ressource, der in `QUARANTINED` steht, weil sie fremd ist oder
-   ihre Anlage nicht nachgewiesen war, verwirft die antragstellende Person mit `DISCARD`; sie braucht dafür die
-   Berechtigung. Das ist hier auch zulässig, wenn er Entzüge trägt: Weil ein Bedarf lebt, bleiben sie geschuldet, und
-   die Vorschau weist sie aus. Eine Entscheidung nach „Wiederaufnahme von Entzügen“ ist das nicht: Die Entzüge laufen
-   nach der Übernahme weiter.
+1. **Voraussetzungen.** Die Bindung ist `ACTIVE` und trägt keine Freigabesperre. An der Ressource ist keine andere
+   Übernahme offen, kein anderer Auftrag läuft, und der Ausgang keines Aufrufs außerhalb dieser Übernahme ist ungeklärt.
+   Ein lebender Bedarf verlangt die Ressource, und die BLF zeigt für sie kein `previousFoundElsewhere`. Der Adapter
+   liefert eine Vorschauabfrage, und die Übernahme ist für die Klasse nachgewiesen; eine Klasse in `unguardedClasses`
+   ist ausgeschlossen, ebenso eine Übernahme, die eine Operation aus `unprovenOperations` braucht. Für das Anlegen
+   braucht es keinen Nachweis. Fehlt etwas davon, nimmt PAM keinen Antrag an.
+2. **Andere offene Aufträge.** Von Hand zu verwerfen ist vorher nichts: Mit der Aufnahme der Übernahme beendet die BLF
+   jeden anderen wartenden Auftrag der Ressource (`ORDER_SUPERSEDED`). Kein Entzug geht dabei verloren; der
+   einschränkende Auftrag der Übernahme trägt jeden geschuldeten, auch den einer Schutzmaßnahme (`open-iam:SPEC-675` Nr.
+   5 d) (2)). Deckt die Freigabe einen davon nicht, kommt die Übernahme nicht zustande, und die alten Aufträge bleiben.
+   Zwei Fälle trägt der Auftrag nicht: Ein Löschen oder Deaktivieren, das eine Löschfreigabe verlangt, endet mit dieser
+   („Letzter Bedarf“). Ein Entzug, den die BLF zurückhält (`open-iam:SPEC-676` Nr. 1 e)), bleibt geschuldet; die
+   Vorschau zeigt ihn als „nicht enthalten“.
 3. **Vorschau.** PAM liest die Ressource unmittelbar vorher über die Vorschauabfrage und stellt sie dem Sollzustand
    gegenüber. Es zeigt die Kennung, jeden Wert und jedes Mitglied, das hinzukommt, sich ändert oder entfällt, ob die
    Ressource aktiviert oder deaktiviert wird, jeden noch geschuldeten Entzug, eine ausstehende Behandlung und was nach
-   dem Ende des letzten Bedarfs mit ihr geschieht, also auch ein späteres Löschen oder Deaktivieren. Übernommen wird
-   immer der ganze Umfang der Klasse, damit kein bisheriges Recht unbemerkt bestehen bleibt. Trägt ein Begrenzungsfeld
-   einen Wert, den keine gültige Freigabe verlangt, nimmt PAM keinen Antrag an, bis ein Bedarf ihn verlangt oder der
-   Betreiber ihn im Ziel entfernt.
+   dem Ende des letzten Bedarfs mit ihr geschieht, also auch ein späteres Löschen oder Deaktivieren. Bei Mitgliedern
+   zeigt es die vollständige Zielmenge und nennt gesondert, welche schon vorhanden sind und **bleiben**. Es sagt
+   außerdem, dass Entzüge zuerst wirken und nach einem Abbruch bestehen bleiben und dass eine geltende Löschfreigabe
+   endet. Einen Bedarf, der die Abwesenheit einer Ressource verlangt, bildet PAM nicht. Hält eine Schutzmaßnahme
+   Erweiterungen an der Ressource an (`open-iam:SPEC-676` Nr. 3), umfasst die Übernahme allein die Entzüge und das
+   Kennzeichen; die Vorschau zeigt das Übrige trotzdem und kennzeichnet es als „folgt später“, weil es erst nach deren
+   Ende auf dem gewöhnlichen Weg kommt. Übernommen wird immer der ganze Umfang der Klasse, damit kein bisheriges Recht
+   unbemerkt bestehen bleibt. Trägt ein Begrenzungsfeld einen Wert, den keine gültige Freigabe verlangt, nimmt PAM
+   keinen Antrag an, bis ein Bedarf ihn verlangt oder der Betreiber ihn im Ziel entfernt.
 4. **Stellen und freigeben.** Eine berechtigte Person stellt den Übernahmeantrag (`SPEC-037`) mit genau dieser Vorschau.
    Eine andere bekommt dieselbe Vorschau und gibt genau diese Ressource frei oder lehnt ab. Wer „Person“ ist, regelt
    „Freigabeantrag“; dieselbe Person auf beiden Seiten ist `FOUR_EYES_VIOLATION`. Ebenso ist von der Freigabe
    ausgeschlossen, wer durch einen gültigen oder beantragten Grant an dieser Ressource begünstigt ist; stellen darf
    diese Person.
 5. **Ausführen.** Vor jedem Aufruf von `adopt` prüft PAM die Voraussetzungen aus 1 und die Berechtigung beider Personen,
-   auch dass die freigebende nicht begünstigt ist, vor dem ersten auch die Vorschau durch erneutes Lesen. Weicht etwas
-   ab, auch Kennung, Unterschiede, Sollversion oder Revisionsstand der Bindung, ruft PAM nicht auf; besteht noch kein
-   Auftrag, ist der Antrag hinfällig (`APPROVAL_REQUEST_STALE`). Sonst ruft PAM `adopt` unter der Identität der
-   freigebenden Person auf, mit der Kennung aus dem Antrag und `requestId` als `commandId`. Solange die Übernahme läuft,
-   antwortet die BLF mit `WRITE_LOCKED`.
-   - **Kein anderer Weg:** PAM bietet `adopt` nur so an. Sein `OrderStore` nimmt zu einem Antrag nur Aufträge zu dessen
-     Sollversion an, höchstens einen offenen je Art (`open-iam:SPEC-677` Nr. 1), nur in `EXECUTING`, nur mit
-     unveränderter `restoreId` und nur, wenn jede Operation in den freigegebenen Unterschieden liegt. Es prüft jeden
-     Auftrag einzeln; keiner muss die ganze Freigabe enthalten. Ein neutraler Auftrag ohne Operation ist zulässig, wenn
-     nichts zu ändern ist. Taucht ein entfernter Inhalt vor dem Abschluss wieder auf, darf ein weiterer Auftrag
-     derselben Art ihn entfernen, sobald der vorige beendet ist. Entfernen und Hinzufügen sind verschiedene Arten, denn
-     PAM setzt `RestoreHold` nicht um; der einschränkende Auftrag läuft zuerst. Ist einer davon verworfen oder ist
-     `refusedAt` gesetzt (`SPEC-037`), nimmt er zu diesem Antrag keinen weiteren an. `ReleaseCheck` antwortet dafür nur
-     `RELEASED`, solange der Antrag in `EXECUTING` steht, keiner seiner Aufträge verworfen und `refusedAt` leer ist,
-     Sollversion, Revisionsstand der Bindung und `restoreId` die des Antrags sind, beide Personen noch berechtigt sind
-     und für die Bindung kein Freigabeantrag in `EXECUTING` steht; bei neuerer Sollversion antwortet er `SUPERSEDED`,
-     sonst `WITHDRAWN`.
-   - **Ausgang:** Maßgeblich sind die Aufträge, nicht die Antwort des Aufrufs. Sind alle verifiziert und nennt
-     `resource` den Eigentumsnachweis `ADOPTED`, ist die Übernahme gelungen. Ist einer verworfen oder nachträglich
-     abgewiesen, etwa weil sich das Ziel seit der Vorschau geändert hat, und besteht der Nachweis nicht, ist sie
-     gescheitert, sobald kein Aufruf mehr offen ist; eine neue verlangt eine neue Vorschau und einen neuen Antrag. PAM
-     zeigt dann jeden noch offenen Auftrag der gescheiterten an; steht einer in `QUARANTINED`, verwirft ihn eine
-     berechtigte Person, außer eine neue Sollversion hat ihn schon beendet. Ein wartender endet von selbst mit der
-     nächsten Prüfung vor dem Schreiben, weil `ReleaseCheck` ihn nicht mehr freigibt; bis dahin nennt PAM, worauf er
-     wartet, etwa auf ein belegtes Ziel. Ist sein Adapter nicht zugelassen oder nicht eingebunden, gilt §6. Besteht der
-     Nachweis, obwohl einer verworfen oder abgewiesen ist, ist die Übernahme unvollständig (`ADOPTED_INCOMPLETE`): Die
-     Ressource gilt als verwaltet, was fehlt oder zu viel ist, folgt „Abweichungen“, und kein Grant gilt dadurch als
-     bereit. In beiden Fällen bleibt ein schon ausgeführter Entzug bestehen. Weist die BLF den Aufruf eindeutig ab, ohne
-     einen Auftrag anzulegen, ist der Antrag hinfällig; `WRITE_LOCKED` zählt nur dazu, wenn PAM zu diesem Antrag keinen
-     Auftrag angenommen hat und an der Ressource weder ein Auftrag noch ein Aufruf offen ist; dann besteht in der BLF
-     noch eine frühere Übernahme, und PAM nennt das als Hindernis. So ist der Ausgang auch klar, wenn die freigebende
-     Person ihr Recht inzwischen verloren hat.
+   auch dass die freigebende nicht begünstigt ist, und, solange PAM keinen Auftrag angenommen hat, auch die Vorschau
+   durch erneutes Lesen. Weicht etwas ab, auch Kennung, Unterschiede, Sollversion oder Revisionsstand der Bindung, ruft
+   PAM nicht auf; besteht noch kein Auftrag, ist der Antrag hinfällig (`APPROVAL_REQUEST_STALE`); allein bei einem
+   anderen laufenden Auftrag oder einem ungeklärten Ausgang wartet PAM wie unter „Kein Auftrag entstanden“. Sonst ruft
+   PAM `adopt` unter der Identität der freigebenden Person auf, mit der Kennung aus dem Antrag und `requestId` als
+   `commandId`. Solange die Übernahme läuft, antwortet die BLF mit `WRITE_LOCKED`.
+   - **Kein anderer Weg:** PAM bietet `adopt` nur so an. Zum Antrag gehören allein die Aufträge, die PAM bei der
+     Aufnahme dieser Übernahme oder danach als deren weitere angenommen hat; PAM hält den Bezug in derselben Transaktion
+     fest. Ein früherer Auftrag gehört nicht dazu, auch nicht bei gleicher Sollversion, ebenso keiner mit anderer
+     Sollversion; beide folgen den gewöhnlichen Regeln, und ihr Ende berührt den Antrag nicht. Sein `OrderStore` nimmt
+     zu einem Antrag nur Aufträge zu dessen Sollversion an, höchstens einen offenen je Art (`open-iam:SPEC-677` Nr. 1),
+     nur in `EXECUTING`, nur mit unveränderter `restoreId` und nur, wenn die Freigabe jede Operation deckt: Ein Mitglied
+     hinzuzufügen deckt sie, wenn es zur gezeigten Zielmenge gehört, eines zu entfernen, wenn sie es als entfallend oder
+     als geschuldeten Entzug ausweist, ein Feld zu schreiben, wenn sie die Änderung auf diesen Wert ausweist, die
+     Ressource zu aktivieren, wenn sie das ausweist, und sie zu deaktivieren, wenn sie das selbst oder als geschuldeten
+     Entzug ausweist. Ein Feld, das die Vorschau unverändert zeigte, deckt sie nicht, auch wenn es jemand inzwischen von
+     Hand geändert hat. Unter angehaltenen Erweiterungen nach 3 deckt sie allein Entzüge und das Kennzeichen. Es prüft
+     jeden Auftrag einzeln; keiner muss die ganze Freigabe enthalten. Ein neutraler Auftrag ohne Operation ist zulässig,
+     wenn nichts zu ändern ist. Ändert jemand das Ziel vor dem Abschluss von Hand, darf ein weiterer Auftrag derselben
+     Art folgen, sobald der vorige beendet ist (`open-iam:SPEC-675` Nr. 5 d) (4)): Er entfernt einen wieder
+     aufgetauchten Inhalt erneut oder fügt ein Mitglied wieder hinzu, das beide Personen als bleibend oder hinzukommend
+     gesehen haben. Mit demselben Inhalt folgen höchstens zwei weitere; die Aufträge vom Beginn der Übernahme zählen
+     nicht mit. Verlangt ein Lesen ihn danach noch einmal, legt die BLF keinen mehr an, und der lesende Auftrag steht
+     mit `DRIFT_DETECTED` in `QUARANTINED`. Für ein Mitglied, das jemand währenddessen von Hand hinzufügt und das die
+     Vorschau nicht nannte, gilt §6. Entfernen und Hinzufügen sind verschiedene Arten, denn PAM setzt `RestoreHold`
+     nicht um; der einschränkende Auftrag läuft zuerst. Ist einer davon verworfen oder ist `refusedAt` gesetzt
+     (`SPEC-037`), nimmt er zu diesem Antrag keinen weiteren an. Vom ersten angenommenen Auftrag eines Antrags bis zum
+     Ende seiner Übernahme antwortet `ReleaseCheck` für diese Ressource und die Sollversion des Antrags nur `RELEASED`,
+     solange der Antrag in `EXECUTING` steht, keiner seiner Aufträge verworfen und `refusedAt` leer ist, Sollversion,
+     Revisionsstand der Bindung und `restoreId` die des Antrags sind, beide Personen noch berechtigt sind und für die
+     Bindung kein Freigabeantrag in `EXECUTING` steht; bei neuerer Sollversion antwortet er `SUPERSEDED`, sonst
+     `WITHDRAWN`. Davor, danach und für einen Auftrag mit neuerer Sollversion gilt die gewöhnliche Regel.
+   - **Ausgang** (`open-iam:SPEC-675` Nr. 5 d) (5) und (6)): Maßgeblich sind die Aufträge, nicht die Antwort des
+     Aufrufs. Gelungen ist die Übernahme, wenn alle ihre Aufträge verifiziert sind und `resource` den Eigentumsnachweis
+     `ADOPTED` nennt. Ein wartender oder ein Auftrag in `QUARANTINED` hält sie offen. Wird einer verworfen oder ändert
+     sich die Sollversion, ist sie gescheitert: Kein anderer sendet mehr, und die BLF beendet alle. Hat PAM einen
+     weiteren Auftrag abgewiesen (`refusedAt`), sendet ebenfalls keiner mehr; der lesende steht in `QUARANTINED`, und
+     die Übernahme endet, wenn eine berechtigte Person ihn verwirft. PAM zeigt jeden noch offenen Auftrag mit seinem
+     Grund an und legt den in `QUARANTINED` zur Entscheidung vor. Ist der Adapter nicht zugelassen oder nicht
+     eingebunden, warten die Aufträge, bis er es wieder ist oder eine neue Sollversion die Übernahme beendet.
+   - **Nach dem Scheitern** bleibt ein ausgeführter Entzug bestehen; PAM stellt das Entzogene nicht wieder her. War die
+     Ressource vorher fremd, bleibt sie es, auch wenn sie das eigene Kennzeichen schon trägt; war sie eine eigene,
+     bleibt sie das. Was allein wegen der Freigabe entfallen sollte und noch besteht, entfernt die BLF nicht mehr; PAM
+     führt es als unbekannte Exposition. Ein Aufruf mit ungeklärtem Ausgang sperrt die Ressource, bis die BLF ihn durch
+     Lesen klärt; bis dahin zählt seine mögliche Wirkung als verbleibende Exposition. Noch geschuldete Entzüge leitet
+     die BLF neu ab; an einer fremden Ressource führt sie sie nicht aus, und PAM eskaliert sie als verbleibende
+     Exposition. Eine neue Übernahme verlangt neue Vorschau, neuen Antrag und neue Freigabe.
+   - **Kein Auftrag entstanden:** Antwortet die BLF mit `WRITE_LOCKED`, ohne dass PAM zu diesem Antrag einen Auftrag
+     angenommen hat, läuft noch ein anderer Auftrag oder der Ausgang eines Aufrufs ist ungeklärt. PAM nennt das
+     Hindernis, wartet und ruft nach erneuter Prüfung wieder auf; solange der Antrag in `EXECUTING` steht, nimmt es an
+     einer fremden Ressource keinen anderen Auftrag mit `RESUME` wieder auf, weil er dort ohnehin nichts ausführt. An
+     einer eigenen laufen Entzüge weiter und gehen der Übernahme vor. Die antragstellende Person kann ihn bis dahin
+     zurückziehen. Bei jeder anderen Abweisung ohne angenommenen Auftrag ist er hinfällig. So ist der Ausgang auch klar,
+     wenn die freigebende Person ihr Recht inzwischen verloren hat.
    - **Sperre während der Ausführung:** Eine Freigabesperre, die erst jetzt entsteht, hält wie sonst nur Erweiterungen
-     an. Ein Entzug, der den Sollzustand ändert, beendet die laufende Übernahme: Der Antrag ist gescheitert, sobald kein
-     Aufruf mehr offen ist.
+     an. Ein Entzug, der den Sollzustand ändert, beendet die laufende Übernahme; der Antrag ist gescheitert, sobald ihre
+     Aufträge beendet sind.
    - **Auftrag in `QUARANTINED`:** PAM nimmt ihn nie von selbst wieder auf. Eine berechtigte Person setzt ihn mit
      `RESUME` fort, solange der Antrag gilt, oder verwirft ihn. Auch das ist keine Entscheidung nach „Wiederaufnahme von
      Entzügen“; geschuldete Entzüge bleiben geschuldet.
@@ -561,11 +596,32 @@ Hat PAM die Ressource selbst löschen lassen und erscheint danach eine gleichnam
 Verlangt kein Bedarf mehr die Ressource, übernimmt PAM die neue nicht; ein noch offener Entzug folgt „Wiederaufnahme von
 Entzügen“.
 
+**Verlorene Kennung:** Vergibt ein Ziel keine eigene Kennung, trägt sie ein Wert, den die Anlage in ein lesbares Feld
+geschrieben hat. Leert oder ändert ihn jemand, zeigt die BLF `identityUnproven` und schreibt an der Ressource nicht
+mehr, auch keinen Entzug (`open-iam:SPEC-675` Nr. 4 f)). PAM behandelt jeden betroffenen Zugriff als verbleibende
+Exposition und eskaliert ihn. Aufgeben der Zuordnung und Übernahme sind für eine solche Klasse nicht möglich. Es bleiben
+zwei Wege:
+
+- **Wert wieder eintragen.** Eine Person mit der Berechtigung `IDENTITY_DISCLOSE` lässt sich den erwarteten Wert über
+  `expectedIdentity` anzeigen; als Grund übergibt PAM allein einen Code. Sie prüft im Ziel, dass es noch dasselbe Objekt
+  ist, und trägt den Wert dort zeichengleich ein. PAM zeigt ihn nur ihr, speichert ihn nicht und nennt ihn in keinem
+  Audit-Ereignis, Fehler, Log, Trace und Metrikwert. Ob die Ressource wieder eine eigene ist, entscheidet allein das
+  nächste Lesen; danach laufen wartende Entzüge nach „Wiederaufnahme von Entzügen“ weiter, aber auch Erweiterungen und
+  ein freigegebenes Löschen. War das Objekt zwischendurch abwesend oder zeigt ein Bestandslauf es unter anderem Namen,
+  weist die BLF die Anzeige ab, weil es ein anderes sein kann.
+- **Im Ziel entfernen.** Vorher stellt eine Person nach einem vollständigen Bestandslauf im Ziel fest, ob das bisherige
+  Objekt unter anderem Namen besteht. Findet sie es oder zeigt die BLF `previousFoundElsewhere`, löscht der Betreiber
+  auch dieses. Die verbleibende Exposition endet hier nicht schon mit dem nachgelesenen Fehlen unter dem bisherigen
+  Namen, sondern erst nach „Fehlen im Ziel feststellen“; beide Personen prüfen dabei auch andere Namen.
+
+Den Entzug für den gelesenen Stand zu bestätigen (`confirmRemoval`, `open-iam:SPEC-675` Nr. 4 g)) bietet PAM nicht an:
+Die BLF lässt es bei einer Bindung mit `coordinationRef` nicht zu, und jede Bindung von PAM trägt eine (`SPEC-006`).
+
 **Grenze:** Dass die bisherige Ressource nur umbenannt wurde, kann unbemerkt bleiben; dann besteht ihr Zugang fort.
-Endet eine Übernahme nach einem Teil ihrer Änderungen ohne Eigentumsnachweis, bleibt die Ressource fremd, und PAM führt
-das Geschriebene als verbleibende Exposition. Es endet mit einer neuen Übernahme oder, wenn kein Bedarf mehr besteht,
-wenn der Betreiber es im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfüllt ist. Ein Ziel, das Konten allein am
-Namen unterscheidet und Namen neu vergibt, lässt keine Übernahme zu.
+Scheitert die Übernahme einer fremden Ressource nach einem Teil ihrer Änderungen, führt PAM das Geschriebene, soweit es
+Zugang gibt, als verbleibende Exposition. Es endet mit einer neuen Übernahme oder, wenn kein Bedarf mehr besteht, wenn
+der Betreiber es im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfüllt ist. Ein Ziel, das Konten allein am Namen
+unterscheidet und Namen neu vergibt, lässt keine Übernahme zu.
 
 **Restore:** Der Betreiber gibt jeden Restore bei der Initialisierung an (`RestoreNotice`, `open-iam:SPEC-428`). Die BLF
 hält dann erweiternde Aufträge zurück; einschränkende laufen (`open-iam:SPEC-680`). PAM setzt `RESTORE_UNVERIFIED` an
@@ -589,8 +645,12 @@ jeder Bindung und beginnt auf dem Weg `PAM` nichts außer Entzügen.
    verbraucht. Ist eine Übernahme nicht belegt, behält die Bindung `RESTORE_UNVERIFIED` bis zum bestätigten Beleg. Ist
    eine Übernahme oder das Aufgeben einer Zuordnung mit dem Restore verloren gegangen, beginnt der Weg neu. Den Zugang
    der betroffenen Ressource führt PAM als verbleibende Exposition und eskaliert ihn, bis sie neu übernommen ist oder
-   „Fehlen im Ziel feststellen“ erfüllt ist; ohne Bedarf entfernt ihn der Betreiber im Ziel. Ein anderer Vorgang ohne
-   Nachweis bleibt gesperrt.
+   „Fehlen im Ziel feststellen“ erfüllt ist; ohne Bedarf entfernt ihn der Betreiber im Ziel. Stellt der Restore eine
+   Löschfreigabe wieder her, prüft eine Person mit `RELEASE_REMOVAL`, ob sie noch gilt. Gilt sie nicht mehr, beendet PAM
+   sie unter der Identität dieser Person mit `KEEP`. Verworfen wird dafür kein Auftrag, damit kein anderer geschuldeter
+   Entzug aufgegeben wird. Von selbst erteilt PAM die Löschfreigabe dann nicht neu, wie nach einem verworfenen Entzug
+   („Letzter Bedarf“). **Grenze:** Bis zu dieser Entscheidung kann ein wiederhergestellter Löschauftrag laufen, denn die
+   BLF hält nur Erweiterungen zurück. Ein anderer Vorgang ohne Nachweis bleibt gesperrt.
 4. Kennt die BLF nach dem Restore andere Stände von Adapter und Konfiguration, auch solche, die erst nach der Sicherung
    galten, und ist nicht belegt, dass der geltende Stand deren Objekte liest, **wartet** die Bindung
    (`open-iam:SPEC-675` Nr. 3 b)): Entzüge laufen, gelten aber erst danach als verifiziert und sind bis dahin
@@ -627,6 +687,7 @@ fehlt, gilt nicht als bereit. An einer fehlenden oder deaktivierten Ressource fe
 
 | Lage | Antwort |
 |---|---|
+| An der Ressource ist eine Übernahme offen; eine vorliegende Entscheidung bleibt unverwendet | `REPORT_ONLY` |
 | Ein Begrenzungsfeld weicht ab, für das kein Wert verlangt ist | `REPORT_ONLY` |
 | Entscheidung `RESET_VALUE` oder `RECREATE` liegt vor und ist noch nicht verwendet | `RESTORE` |
 | Ein Begrenzungsfeld zeigt Zusätzliches oder eine unbekannte Richtung | `REPORT_ONLY` |
@@ -713,9 +774,9 @@ schreibenden Zielaufruf (`open-iam:SPEC-677` Nr. 2 a) 6.). Vor der ersten Zulass
 - **Quelle nicht lesbar:** Hat der Prozess vorher eine Zulassung gelesen, laufen Lesen und Entzüge bis zu einer Frist
   weiter, die der Betreiber festlegt (`outageLimit`, höchstens 24 Stunden). PAM setzt keinen eigenen Wert; ohne Angabe
   ist sie 0, und nichts läuft. Erweiterungen und neutrale Aufträge schreiben nicht, und eine Übernahme sendet nichts,
-  auch keinen Entzug. Ein Entzug, der nicht laufen kann, ist verbleibende Exposition und wird eskaliert. War die letzte
-  Antwort eine Abweisung, gilt sie fort. Nach einem Neustart während des Ausfalls läuft nichts, bis die Quelle
-  antwortet.
+  auch keinen Entzug, außer die Ressource war schon vor ihr eine eigene. Ein Entzug, der nicht laufen kann, ist
+  verbleibende Exposition und wird eskaliert. War die letzte Antwort eine Abweisung, gilt sie fort. Nach einem Neustart
+  während des Ausfalls läuft nichts, bis die Quelle antwortet.
 - **Nicht erzeugbar oder abweichend:** Scheitert das Erzeugen nach der Zulassung oder weicht der Adapter von seiner
   Beschreibung ab, wird er nicht aufgerufen (`PAM_ADAPTER_UNUSABLE`). Auch seine Entzüge warten dann ohne verbrauchten
   Versuch; PAM führt sie als verbleibende Exposition und eskaliert sie. Ein gescheitertes Erzeugen wiederholt PAM mit
@@ -1398,8 +1459,9 @@ AbsenceStatement {
 
 - Je Person entsteht eine eigene Feststellung. `exposures` nennt die verbleibenden Expositionen, die sie betrifft. Die
   zweite zählt nur mit demselben `purpose` und denselben `exposures` wie die erste und wenn beide Personen „Fehlen im
-  Ziel feststellen“ (LH-FA-18.a) erfüllen. Das prüft PAM selbst, weil die BLF weder zwei Principals desselben Menschen
-  noch eine Begünstigung erkennt.
+  Ziel feststellen“ (LH-FA-18.a) erfüllen. Das prüft PAM selbst: Eine Begünstigung kennt die BLF nicht, und zwei
+  Principals desselben Menschen erkennt sie nur bei eingebundener Identitätsverwaltung und Zuordnung beider
+  (`open-iam:SPEC-675` Nr. 5).
 - `declaredNotBenefiting` ist wahr, wenn die Person nach einem Restore ohne Angabe der Begünstigten erklärt hat, nicht
   begünstigt zu sein; sonst prüft PAM es selbst.
 - **`BLF_CONFIRMATION`** steht für `confirmAbsence`. Ressource, Versionen, Zugangskennung und `commandId` sind Pflicht.
@@ -1424,14 +1486,15 @@ AbsenceStatement {
 AdoptionRequest {
   tenantId: TenantId, requestId: Text, resourceId: UUID, restoreId: Text?, content: AdoptionContent,
   requestedBy: ActingPerson, requestedAt: Instant,
-  state: OPEN | EXECUTING | ADOPTED | ADOPTED_INCOMPLETE | REJECTED | WITHDRAWN | SUPERSEDED | STALE | FAILED,
+  state: OPEN | EXECUTING | ADOPTED | REJECTED | WITHDRAWN | SUPERSEDED | STALE | FAILED,
   decidedBy: ActingPerson?, decidedAt: Instant?, refusedAt: Instant?
 }
 AdoptionContent {
   resource: ResourceRef, targetIdentity: Text, bindingVersion: Long, desiredVersion: Long,
   managedFields: List<Text>, managedMembers: Boolean, fieldChanges: List<FieldChange>,
-  addedMembers: Set<Text>, removedMembers: Set<Text>, activeChange: NONE | ENABLE | DISABLE,
-  owedRemovals: List<Text>, pendingTreatment: NONE | DISABLE | REMOVE,
+  targetMembers: Set<Text>, addedMembers: Set<Text>, removedMembers: Set<Text>, extensionsBlocked: Boolean,
+  endsRemovalRelease: Boolean, activeChange: NONE | ENABLE | DISABLE,
+  owedRemovals: List<Text>, withheldRemovals: List<Text>, pendingTreatment: NONE | DISABLE | REMOVE,
   onLastDemand: RETAIN | DISABLE | REMOVE, observedAt: Instant, ownershipReleasedBy: ActingPerson?,
   replacementFinding: Text?, replacementFoundAt: Instant?
 }
@@ -1443,9 +1506,14 @@ FieldChange { field: Text, current: TypedValue?, desired: TypedValue?, secret: B
 - `managedFields` nennt jedes Feld der Klasse, `managedMembers` ist wahr, wenn die Klasse Mitglieder hat.
 - `fieldChanges` nennt jedes Feld, das die Übernahme ändert, auch ein Kennzeichen, das der Zielvertrag für das Eigentum
   verlangt. Bei `secret` bleiben `current` und `desired` leer; PAM zeigt nur, dass der Wert geschrieben wird.
+- `targetMembers` ist die vollständige Zielmenge. Ein Mitglied darin, das nicht in `addedMembers` steht, ist schon
+  vorhanden und bleibt; PAM zeigt es beiden Personen so an. `extensionsBlocked` sagt, dass die Übernahme allein Entzüge
+  und das Kennzeichen umfasst; `addedMembers`, `fieldChanges` und `activeChange` nennen auch dann alle Unterschiede, und
+  PAM zeigt die erweiternden als „folgt später“. `endsRemovalRelease` sagt, dass eine geltende Löschfreigabe endet.
 - `owedRemovals` nennt jeden noch nicht bestätigten Entzug an der Ressource, auch einen, den die Übernahme nicht mehr
   sichtbar ändert. Die BLF nennt ihn nicht; PAM bildet die Angabe aus seinen eigenen Aufzeichnungen und nimmt keinen
-  Antrag an, wenn sie unvollständig sind. Ebenso nennt `pendingTreatment` das ausstehende Löschen oder Deaktivieren.
+  Antrag an, wenn sie unvollständig sind. `withheldRemovals` nennt davon jeden, den die BLF zurückhält; PAM zeigt ihn
+  beiden Personen als „nicht enthalten“. Ebenso nennt `pendingTreatment` das ausstehende Löschen oder Deaktivieren.
   `activeChange` sagt, ob die Übernahme die Ressource aktiviert oder deaktiviert.
 - `replacementFinding` hält mit Zeitpunkt, was die Person vor dem Aufgeben über die bisherige Ressource festgestellt
   hat; beide Angaben sind mit `ownershipReleasedBy` Pflicht und werden der freigebenden Person angezeigt.
@@ -1454,21 +1522,22 @@ FieldChange { field: Text, current: TypedValue?, desired: TypedValue?, secret: B
   `requestedBy`, `ownershipReleasedBy` und jede Person, die ein gültiger oder beantragter Grant an der Ressource
   begünstigt.
 - Je Ressource ist höchstens ein Antrag in `OPEN` oder `EXECUTING`; ein neuer ersetzt einen in `OPEN` (`SUPERSEDED`).
-  Zurückziehen und Hinfälligkeit nach einem Restore folgen `SPEC-034`.
-- `refusedAt` hält fest, dass PAM nach einem angenommenen einen weiteren Auftrag abgewiesen hat, weil er eine Operation
-  außerhalb der freigegebenen Unterschiede enthält. PAM setzt es in einer eigenen Transaktion, damit ein Abbruch der
-  Transaktion der BLF es nicht mitnimmt, und weist erst danach ab. Eine Abweisung aus anderem Grund, etwa weil noch ein
-  Auftrag derselben Art offen ist, setzt es nicht und beendet nichts.
+  Zurückziehen und Hinfälligkeit nach einem Restore folgen `SPEC-034`. Abweichend davon kann die antragstellende Person
+  auch einen Antrag in `EXECUTING` zurückziehen, solange PAM zu ihm keinen Auftrag angenommen hat; danach nimmt PAM zu
+  ihm keinen mehr an. Von Zurückziehen und Annahme eines Auftrags gilt nur, was zuerst festgeschrieben ist.
+- `refusedAt` hält fest, dass PAM nach einem angenommenen einen weiteren Auftrag abgewiesen hat, weil die Freigabe eine
+  seiner Operationen nicht deckt (LH-FA-18.a). Eine Abweisung schon bei der Aufnahme setzt es nicht; dann entsteht gar
+  kein Auftrag. PAM setzt es in einer eigenen Transaktion, damit ein Abbruch der Transaktion der BLF es nicht mitnimmt,
+  und weist erst danach ab. Eine Abweisung aus anderem Grund, etwa weil noch ein Auftrag derselben Art offen ist, setzt
+  es nicht und beendet nichts.
 - `EXECUTING` beginnt vor dem ersten Aufruf von `adopt`. Danach ist der Antrag `ADOPTED`, wenn alle seine Aufträge
-  verifiziert sind und der Eigentumsnachweis besteht, `FAILED`, wenn einer verworfen oder nachträglich abgewiesen oder
-  die Sollversion überholt ist und kein Aufruf mehr offen ist, ohne dass der Nachweis besteht. Besteht er in diesem Fall
-  und ist auch kein Auftrag mehr offen, ist der Antrag `ADOPTED_INCOMPLETE`. Hat PAM keinen Auftrag angenommen und ruft
-  es nicht mehr auf oder weist die BLF eindeutig ab, ist er `STALE`; ein verspäteter Aufruf legt danach keinen Auftrag
-  mehr an.
+  verifiziert sind und der Eigentumsnachweis `ADOPTED` besteht. Sonst ist er `FAILED`, wenn einer verworfen oder die
+  Sollversion überholt ist und keiner seiner Aufträge mehr offen ist; ein Aufruf mit unbekanntem Ausgang hindert das
+  nicht, sperrt aber die Ressource weiter. Hat PAM keinen Auftrag angenommen und ruft es nicht mehr auf oder weist die
+  BLF anders als mit `WRITE_LOCKED` ab, ist er `STALE`; ein verspäteter Aufruf legt danach keinen Auftrag mehr an.
 - Nach einem Restore ist auch ein Antrag in `EXECUTING` hinfällig (`STALE`), und seine Aufträge schreiben nicht mehr.
-  Allein wenn der Eigentumsnachweis im wiederhergestellten Stand schon besteht, ist er `ADOPTED`, bei einem verworfenen,
-  abgewiesenen oder nicht verifizierten Auftrag `ADOPTED_INCOMPLETE`; dann gehört er zum Abgleich nach „Restore“
-  (LH-FA-18.a).
+  Allein wenn im wiederhergestellten Stand schon alle verifiziert sind und der Eigentumsnachweis besteht, ist er
+  `ADOPTED`; dann gehört er zum Abgleich nach „Restore“ (LH-FA-18.a).
 - Mitglieder und Werte zeigt PAM allein den Personen, die stellen oder freigeben dürfen. Sie stehen in keinem
   Audit-Ereignis, Fehler, Log, Trace und Metrikwert. Wie lange PAM sie nach dem Ende des Antrags aufbewahrt, ist noch
   nicht festgelegt.
@@ -1535,7 +1604,7 @@ Noch keine Festlegungen.
 
 | ID | System | Version | Vertrag |
 |---|---|---|---|
-| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `92d9e7616` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-202`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
+| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `494ad8051` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-202`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
 
 Der Stand ist der open-iam-Commit, gegen den diese Spezifikation geschrieben ist; Nummern und Abschnitte der zitierten
 Kennungen gelten für ihn. Ein neuerer Stand wird vor Übernahme gegen alle `open-iam:`-Zitate dieser Datei gehalten. Ohne
@@ -1549,7 +1618,7 @@ braucht, in jedem Fall die Zulassung des Adapters und, ohne BLF-Anteil, die Ziel
 
 | Fehlt | Folge für PAM |
 |---|---|
-| Wann eine Übernahme mit mehreren Aufträgen abgeschlossen ist, wenn einer scheitert oder wartet, wie die Übernahmeabsicht endet, wenn PAM einen weiteren Auftrag abweist, und ob ein weiterer Auftrag derselben Art noch zur Übernahme gehört | PAM lässt je Art höchstens einen offenen Auftrag zu. Gelungen ist die Übernahme erst, wenn alle verifiziert sind und der Eigentumsnachweis besteht; ist einer verworfen oder abgewiesen, ist sie ohne Nachweis gescheitert, mit Nachweis unvollständig (`SPEC-037`) |
+| Was gilt, wenn jemand während einer Übernahme von Hand ein Mitglied hinzufügt, das die Freigabe nicht nennt: ob die Übernahme trotzdem gelingt und wann das Mitglied entfernt werden darf | PAM meldet es als unbekannte Exposition und eskaliert es, bis es beseitigt ist („Abweichungen“). Solange die Übernahme offen ist, antwortet `DriftHandler` `REPORT_ONLY`, auch bei `removeSurplus`. Einen Auftrag der Übernahme, der es entfernt, nimmt PAM nicht an, weil die Freigabe ihn nicht deckt |
 | Verwerfen eines Auftrags, der wartet, weil sein Adapter nicht zugelassen oder nicht eingebunden ist | Eine Bindung eines dauerhaft gesperrten Adapters ohne zulässige Nachfolge lässt sich mit offenen Aufträgen nicht stilllegen und belegt ihren Bereich weiter (LH-FA-18.b) |
 
 ## 7. Festlegungen der Harness-Werkzeuge
