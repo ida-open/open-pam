@@ -45,25 +45,32 @@ Sitzungsoperationen.
   `EXTENSION_HOLD`, `EXTENSION_RELEASE` und `ENVIRONMENT_CONFIRM` erhält allein die technische Identität, unter der PAM
   selbst arbeitet, keine Person; sie hat außerdem `READ`, `INVENTORY`, `RELEASE_REMOVAL` nur nach „Letzter Bedarf“ und
   `ORDER_DECISION`. PAM nutzt die letzte nur für `RESUME` einschränkender Aufträge und setzt diese Grenze vor dem Aufruf
-  selbst durch, weil `ProvisioningAuthority` weder Entscheidung noch Auftragsart erfährt. `RESTORE_RELEASE` ist nur nach
-  „Restore“ zulässig. `ADOPT` ist `DENY`, solange PAM keine Übernahme festlegt;
+  selbst durch, weil `ProvisioningAuthority` weder Entscheidung noch Auftragsart erfährt. `BINDING_PROPOSE` und
+  `BINDING_APPROVE` erlaubt PAM nur für einen Aufruf, den es selbst aus einer Vorlage oder einem Freigabeantrag
+  ausführt. `RESTORE_RELEASE` ist nur nach „Restore“ zulässig. `ADOPT` ist `DENY`, solange PAM keine Übernahme festlegt;
 - den **Aufbau** der Bedarfe nach `open-iam:SPEC-676` Nr. 1 a) (1): Nach dem Start übergibt PAM je Mandant alle lebenden
   Bedarfe aus seinem eigenen Bestand in einer konsistenten Transaktion. Kann PAM Bedarfe nicht vollständig ermitteln,
   meldet es das nach Nr. 1 c). Ohne den daraus entstehenden Vollständigkeitsbeleg hält die BLF Entzüge ohne Auftrag
   zurück; PAM führt jeden davon betroffenen Zugriff als verbleibende Exposition;
-- `ReleaseCheck`: `SUPERSEDED`, wenn PAM eine neuere Sollversion führt; `RELEASED`, solange jede Freigabe, auf der die
-  Sollversion beruht, gültig ist; sonst `WITHDRAWN`. Endet eine Freigabe, zeichnet PAM in derselben Transaktion den
-  Sollzustand aus den verbleibenden Freigaben neu auf, damit der Entzug nicht mit dem alten Auftrag endet. Stellt erst
-  `ReleaseCheck` den Ablauf fest, holt PAM das unmittelbar nach;
-- `DriftHandler` mit den Antworten nach „Abweichungen“.
+- `ReleaseCheck` nach dem Stand der letzten Aufzeichnung von PAM: `SUPERSEDED`, wenn PAM seither eine neuere Änderung
+  führt; `RELEASED`, solange jede Freigabe gültig ist, auf der sie beruht; sonst `WITHDRAWN`. Eine Aufzeichnung ohne
+  tragende Freigabe, etwa der Sollzustand nach dem letzten Entzug, ist `RELEASED`. Das gilt ebenso für eine Sollversion,
+  die die BLF ohne neue Aufzeichnung ableitet, etwa nach einer Löschfreigabe (`open-iam:SPEC-674` Nr. 3 b)). Endet eine
+  Freigabe, zeichnet PAM in derselben Transaktion den Sollzustand aus den verbleibenden Freigaben neu auf, damit der
+  Entzug nicht mit dem alten Auftrag endet. Stellt erst `ReleaseCheck` den Ablauf fest, holt PAM das unmittelbar nach;
+- `DriftHandler` mit den Antworten nach „Abweichungen“;
+- `InitializationHoldCheck` (`open-iam:SPEC-674` Nr. 3 e)): Bei jeder Initialisierung nennt PAM für jede `ACTIVE`
+  Bindung die Ursache `TARGET_ENVIRONMENT_STALE` und für jede andere mit einem Freigabeantrag in `EXECUTING` die Ursache
+  `BINDING_REVALIDATION`. Damit läuft nach einem Start keine Erweiterung, bevor PAM die Zielumgebung gelesen hat.
 
 **Freigabeantrag:** Nichts erweitert einen Zugang, bevor zwei verschiedene Personen denselben vollständigen Stand
 gesehen und getragen haben. Freigabe, Bestätigung und Übernahme einer Konfiguration geschehen deshalb allein über einen
 Antrag je Bindung (`SPEC-034`):
 
 1. **Stellen.** Eine berechtigte Person stellt den Antrag. Er hält jeden Inhalt fest, auf dem die Entscheidung beruht,
-   und ist danach unveränderlich. PAM zeigt ihr vorher die Unterschiede nach 2. Mit dem Antrag übernimmt sie die
-   Verantwortung für den ganzen Inhalt, auch für Teile, die andere eingebracht haben.
+   und ist danach unveränderlich. PAM zeigt ihr vorher die Unterschiede nach 2, mit BLF-Anteil erst nach der Vorlage in
+   der BLF (Schritt 6), damit sie auch sieht, was die BLF dabei bestimmt. Mit dem Antrag übernimmt sie die Verantwortung
+   für den ganzen Inhalt, auch für Teile, die andere eingebracht haben.
 2. **Anzeigen.** PAM zeigt beiden Personen jeden Unterschied zum letzten freigegebenen Stand der Bindung, ohne einen
    solchen den ganzen Inhalt. Dazu zeigt PAM jede bestehende Freigabesperre. Zu jedem Unterschied nennt PAM, wer ihn
    wann eingebracht hat, und hebt hervor, was die freigebende Person selbst eingebracht hat. Ist die einbringende Person
@@ -133,11 +140,14 @@ der Zustand `ACTIVE` oder eine Abweisung mit Fehler-Code (§4). **Schritte:**
    keine vorhandene Instanz oder gehört die Instanz einem anderen Mandanten, gilt `PAM_INSTANCE_MISMATCH`; PAM wählt
    keine Instanz aus. Verlangt die Bindung eine Fähigkeit des Wegs `BLF`, legt PAM unter derselben `bindingId` ein
    BLF-`TargetBinding` über `proposeBinding` vor (`open-iam:SPEC-675` Nr. 5), mit `confirmationMaxAge` gleich
-   `maxEnvironmentAge` (`SPEC-018`). Eine Bindung, die in der BLF `ACTIVE` ist, legt PAM dort nie erneut vor, weil das
-   ihre Entzüge anhielte; ihre Änderung beginnt mit dem Freigabeantrag (Schritt 6). `endpoint` ist der der Zielinstanz,
-   `classes` sind die der Bindung. Die Ressourcenklassen schlägt das Profil vor. Wer freigibt, bekommt sie vollständig
-   angezeigt und gibt sie mit der Bindung frei. Ohne Nachweis (`NoAccessEffect`, `SPEC-006`) sind `presenceGrants`,
-   `membersGrant` und `grants` `true`; `narrowToWide` ordnet Werte nur, soweit ein Nachweis die Reihenfolge belegt.
+   `maxEnvironmentAge` (`SPEC-018`). `configurationDigest` ist der Prüfwert der Fassung, die geprüft wird. Die Vorlage
+   einer Bindung, die in der BLF `ACTIVE` ist, steht dort als neue Fassung neben der geltenden; bis zur Freigabe gilt
+   allein die geltende, und Entzüge laufen weiter (`open-iam:SPEC-675` Nr. 5 a)). PAM ändert mit ihr nur
+   `configurationDigest` und `confirmationMaxAge`; ihre Änderung beginnt mit dem Freigabeantrag (Schritt 6). `endpoint`
+   ist der der Zielinstanz, `classes` sind die der Bindung. Die Ressourcenklassen schlägt das Profil vor. Wer freigibt,
+   bekommt sie vollständig angezeigt und gibt sie mit der Bindung frei. Ohne Nachweis (`NoAccessEffect`, `SPEC-006`)
+   sind `presenceGrants`, `membersGrant` und `grants` `true`; `narrowToWide` ordnet Werte nur, soweit ein Nachweis die
+   Reihenfolge belegt.
 
    **Kein Entzug darf Zugang öffnen.** Bei manchen Zielen gilt eine leere Liste oder ein fehlender Wert als „für alle
    erlaubt“. PAM legt eine Klasse deshalb nur vor, wenn nachgewiesen ist, dass das Entfernen nichts öffnet; sonst ist
@@ -148,30 +158,39 @@ der Zustand `ACTIVE` oder eine Abweisung mit Fehler-Code (§4). **Schritte:**
    Wert nur, wenn eine gültige Freigabe den Zugang ohne diese Begrenzung trägt.
 5. **Eignungsprüfung.** PAM liest die Zielumgebung über die Umgebungsabfrage und prüft jede verlangte Fähigkeit je
    Ressourcenklasse und Operation gegen Profil und Nachweise (`SPEC-003`, `SPEC-006`). Für die Garantien des
-   `ConnectorDescriptor` gelten zusätzlich die Nachweise nach `open-iam:SPEC-678` Nr. 2. Eine gesperrte Adapterinstanz
-   und ein gesperrter Adapter (`SPEC-024`) bestehen die Prüfung nicht.
+   `ConnectorDescriptor` gelten zusätzlich die Nachweise nach `open-iam:SPEC-678` Nr. 2, je Fassung der Konfiguration;
+   der Betreiber übergibt sie der BLF mit der Komposition. Wie lange er sie vorhält, sagt `SPEC-005`. Eine gesperrte
+   Adapterinstanz und ein gesperrter Adapter (`SPEC-024`) bestehen die Prüfung nicht.
 6. **Freigabe** über einen Freigabeantrag der Art `APPROVAL`. PAM verlangt beim Stellen und unmittelbar vor der Freigabe
    eine bestandene Eignungsprüfung mit dem Inhalt des Antrags und vollständige Betriebsgrenzen, sonst
    `OPERATING_LIMITS_MISSING`.
-   - Mit BLF-Anteil liest PAM beim Stellen den Zustand über `binding`. Ist die Bindung dort nicht `ACTIVE`, legt PAM sie
-     unter der Identität der antragstellenden Person erneut über `proposeBinding` vor; so vergleicht die BLF dieselben
-     zwei Personen wie PAM. Entzüge standen dann schon vorher.
-   - Ist sie dort `ACTIVE`, bleiben Vorlage und Freigabe in der BLF aus, damit Entzüge weiterlaufen. Der Antrag kann
-     dann nur ändern, was allein PAM führt, etwa `required` oder `removeSurplus`. Ein anderer Umfang verlangt eine
-     Ablösung (LH-FA-18.b).
+   - Mit BLF-Anteil legt PAM die Bindung vor dem Stellen eines Antrags der Art `APPROVAL` oder `CONFIGURATION` unter der
+     Identität der antragstellenden Person über `proposeBinding` vor; so vergleicht die BLF dieselben zwei Personen wie
+     PAM. Danach liest PAM über `binding`, was dort freizugeben ist, und zeigt es ihr mit den Unterschieden. Der Antrag
+     nennt den Revisionsstand dieser Vorlage; eine spätere Vorlage ersetzt ihn (`SUPERSEDED`), auch wenn danach kein
+     neuer Antrag folgt. Ist schon ein Antrag offen, weist PAM deshalb vorher darauf hin, von wem er stammt, und legt
+     erst nach ausdrücklicher Bestätigung vor. Solange ein Antrag in `EXECUTING` ist, legt PAM nichts vor.
+   - Ist die Bindung in der BLF `ACTIVE` und ihr Inhalt dort unverändert, etwa wenn nur `required` oder `removeSurplus`
+     wechselt, führt die BLF keine vorgelegte Fassung; dann gibt allein PAM frei. Bleibt eine vorgelegte Fassung nach
+     einem erledigten Antrag stehen, wirkt sie nicht; die nächste Vorlage ersetzt sie. Ein anderer Bereich oder andere
+     Klassen verlangen eine Ablösung (LH-FA-18.b).
+   - Nennt die vorgelegte Fassung eine Klasse in `unguardedClasses`, führt die BLF dort nur Entzüge aus
+     (`open-iam:SPEC-677` Nr. 2 e)). Verlangt `required` für diese Klasse eine andere Operation, ist das
+     `CAPABILITY_NOT_EVIDENCED`.
    - PAM prüft jede Bindung, mit und ohne BLF-Anteil, auf Überschneidung mit allen anderen PAM-Bindungen der
-     Installation. Es gelten die Regeln aus `open-iam:SPEC-675` Nr. 3 a); eine Überschneidung ohne nachgewiesene
-     Koordination ist `BINDING_OVERLAP`. Freigaben für dieselbe Zielinstanz laufen nacheinander.
+     Installation; ohne BLF-Anteil gilt dafür der offene Punkt in §6. Es gelten die Regeln aus `open-iam:SPEC-675` Nr. 3
+     a); eine Überschneidung ohne nachgewiesene Koordination ist `BINDING_OVERLAP`. Der Befund nennt weder die andere
+     Bindung noch deren Mandanten. Freigaben für dieselbe Zielinstanz laufen nacheinander.
    - Vor der erneuten Freigabe einer Bindung setzt PAM die Freigabesperre `BINDING_REVALIDATION` mit ihrer Wirkung auf
      offene Aufträge. Erst danach wird die Bindung `ACTIVE`; „Nach erneuter Freigabe“ regelt die Prüfung ihrer Grants.
-   - Mit BLF-Anteil verlangt PAM, dass `binding` eine Zugangskennung und außer behebbaren Sperrgründen dieser Freigabe
-     keinen Befund nennt (`SPEC-005`). Ist die Bindung dort nicht schon `ACTIVE`, ruft PAM danach `approveBinding` mit
-     dem Revisionsstand aus dem Antrag und unter der Identität der freigebenden Person auf. Lehnt die BLF ab, ist nichts
-     freigegeben; der Antrag bleibt offen, solange sein Inhalt stimmt. Die Freigabe löscht die Umgebungsbestätigung der
-     BLF; erweiternde Aufträge laufen erst, wenn PAM sie erneuert (Schritt 9). Die BLF prüft Vier-Augen-Prinzip,
-     Connector-Identität und -Version sowie Überschneidungen über alle Fachdomänen. Sie vergleicht Endpunkt, Container
-     und Klassen unabhängig von `targetKind`; zwei Adapter an derselben Zielinstanz brauchen deshalb nachweislich
-     getrennte Bereiche oder eine nachgewiesene gemeinsame Koordination.
+   - Mit BLF-Anteil verlangt PAM, dass `binding` eine Zugangskennung und keinen Befund nennt, den diese Freigabe nicht
+     behebt (`SPEC-005`). Führt die BLF eine vorgelegte Fassung, ruft PAM danach `approveBinding` mit dem Revisionsstand
+     aus dem Antrag und unter der Identität der freigebenden Person auf. Lehnt die BLF ab, ist nichts freigegeben; der
+     Antrag bleibt offen, solange sein Inhalt stimmt. Die Freigabe löscht die Umgebungsbestätigung der BLF; erweiternde
+     Aufträge laufen erst, wenn PAM sie erneuert (Schritt 9). Die BLF prüft Vier-Augen-Prinzip, Connector-Identität und
+     -Version sowie Überschneidungen über alle Fachdomänen. Sie vergleicht Endpunkt, Teile und Klassen unabhängig von
+     `targetKind`; zwei Adapter an derselben Zielinstanz brauchen deshalb nachweislich getrennte Bereiche oder eine
+     nachgewiesene gemeinsame Koordination.
    - **Unbekannte Antwort der BLF:** Vor dem ersten Aufruf hält PAM die Entscheidung am Antrag fest (`EXECUTING`);
      `commandId` ist dessen `requestId`. Ab dann ist er weder zurückziehbar noch ersetzbar.
      - Vor jeder Wiederholung prüft PAM alles wie vor dem ersten Aufruf, auch Sperren von Adapter und Adapterinstanz.
@@ -180,6 +199,17 @@ der Zustand `ACTIVE` oder eine Abweisung mit Fehler-Code (§4). **Schritte:**
      - Besteht er sie nicht oder wird die Wiederholung abgewiesen, wiederholt PAM nicht weiter und liest über `binding`,
        ob ein Aufruf gewirkt hat. Wenn nicht, ist der Antrag hinfällig. PAM liest dann weiter, bis die Bindung neu
        vorgelegt ist; ein verspätet wirkender Aufruf zählt wie ein erfolgreicher.
+     - Ob ein Aufruf gewirkt hat, entscheidet der erste zutreffende Fall; den Stand vor dem Aufruf hält der Antrag in
+       `beforeExecution` fest:
+       - Die Vorlage mit dem Revisionsstand des Antrags steht noch: nicht gewirkt, kann aber noch wirken.
+       - Die Bindung war vor dem Aufruf nicht `ACTIVE`: gewirkt, wenn `approvedBy` gesetzt ist, sonst nicht.
+       - Der Inhalt der geltenden Fassung wich vor dem Aufruf vom Antrag ab: gewirkt, wenn sie ihn jetzt trägt, sonst
+         nicht.
+       - Der Inhalt war schon vorher gleich, etwa bei der Bestätigung nach einem Restore: gilt als nicht gewirkt, und
+         `restoreMark` bleibt.
+
+       Im letzten Fall schadet ein doch gewirkter Aufruf nicht: Er ändert an der geltenden Fassung nichts, und zwei
+       Personen haben die Bestätigung getragen. Die nächste Vorlage zeigt, ob das Kennzeichen der BLF noch besteht.
      - Hat ein Aufruf gewirkt, ist der Antrag ausgeführt, bei einer Nachfolge samt Übergang. Den Zustand der Bindung
        übernimmt PAM danach aus `binding`, nicht aus der wiederholten Antwort. Eine inzwischen entstandene Sperre setzt
        PAM sofort um, die des Adapters mit `blockBinding`.
@@ -213,13 +243,13 @@ der Zustand `ACTIVE` oder eine Abweisung mit Fehler-Code (§4). **Schritte:**
    her oder erweitern sie ihn, darf außerdem keine Freigabesperre bestehen.
 9. **Neubewertung.** PAM liest die Zielumgebung beim Start, bei jedem Bestands- und Driftlauf und sonst so oft, dass die
    letzte Lesung nie älter als `maxEnvironmentAge` und bei BLF-Anteil nie älter als `confirmationMaxAge` der Bindung
-   ist. Ändert der Betreiber `maxEnvironmentAge`, gilt der neue Wert in PAM sofort, in der BLF ab der nächsten Vorlage.
-   Bei einer laufenden Bindung hält PAM die Erweiterungen bis dahin selbst nach dem neuen Wert an; nur wenn PAM
-   ausfällt, gilt in der BLF noch der alte. Befunde führen zu Freigabesperren nach folgender Tabelle. Ein Befund mit der
-   Ursache oder Reichweite `INSTANCE` oder der Ursache `UNKNOWN` betrifft nur Bindungen, die die gelesene Fassung der
-   Konfiguration nutzen. Eine Lesung mit einem Entwurf zählt allein für dessen Übernahme und setzt keine Sperre. Gelingt
-   eine Lesung, entspricht sie der freigegebenen Umgebung und trägt eine Bindung mit BLF-Anteil keine Freigabesperre,
-   meldet PAM der BLF den Zeitpunkt der Lesung über `confirmEnvironment`. Bleibt die Meldung länger als
+   ist. Ändert der Betreiber `maxEnvironmentAge`, gilt der neue Wert in PAM sofort, in der BLF ab der nächsten Freigabe
+   der Art `APPROVAL`. Bei einer laufenden Bindung hält PAM die Erweiterungen bis dahin selbst nach dem neuen Wert an;
+   nur wenn PAM ausfällt, gilt in der BLF noch der alte. Befunde führen zu Freigabesperren nach folgender Tabelle. Ein
+   Befund mit der Ursache oder Reichweite `INSTANCE` oder der Ursache `UNKNOWN` betrifft nur Bindungen, die die gelesene
+   Fassung der Konfiguration nutzen. Eine Lesung mit einem Entwurf zählt allein für dessen Übernahme und setzt keine
+   Sperre. Gelingt eine Lesung, entspricht sie der freigegebenen Umgebung und trägt eine Bindung mit BLF-Anteil keine
+   Freigabesperre, meldet PAM der BLF den Zeitpunkt der Lesung über `confirmEnvironment`. Bleibt die Meldung länger als
    `confirmationMaxAge` aus, hält die BLF erweiternde Aufträge von selbst an (`open-iam:SPEC-677` Nr. 6).
 
 | Befund | Freigabesperre für | Code | Ende |
@@ -229,6 +259,8 @@ der Zustand `ACTIVE` oder eine Abweisung mit Fehler-Code (§4). **Schritte:**
 | `UNREADABLE` mit Ursache `UNKNOWN` | Bindungen der Adapterinstanz | `TARGET_ENVIRONMENT_UNREADABLE` | selbsttätig |
 | `UNREADABLE` mit Ursache `INSTANCE` | Bindungen der Adapterinstanz | `ADAPTER_INSTANCE_UNAVAILABLE` | selbsttätig |
 | Zuordnung der Zugangsdaten in der BLF fehlt | betroffene Bindung | `BINDING_VIOLATION` | selbsttätig |
+| BLF meldet `CAPABILITY_MISSING` für die geltende Fassung | betroffene Bindung | `CAPABILITY_MISSING` | selbsttätig |
+| Zielinstanz beim Start nicht übergeben oder mit anderem Endpunkt (`SPEC-005`) | Bindungen der Adapterinstanz | `PAM_INSTANCE_MISMATCH` | selbsttätig |
 | Ausfall der Zielinstanz | Bindungen der Zielinstanz | `TARGET_INSTANCE_UNAVAILABLE` | selbsttätig |
 | Betriebsgrenzen fehlen oder sind ungültig | alle Bindungen | `OPERATING_LIMITS_MISSING` | selbsttätig |
 | Zeitabweichung über `maxClockSkew` oder nicht bestimmbar | alle Bindungen | `CLOCK_SKEW_EXCEEDED` | selbsttätig |
@@ -247,8 +279,8 @@ ebenfalls als festgestellt.
 
 **Entstehen und Ende:** Eine Freigabesperre steht allein an der Bindung. Ein Befund an Ziel- oder Adapterinstanz trägt
 sie in jede dann betroffene Bindung ein; danach endet sie in jeder Bindung unabhängig von den anderen. Beim Start setzt
-PAM `TARGET_ENVIRONMENT_STALE` für jede `ACTIVE` Bindung vor jeder anderen Arbeit. Bereits bestehende Sperren behalten
-Code und Ende.
+PAM `TARGET_ENVIRONMENT_STALE` für jede `ACTIVE` Bindung vor jeder anderen Arbeit; die BLF hält deren Erweiterungen
+schon seit der Initialisierung an (`InitializationHoldCheck`). Bereits bestehende Sperren behalten Code und Ende.
 
 - **Selbsttätig** endet eine Sperre, wenn ihr Befund nicht mehr besteht, eine neue Lesung gelingt und der freigegebenen
   Umgebung entspricht und alle Nachweise zählen. Weicht die Lesung ab, tritt `TARGET_ENVIRONMENT_CHANGED` hinzu.
@@ -280,12 +312,14 @@ Freigaben auf, soweit er sich ändert.
   `WITHDRAWN`, denn das beendete auch den einschränkenden Auftrag derselben Sollversion.
 - **Ende:** PAM entfernt eine Ursache über `releaseExtensions` erst, wenn die Sperre in PAM beendet ist; für die letzte
   steht der neu geprüfte Sollzustand dann schon fest. Beim Start gleicht PAM die Ursachen mit `holds` ab: Fehlende setzt
-  es sofort, überzählige entfernt es auf demselben Weg.
+  es sofort. Erst danach entfernt es überzählige auf demselben Weg, auch `INITIALIZATION_CHECK_FAILED`, das die BLF
+  setzt, wenn PAM bei der Initialisierung nicht antworten konnte.
 - **Verengung, die die BLF erweiternd nennt,** etwa ein früherer Ablauf: Sie wartet mit. PAM führt den Unterschied als
   verbleibende Exposition und eskaliert ihn. Endet die Freigabe selbst, entzieht PAM den Zugang ganz.
 - **Entzüge:** PAM zeichnet sie weiter auf. Die BLF führt sie nur aus, wenn die Operation für Connector-Version,
   Zielproduktversion und Konfiguration belegt ist; sonst endet der Auftrag mit `CAPABILITY_MISSING` in `QUARANTINED`
-  (`open-iam:SPEC-677` Nr. 2 e)). Für den Weg `PAM` gilt dieselbe Voraussetzung. Ein nicht ausführbarer Entzug ist
+  (`open-iam:SPEC-677` Nr. 2 e)). Fehlt der BLF jeder Nachweis für die geltende Fassung der Konfiguration, wartet er mit
+  demselben Code (dort Nr. 2 a)). Für den Weg `PAM` gilt dieselbe Voraussetzung. Ein nicht ausführbarer Entzug ist
   verbleibende Exposition und wird eskaliert.
 - **Entzüge nach einem Wechsel der Zugangsdaten** laufen weiter. Sieht das neue Konto einen Zugang nicht, den das alte
   sah, gilt der Entzug dadurch nicht als erfüllt (`open-iam:SPEC-677` Nr. 4).
@@ -298,8 +332,10 @@ Freigaben auf, soweit er sich ändert.
 ihn unter seiner technischen Identität über `RESUME` wieder auf: sobald die Ursache behoben ist, nach jeder erneuten
 Freigabe und sonst nach jeder gelungenen Lesung der Zielumgebung, höchstens einmal je `maxEnvironmentAge`. Andere
 Freigabesperren hindern das nicht. Ist die Sollversion überholt, zeichnet PAM den Entzug neu auf. Bis zur Verifikation
-bleibt er verbleibende Exposition und wird eskaliert. Schreibsperren und unbekannte Ausgänge bleiben unberührt. Über
-andere Aufträge in `QUARANTINED` entscheidet eine berechtigte Person.
+bleibt er verbleibende Exposition und wird eskaliert. Schreibsperren und unbekannte Ausgänge bleiben unberührt.
+**Grenze:** Wurde eine Ressource von Hand gelöscht und danach die Konfiguration oder der Zugang gewechselt, belegt ihr
+Fehlen den Entzug in der BLF nicht mehr; er bleibt offen und eskaliert. Über andere Aufträge in `QUARANTINED`
+entscheidet eine berechtigte Person.
 
 **Letzter Bedarf:** Entfällt der letzte Bedarf einer Ressource, gelten ihre bestätigten Inhalte in der BLF weiter als
 verlangt (`open-iam:SPEC-677` Nr. 7 a)). PAM lässt den Zugang deshalb nie allein durch diesen Wegfall enden:
@@ -310,12 +346,15 @@ verlangt (`open-iam:SPEC-677` Nr. 7 a)). PAM lässt den Zugang deshalb nie allei
   Grundbedarf den letzten Wert, aber nur, solange kein Grant die Ressource nutzt.
 - **Anwesenheit gibt Zugang** (`presenceGrants = true`): Einen Grundbedarf gibt es nicht. Die Klasse trägt `onLastDemand
   = REMOVE` mit freigegebenem `DELETE` oder `DISABLE` mit freigegebenem `DISABLE`, sonst gibt PAM die Bindung nicht frei
-  (`CAPABILITY_NOT_DECLARED`). Wer die Bindung freigibt, autorisiert damit diese Behandlung. Bei `REMOVE` erteilt PAM
-  die Löschvorgabe je Ressource über `releaseRemoval`, sobald sie bereitgestellt ist; fehlt sie beim Ende des letzten
-  Grants, erteilt PAM sie, bevor der Bedarf entfällt.
+  (`CAPABILITY_NOT_DECLARED`). Wer die Bindung freigibt, autorisiert damit diese Behandlung. Unmittelbar nach dem
+  Wegfall des letzten Bedarfs erteilt PAM bei `REMOVE` die Löschfreigabe über `releaseRemoval` mit `RELEASE` und ohne
+  Bedarfe; sie wirkt nachträglich (`open-iam:SPEC-675` Nr. 2 c)). Ist inzwischen ein neuer Bedarf entstanden, weist die
+  BLF sie ab, und nichts wird gelöscht. PAM wiederholt sie, solange die Behandlung aussteht und keine Freigabe besteht,
+  auch nach einem Neustart oder einem verworfenen Auftrag, dann ebenso bei `DISABLE`. `KEEP` verwendet PAM nicht.
 
-Ein Zugang gilt erst als entzogen, wenn sein Fehlen oder die Deaktivierung der Ressource im Ziel nachgelesen ist. Eine
-verwaiste Ressource ohne diesen Beleg ist verbleibende Exposition.
+Ein Zugang gilt erst als entzogen, wenn sein Fehlen oder die Deaktivierung der Ressource im Ziel nachgelesen ist. Dass
+die BLF eine Ressource nicht mehr führt, belegt das nicht (`open-iam:SPEC-679` Nr. 4 f)). Eine verwaiste Ressource ohne
+diesen Beleg ist verbleibende Exposition.
 
 **Restore:** Der Betreiber gibt jeden Restore bei der Initialisierung an (`RestoreNotice`, `open-iam:SPEC-428`). Die BLF
 hält dann erweiternde Aufträge zurück; einschränkende laufen (`open-iam:SPEC-680`). PAM setzt `RESTORE_UNVERIFIED` an
@@ -326,15 +365,33 @@ jeder Bindung und beginnt auf dem Weg `PAM` nichts außer Entzügen.
    andere hat ihn bestätigt; die Übergabe nennt beide. PAM bindet allein Adapter ein, die danach freigegeben und nicht
    gesperrt sind, und trägt fehlende Rücknahmen und Sperren nach. Für jeden anderen gilt `PORT_NOT_CONFIGURED`; seine
    Entzüge sind bis zum Nachtrag verbleibende Exposition. Ein Nachtrag verlangt ebenso zwei Personen und einen neuen
-   Start. Dieser gibt keinen neuen Restore an; der laufende Abgleich und schon beendete Sperren bleiben bestehen.
+   Start. Jeder Start bis zur Freigabe der Restore-Sperre (Nr. 5) gibt denselben Restore mit derselben `restoreId` an;
+   nur dann berücksichtigt die BLF nachgelieferte Nachweise (`open-iam:SPEC-675` Nr. 3 b)). Der laufende Abgleich und
+   schon beendete Sperren bleiben dabei bestehen. Der Betreiber übergibt alle vorhandenen Nachweise `PTC-CT-08`
+   möglichst schon beim ersten Start.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
    Credential-Generationen und Sitzungen des wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise außerhalb
    des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
 3. Eine verlorene Sperre wird wieder gesetzt; eine Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht
    belegt ist, behält `RESTORE_UNVERIFIED`, bis eine andere Person einen nachgereichten Beleg bestätigt. Jeder offene
-   Freigabeantrag des wiederhergestellten Stands ist hinfällig. Ein Grant ohne solchen Nachweis endet; sein Zugang wird
-   entzogen. Eine Übergabe ohne Nachweis gilt als verbraucht. Ein anderer Vorgang ohne Nachweis bleibt gesperrt.
-4. Ist alles entschieden, gibt eine andere Person frei. PAM beendet `RESTORE_UNVERIFIED` an den belegten Bindungen nach
+   Freigabeantrag des wiederhergestellten Stands ist hinfällig; PAM erkennt ihn an der abweichenden `restoreId`
+   (`SPEC-034`). Ein Grant ohne solchen Nachweis endet; sein Zugang wird entzogen. Eine Übergabe ohne Nachweis gilt als
+   verbraucht. Ein anderer Vorgang ohne Nachweis bleibt gesperrt.
+4. Kennt die BLF nach dem Restore andere Stände von Adapter und Konfiguration, auch solche, die erst nach der Sicherung
+   galten, und ist nicht belegt, dass der geltende Stand deren Objekte liest, **wartet** die Bindung
+   (`open-iam:SPEC-675` Nr. 3 b)): Entzüge laufen, gelten aber erst danach als verifiziert und sind bis dahin
+   verbleibende Exposition; Erweiterungen und Bestandsläufe laufen nicht. Die Bindung trägt dann `CAPABILITY_MISSING`.
+   Das Warten endet mit dem fehlenden Nachweis oder mit einem Freigabeantrag der Art `APPROVAL`, dessen Inhalt für die
+   BLF unverändert ist und der `NO_HIDDEN_OBJECTS` bestätigt (`SPEC-034`).
+
+   **Vor dem Wechsel auf einen anderen Stand** nach einem Restore, also vor einer anderen Fassung der Konfiguration oder
+   einem anderen Adapter, bestätigt der Antrag `INVENTORY_CLEARED` oder `STATES_COVERED` (`SPEC-034`). Das gilt für
+   „Geänderte Konfiguration“, Aktualisierung mit neuer Fassung und Nachfolge jeder Bindung, die beim Restore schon
+   bestand oder eine solche abgelöst hat, auch über mehrere Nachfolgen, bis ein freigegebener Antrag dieser Bindung nach
+   dem Restore `INVENTORY_CLEARED` bestätigt hat. Bei einer Nachfolge zählen Bestandslauf und Anträge der alten Bindung.
+   Die BLF prüft diese Pflicht nicht. Vor einem Austausch der Komposition liegt der Bestandslauf oder der Nachweis schon
+   vor, weil danach die Versionssperre keinen Lauf mehr zulässt.
+5. Ist alles entschieden, gibt eine andere Person frei. PAM beendet `RESTORE_UNVERIFIED` an den belegten Bindungen nach
    Prüfung jedes Grants (Schritt 7), und die Person gibt die Restore-Sperre der BLF mit `RESTORE_RELEASE` frei. Vorher
    lehnt `ProvisioningAuthority` das ab.
 
@@ -345,10 +402,12 @@ dann wieder entstehen. Form und Ablage der äußeren Nachweise sind noch nicht f
 entfernt nichts Zusätzliches (`open-iam:SPEC-677` Nr. 7). Entzüge laufen deshalb auch bei einer Abweichung weiter,
 Erweiterungen ebenso, solange die Ressource besteht. Fehlt sie, endet eine Erweiterung ohne Schreibaufruf in
 `QUARANTINED` mit `DRIFT_DETECTED` und wartet auf die Entscheidung; ein Entzug gilt dann als erfüllt, weil das Fehlen
-nachgelesen ist. PAM meldet jede Abweichung und führt sie als `DriftRecord` (`SPEC-030`). Zusätzliche Mitglieder und
-Werte und solche mit unbekannter Richtung sind unbekannte Exposition; PAM eskaliert sie, bis sie beseitigt sind. Ein
-Grant, dessen Zugang fehlt, gilt nicht als bereit. An einer fehlenden oder deaktivierten Ressource fehlt der Zugang
-jedes Grants. `DriftHandler` antwortet in dieser Reihenfolge:
+nachgelesen ist. Nach einem Wechsel der Zugangsdaten, der Konfiguration oder des Adapters gilt ein Fehlen erst als
+nachgelesen, wenn die BLF es nach `open-iam:SPEC-675` Nr. 5 b), Nr. 6 und Nr. 7 c) als belegt behandelt. PAM meldet jede
+Abweichung und führt sie als `DriftRecord` (`SPEC-030`). Zusätzliche Mitglieder und Werte und solche mit unbekannter
+Richtung sind unbekannte Exposition; PAM eskaliert sie, bis sie beseitigt sind. Ein Grant, dessen Zugang fehlt, gilt
+nicht als bereit. An einer fehlenden oder deaktivierten Ressource fehlt der Zugang jedes Grants. `DriftHandler`
+antwortet in dieser Reihenfolge:
 
 | Lage | Antwort |
 |---|---|
@@ -382,7 +441,8 @@ Eine Entscheidung gilt nur für eine Abweichung, die nichts nennt, was der Perso
 Eintrag ohne Entscheidung den bisherigen. PAM prüft ihre Voraussetzungen beim Antworten erneut und verwendet
 `RESET_VALUE` und `RECREATE` je einmal. Unmittelbar nach jeder Entscheidung beginnt PAM einen Bestandslauf; er legt die
 Abweichung erneut vor, und PAM antwortet nach der Entscheidung. Der Eintrag endet, wenn die BLF für die Ressource nach
-einem späteren Lesen `inSync` meldet.
+einem späteren Lesen `inSync` meldet; solange an ihr ein Auftrag, ein Entzug oder eine Behandlung aussteht, tut sie das
+nicht. Führt die BLF die Ressource nicht mehr, endet er mit dem Nachweis, dass sie im Ziel fehlt.
 
 Kein Zugang entsteht von selbst wieder. **Grenze:** Zeigt ein Begrenzungsfeld Zusätzliches oder eine unbekannte
 Richtung, entfernt PAM auch anderes Zusätzliches derselben Ressource nicht von selbst, etwa ein fremdes Mitglied;
@@ -397,29 +457,36 @@ zusätzlich die Adapterinstanz. Die Übernahme geschieht je Bindung:
 
 1. Die neue Fassung ändert keine Einstellung mit `IDENTIFYING`, sonst ist eine Ablösung nötig (LH-FA-18.b). Für sie
    liegen Nachweise vor, und die Eignungsprüfung (Schritt 5) ist mit ihr bestanden.
-2. Ein Freigabeantrag der Art `CONFIGURATION` nennt die Fassung und ihre Nachweise und wird freigegeben.
-3. Eine Transaktion setzt `BINDING_REVALIDATION`, `approvedConfigDigest`, `approvedEnvironment` und `approvedEvidence`
-   mit den Werten des Antrags; danach prüft PAM jeden Grant wie nach einer erneuten Freigabe (Schritt 6).
+2. Ein Freigabeantrag der Art `CONFIGURATION` nennt die Fassung und ihre Nachweise und wird nach Schritt 6 freigegeben.
+   Er setzt eine `ACTIVE` Bindung und eine andere als die freigegebene Fassung voraus; sonst ist `APPROVAL` nötig. Mit
+   BLF-Anteil verlangt die BLF dafür den Nachweis der neuen Fassung und den bestandenen Fall `PTC-CT-08` für beide;
+   sonst ist die Freigabe `CAPABILITY_MISSING`, und die geltende Fassung läuft weiter (`open-iam:SPEC-675` Nr. 5 b)).
+3. `BINDING_REVALIDATION` steht vor der Freigabe. Danach setzt eine Transaktion `approvedConfigDigest`,
+   `approvedEnvironment` und `approvedEvidence` mit den Werten des Antrags, und PAM prüft jeden Grant wie nach einer
+   erneuten Freigabe (Schritt 6).
 
 Ein Vorgang des Wegs `PAM`, der schon begonnen hat, endet mit der Fassung, unter der er begann. Für ihn und die Entzüge,
 die zu ihm gehören, etwa die Entwertung eines alten Credentials, zählen die Nachweise dieser Fassung weiter. Andere
 Sperrgründe der Bindung bestehen nach der Übernahme fort. Eine geänderte Zeitgrenze gilt nur für neue Aufrufe und
-verkürzt keine bestehende Sperre. Für Bindungen mit BLF-Anteil gibt es keine Übernahme, solange die BLF den Stand der
-Konfiguration nicht an die Freigabe bindet (§6); auch eine erneute Freigabe behält dort die freigegebene Fassung. Ohne
-BLF-Anteil legt eine erneute Freigabe (Schritt 6) die Fassung fest, die dabei geprüft wurde; für sie gelten die
-Bedingungen aus 1 und 2.
+verkürzt keine bestehende Sperre. Ein laufender Auftrag der BLF beginnt nach der Übernahme mit der neuen Fassung neu.
+Auch eine erneute Freigabe (Schritt 6) legt die Fassung fest, die dabei geprüft wurde; für sie gelten die Bedingungen
+aus 1 und die Nachweise aus 2.
 
 **Sperre des Adaptercodes:** Unterbindet eine berechtigte Person jeden Aufruf über einen Adapter, etwa bei Verdacht
-gegen seinen Code, legt PAM eine Adaptersperre an (`SPEC-024`). Ab dann ruft PAM den Adapter nicht mehr auf, auch nicht
-seine Umgebungsabfrage, und gibt keine seiner Bindungen frei; beides ist `PAM_ADAPTER_BLOCKED`. Seine `ACTIVE` Bindungen
-sperrt PAM, mit BLF-Anteil über `blockBinding`. Das hält auch Entzüge an; die betroffenen Zugriffe sind verbleibende
-Exposition.
+gegen seinen Code, legt PAM eine Adaptersperre in jedem Mandanten der Installation an (`SPEC-024`). Ab dann ruft PAM den
+Adapter nicht mehr auf, auch nicht seine Umgebungsabfrage, und gibt keine seiner Bindungen frei; beides ist
+`PAM_ADAPTER_BLOCKED`. Seine `ACTIVE` Bindungen sperrt PAM, mit BLF-Anteil über `blockBinding`. Das hält auch Entzüge
+an; die betroffenen Zugriffe sind verbleibende Exposition. Jeder Prozess liest die Sperre vor jedem eigenen Aufruf des
+Adapters und vor jeder Freigabe aus dem Bestand des Mandanten, auch nach einem Neustart; sie gilt auch, wenn der
+Betreiber sie beim Start nicht übergibt. **Grenze:** Bis PAM alle Bindungen in der BLF gesperrt hat, kann die BLF den
+Connector noch aufrufen.
 
 **Rückweg einer gesperrten Bindung,** gleich ob sie einzeln oder über ihren Adapter gesperrt wurde:
 
 1. Eine berechtigte Person hält die Behebung mit Beleg in `blockReason` der Bindung fest. Bei einer Adaptersperre hält
    sie sie dort fest; PAM überträgt sie in `blockReason` jeder Bindung, die wegen dieser Adaptersperre gesperrt ist.
-   Damit endet die Adaptersperre; die Bindungen bleiben gesperrt.
+   Damit endet die Adaptersperre in PAM; die Bindungen bleiben gesperrt. Hat auch der Betreiber die Sperre übergeben,
+   endet sie erst mit dem nächsten Start, bei dem er sie als behoben übergibt.
 2. Die Bindung wird erneut vorgelegt (Schritt 4) und geprüft (Schritt 5). Den Revisionsstand liest PAM über `binding`.
 3. Freigegeben wird über einen Freigabeantrag (Schritt 6), der die Behebung nennt. `ProvisioningAuthority` erlaubt dabei
    `BINDING_REOPEN` nur, wenn die Behebung in `blockReason` festgehalten ist und die freigebende Person die gesonderte
@@ -428,8 +495,7 @@ Exposition.
 **Grenze:** Die Isolation zwischen Instanzen ist logisch; Adaptercode läuft im Prozess des Consumers. Überschneidungen
 zwischen einer Bindung ohne BLF-Anteil und Bindungen anderer Fachdomänen erkennt weder PAM noch die BLF; die Abgrenzung
 ist dort Pflicht des Betreibers. Die spezialisierten Verträge des Wegs `PAM` sind noch nicht festgelegt; bis dahin ist
-keine Bindung freigebbar, die eine solche Fähigkeit verlangt. Für Bindungen mit BLF-Anteil gelten die offenen Punkte in
-§6.
+keine Bindung freigebbar, die eine solche Fähigkeit verlangt. Für Bindungen mit BLF-Anteil gilt außerdem §6.
 
 ### LH-FA-18.b — Aktualisierung und Ablösung eines Adapters
 
@@ -443,11 +509,11 @@ dabei.
 
 1. **Austausch.** Vorher vergleicht der Betreiber `configurationKeys` beider Versionen. Verlangt die neue einen anderen
    oder zusätzlichen Wert mit `IDENTIFYING`, ist es eine Ablösung. Verlangt sie andere Einstellungen mit `TECHNICAL`,
-   ist die Aktualisierung für Bindungen mit BLF-Anteil ausgeschlossen, solange §6 den Stand der Konfiguration als offen
-   führt. Sonst beendet der Betreiber alle Prozesse der Installation und startet sie mit der neuen Komposition
-   (`open-iam:SPEC-675` Nr. 3 c)). Eine Komposition enthält je Adapterkennung eine Version; damit stellt der Austausch
-   alle Adapterinstanzen gemeinsam um. Eine Komposition, die nur einen Teil der Adapterinstanzen umstellt, enthält zwei
-   Versionen und wird mit `PAM_ADAPTER_DUPLICATE` abgewiesen; der Betreiber setzt den Betrieb mit der bisherigen fort.
+   entsteht nach dem Austausch eine neue Fassung der Konfiguration, die mit Schritt 4 freigegeben wird. Der Betreiber
+   beendet alle Prozesse der Installation und startet sie mit der neuen Komposition (`open-iam:SPEC-675` Nr. 3 c)). Eine
+   Komposition enthält je Adapterkennung eine Version; damit stellt der Austausch alle Adapterinstanzen gemeinsam um.
+   Eine Komposition, die nur einen Teil der Adapterinstanzen umstellt, enthält zwei Versionen und wird mit
+   `PAM_ADAPTER_DUPLICATE` abgewiesen; der Betreiber setzt den Betrieb mit der bisherigen fort.
 2. **Versionssperre.** Die BLF sperrt jede `ACTIVE` Bindung mit abweichender freigegebener Version mit
    `CONNECTOR_VERSION_CHANGED`. Bindungen ohne BLF-Anteil sperrt PAM bei der Initialisierung mit demselben Code.
    Bindungen anderer Adapter bleiben `ACTIVE`.
@@ -455,9 +521,9 @@ dabei.
    BLF über `bindingResources` sowie eigene offene Credential- und Sitzungsvorgänge zusammen und legt sie den Personen
    aus Schritt 4 vor. Dabei wird nichts aufgehoben und nicht ins Ziel geschrieben.
 4. **Erneute Vorlage und Freigabe** derselben `bindingId` nach LH-FA-18.a, Schritte 4 bis 6, mit unverändertem Ziel,
-   Bereich, Klassen und `coordinationRef` und dem über `binding` gelesenen Revisionsstand. Nachweise der vorigen Version
-   zählen nicht. Weil sich die Durchsetzung geändert haben kann, gilt „Nach erneuter Freigabe“ aus LH-FA-18.a, Schritt
-   6.
+   Bereich, Klassen und `coordinationRef` und dem über `binding` gelesenen Revisionsstand. Die Fassung der Konfiguration
+   darf wechseln; dann verlangt die BLF zusätzlich `PTC-CT-08` für beide Fassungen. Nachweise der vorigen Version zählen
+   nicht. Weil sich die Durchsetzung geändert haben kann, gilt „Nach erneuter Freigabe“ aus LH-FA-18.a, Schritt 6.
 5. **Fortsetzung.** Für Aufträge der BLF gelten Vorab-Abgleich, `RESUME` und die Klärung unbekannter Ausgänge nach
    `open-iam:SPEC-677` Nr. 3 und 5. Ein offener Vorgang des Wegs `PAM`, etwa eine Rotation, wird nur fortgesetzt, wenn
    seine Zuordnung und die Nachweise beider Versionen die Fortsetzung gemeinsam tragen; sonst bleibt er gesperrt.
@@ -469,7 +535,7 @@ verbleibende Exposition und eskaliert ihn (LH-FA-10).
 **Ablösung.** Sie verlangt eine neue Bindung mit eigener `bindingId` und geschieht auf einem von zwei Wegen:
 
 - **Nachfolge:** Die neue Bindung übernimmt Ressourcen, Bedarfe, offene Aufträge und Sperren in der BLF
-  (`open-iam:SPEC-675` Nr. 7). Zulässig, wenn beide Bindungen einen BLF-Anteil haben, Endpunkt, `container` und
+  (`open-iam:SPEC-675` Nr. 7). Zulässig, wenn beide Bindungen einen BLF-Anteil haben, Endpunkt, `scope.parts` und
   `coordinationRef` gleich sind und kein Wert mit `IDENTIFYING` wechselt. Bestehende Zugriffe bleiben ohne
   Unterbrechung.
 - **Neuaufbau:** In jedem anderen Fall, oder wenn der Betreiber ihn wählt. Alle Zugriffe der alten Bindung enden vorher.
@@ -497,9 +563,9 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    Revisionsstand und die Zuordnung der Klassen, Felder und Schlüssel. Wer freigibt, bekommt sie vollständig angezeigt.
    Die alte Bindung führt Entzüge bis zur Freigabe weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
 3. **Prüfen und freigeben** nach LH-FA-18.a, Schritte 5 und 6. Die BLF verlangt zusätzlich den bestandenen Fall
-   `PTC-CT-08` für die Umsetzungen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen. PAM setzt
-   `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab, ändert sich
-   nichts; der Betreiber klärt die offenen Ressourcen oder wählt den Neuaufbau.
+   `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
+   PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
+   ändert sich nichts; der Betreiber klärt die offenen Ressourcen oder wählt den Neuaufbau.
 4. **Übergang.** Mit der Freigabe ist die alte Bindung `RETIRED`. PAM ordnet ihre Grants, Abweichungen und Expositionen
    in einer Transaktion der neuen zu; bis dahin übersetzt die BLF Bedarfe, die noch die alte nennen. Danach gilt „Nach
    erneuter Freigabe“ aus LH-FA-18.a, Schritt 6. Ursachen, die beim Anhalten der alten Bindung entstanden sind, gehen
@@ -529,8 +595,9 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
 dann mit Bestätigung; bereits entzogene Zugriffe entstehen dadurch nicht wieder.
 
 **Grenze:** Die Versionssperre vergleicht die Texte von `connectorId` und `connectorVersion`. Ein neu gebautes Artefakt
-mit unveränderter Version fällt über den gemessenen Prüfwert auf (`PAM_ADAPTER_NOT_APPROVED`). Die offenen Punkte in §6
-schränken beide Verfahren für Bindungen mit BLF-Anteil ein.
+mit unveränderter Version fällt über den gemessenen Prüfwert auf (`PAM_ADAPTER_NOT_APPROVED`). PAM ändert die Teile
+einer laufenden Bindung nicht, obwohl die BLF das mit einer neuen Fassung zuließe; ein anderer Bereich verlangt eine
+Ablösung.
 
 ---
 
@@ -566,6 +633,8 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
 - `pamContractVersion` hat die Form `Major.Minor`, `pamCompatibility` ist ein Versionsbereich, etwa `>=1.2.0 <2.0.0`.
 - `resourceClasses` schlägt die Klassen nach `open-iam:SPEC-675` Nr. 1 vor; verbindlich werden sie mit der Freigabe der
   Bindung. Ohne Connector ist die Liste leer.
+- Ein Feld, dessen Wert das Ziel beim Lesen nie zurückgibt, etwa ein Passwort, gehört in keine Ressourcenklasse, weil es
+  nicht verifizierbar ist. Solche Werte laufen über den Weg `PAM`.
 - `environmentKeys` nennt die Merkmale der Zielumgebung, die ein Nachweis binden muss: Produktversion, Edition und jede
   Einstellung, von der eine deklarierte Fähigkeit abhängt, etwa die Pflicht zur Aufzeichnung. `reach` sagt, ob ein
   Merkmal für die ganze Zielinstanz gilt oder nur für den Bereich einer Adapterinstanz, etwa einen Realm. Ohne Angabe
@@ -652,7 +721,7 @@ AdapterApproval {
 ```text
 PamTargetSystem { targetSystemId: Text, endpoint: Text, environment: Map<Text, EnvironmentReading> }
 AdapterInstance {
-  tenantId: TenantId, adapterInstanceId: Text, connectorId: Text, targetSystemId: Text,
+  tenantId: TenantId, adapterInstanceId: Text, connectorId: Text, targetSystemId: Text, endpoint: Text,
   configurations: Map<Text, Bytes>, currentDigest: Text, suspended: Boolean,
   environment: Map<Text, EnvironmentReading>
 }
@@ -664,24 +733,36 @@ InstanceView {
   tenantId: TenantId, adapterInstanceId: Text, endpoint: Text, configuration: Map<Text, TypedValue>
 }
 ConfigurationView { adapterInstanceId: Text, configDigest: Text, content: Bytes }
-AdapterInstanceLookup { forBinding(tenantId: TenantId, bindingId: Text): ConfigurationView? }
+AdapterInstanceLookup {
+  configuration(tenantId: TenantId, bindingId: Text, configDigest: Text): ConfigurationView?
+}
 ```
 
 - `endpoint` ist normalisiert wie in `open-iam:SPEC-675` Nr. 3 a). Zwei Zielinstanzen mit demselben oder einem bekannten
   gleichbedeutenden Endpunkt sind unzulässig.
-- **Unveränderlich** nach dem Anlegen sind `endpoint` sowie Mandant, Adapter und Zielinstanz einer Adapterinstanz. Ein
-  anderer Endpunkt ist eine andere Zielinstanz und verlangt eine neue Adapterinstanz und eine neue Bindung.
+- **Unveränderlich** nach dem Anlegen sind `endpoint` sowie Mandant, Adapter und Zielinstanz einer Adapterinstanz. Die
+  Adapterinstanz hält den `endpoint` ihrer Zielinstanz fest. Nach jedem Start vergleicht PAM ihn vor der ersten Lesung
+  mit dem der übergebenen Zielinstanz. Weicht er ab oder fehlt die Zielinstanz, liest PAM nicht und setzt die
+  Freigabesperre `PAM_INSTANCE_MISMATCH`; Entzüge der BLF laufen am freigegebenen Endpunkt weiter. Ein anderer Endpunkt
+  ist eine andere Zielinstanz und verlangt eine neue Adapterinstanz und eine neue Bindung.
 - `environment` hält die letzte Lesung: an der Zielinstanz je Adapterkennung die Merkmale der Reichweite `TARGET`, an
   der Adapterinstanz je Fassung der Konfiguration die der Reichweite `INSTANCE`.
 - `configurations` hält jede Fassung der Konfiguration als unveränderliche Bytes: ein JSON-Objekt aus Namen und Werten
-  in der kanonischen Form nach RFC 8785 in UTF-8. Ihr Prüfwert (`configDigest`) ist der SHA-256 über genau diese Bytes.
-  Eine Änderung legt eine neue Fassung an; `currentDigest` nennt die neueste. Die Zuordnung der Zugangsdaten geht in den
-  Prüfwert nicht ein.
-- **Aufbewahrung:** Eine Fassung bleibt erhalten, solange sie die neueste ist oder eine nicht stillgelegte Bindung, ein
-  offener Freigabeantrag, ein offener Vorgang, eine offene Schreibsperre oder eine aufbewahrte Sicherung sie nennt. Wie
-  lange Sicherungen aufbewahrt werden, gibt der Betreiber an; ohne Angabe löscht PAM keine Fassung.
+  in der kanonischen Form nach RFC 8785 in UTF-8. Ihr Prüfwert (`configDigest`) ist der SHA-256 über genau diese Bytes
+  als 64 Hexadezimalzeichen in Kleinschreibung. Mit BLF-Anteil ist er der `configurationDigest` der Bindung
+  (`open-iam:SPEC-675` Nr. 3 b)), auch bei einer Konfiguration ohne Einstellungen. Eine Änderung legt eine neue Fassung
+  an; `currentDigest` nennt die neueste. Die Zuordnung der Zugangsdaten geht in den Prüfwert nicht ein.
+- **Aufbewahrung:** Eine Fassung bleibt erhalten, solange sie die neueste ist oder eine nicht stillgelegte Bindung, eine
+  in der BLF vorgelegte Fassung, ein offener Freigabeantrag, ein offener Vorgang, eine offene Schreibsperre oder eine
+  aufbewahrte Sicherung sie nennt oder solange `restoreMark` an einer Bindung der Adapterinstanz steht. Wie lange
+  Sicherungen aufbewahrt werden, gibt der Betreiber an; ohne Angabe löscht PAM keine Fassung.
+- **Nachweise der BLF** hält der Betreiber mindestens so lange vor wie die Fassung. Einen Nachweis `PTC-CT-08` hält er
+  länger vor: solange eine aufbewahrte Sicherung oder ein Kennzeichen nach einem Restore einen Stand nennt, von dem aus
+  sein früherer Stand über solche Nachweise erreichbar ist, auch über schon gelöschte Zwischenstände
+  (`open-iam:SPEC-675` Nr. 3 b)).
 - **Prüfung im Adapter:** Der Connector berechnet den Prüfwert beim Laden aus `content` neu. Weicht er von
-  `configDigest` ab, greift er nicht auf das Ziel zu.
+  `configDigest` ab, fehlt die Fassung oder ist sie nicht erreichbar, greift er nicht auf das Ziel zu; mit BLF-Anteil
+  ist das Ergebnis `CONNECTOR_CONFIGURATION_INVALID` (`open-iam:SPEC-678` Nr. 1).
 - Eine Konfiguration enthält weder Secrets noch Zieladresse, Verwaltungsumfang, Klassen oder Operationen.
 - Einstellungen mit `IDENTIFYING` liegen fest, sobald eine Bindung der Adapterinstanz freigegeben ist. Ein anderer Wert
   verlangt eine neue Adapterinstanz und eine Ablösung (LH-FA-18.b).
@@ -694,21 +775,22 @@ AdapterInstanceLookup { forBinding(tenantId: TenantId, bindingId: Text): Configu
     Zielinstanz. PAM kennt davon nur die Zugangskennung `accessId` aus `binding`.
   - Alle Bindungen einer Adapterinstanz mit BLF-Anteil haben dieselbe `accessId`, Bindungen verschiedener
     Adapterinstanzen verschiedene; sonst gibt PAM weder frei noch bestätigt es (`PAM_INSTANCE_MISMATCH`).
-  - PAM liest `accessId` mit jeder Umgebungsabfrage. Weicht `accessId` oder `revision` vom freigegebenen Stand ab, trägt
-    die Bindung `ADAPTER_INSTANCE_CHANGED`; Nachweise zählen weiter. Fehlt die Zuordnung, trägt sie `BINDING_VIOLATION`,
-    bis derselbe Zugang wieder zugeordnet ist, etwa nach einem Restore. Solange warten auch Entzüge; PAM führt sie als
-    verbleibende Exposition und eskaliert sie.
+  - PAM liest `accessId` und die Befunde der BLF zur Bindung mit jeder Umgebungsabfrage. Weicht `accessId` oder
+    `revision` vom freigegebenen Stand ab, trägt die Bindung `ADAPTER_INSTANCE_CHANGED`; Nachweise zählen weiter. Fehlt
+    die Zuordnung, trägt sie `BINDING_VIOLATION`, bis derselbe Zugang wieder zugeordnet ist, etwa nach einem Restore.
+    Solange warten auch Entzüge; PAM führt sie als verbleibende Exposition und eskaliert sie.
   - **Grenze:** Wer in der BLF zugeordnet hat, erfährt PAM nicht. Ein Freigabeantrag weist eine neue oder geänderte
     Zuordnung deshalb als Unterschied mit unbekannter Person aus. Bis zur nächsten Lesung arbeitet die BLF schon mit dem
     neuen Zugang.
 - `probeSecrets` bezeichnet rein lesende Zugangsdaten für die Umgebungsabfrage. PAM löst sie selbst auf; die BLF kennt
   sie nicht. Alle Bindungen einer Adapterinstanz teilen sich deren Zugangsdaten. Keine zwei Adapterinstanzen verwenden
   dieselbe `SecretRef`, auch nicht in der BLF, und `secrets` und `probeSecrets` sind verschieden.
-- PAM übergibt jedem Adapter bei der Komposition ein eigenes `AdapterInstanceLookup`. Es antwortet allein für `ACTIVE`
-  Bindungen dieses Adapters, liefert die für die Bindung freigegebene Fassung und nie eine `SecretRef`. Zieladresse und
-  Verwaltungsumfang erhält der Connector allein aus der `TargetSession`; `InstanceView` übergibt PAM nur der
-  Umgebungsabfrage und den Verträgen des Wegs `PAM`. Die Schreibzugangsdaten erhält der Connector allein über die
-  `TargetSession` der BLF, also erst nach der Freigabe.
+- PAM übergibt jedem Adapter bei der Komposition ein eigenes `AdapterInstanceLookup`. Es antwortet allein für nicht
+  stillgelegte Bindungen dieses Adapters, liefert genau die Fassung, deren Prüfwert der Connector nennt, sofern sie zur
+  Adapterinstanz der Bindung gehört, und nie eine `SecretRef`. Den Prüfwert nimmt der Connector aus der Bindung der
+  `TargetSession`; die BLF gibt ihm allein den freigegebenen. Zieladresse und Verwaltungsumfang erhält der Connector
+  allein aus der `TargetSession`; `InstanceView` übergibt PAM nur der Umgebungsabfrage und den Verträgen des Wegs `PAM`.
+  Die Schreibzugangsdaten erhält der Connector allein über die `TargetSession` der BLF, also erst nach der Freigabe.
 
 ### SPEC-006 — Zielbindung und Nachweis
 
@@ -720,7 +802,7 @@ PamBinding {
   approvedArtifactDigest: Text?,
   approvedEnvironment: Map<Text, Text>?, approvedConfigDigest: Text?, approvedSecretRevision: Long?,
   approvedAccessId: UUID?, evidence: List<Evidence>, approvedEvidence: Set<Text>,
-  approvedRequestId: Text?, blockReason: BlockReason?, holds: Set<Hold>, version: Long
+  approvedRequestId: Text?, restoreMark: Boolean, blockReason: BlockReason?, holds: Set<Hold>, version: Long
 }
 CapabilityUse { capability: Capability, class: Text, operation: Text }
 NoAccessEffect {
@@ -739,8 +821,9 @@ BlockReason {
 }
 ```
 
-- `BindingScope`, `ResourceClass` und `BindingSuccession` sind die der BLF (`open-iam:SPEC-675` Nr. 1 und 3). Bei
-  `blfBacked = true` hat `bindingId` deren Form und ist je Mandant über alle Fachdomänen eindeutig.
+- `BindingScope`, `ResourceClass` und `BindingSuccession` sind die der BLF (`open-iam:SPEC-675` Nr. 1 und 3); ein
+  Bereich besteht dort aus einem oder mehreren Teilen. Bei `blfBacked = true` hat `bindingId` deren Form und ist je
+  Mandant über alle Fachdomänen eindeutig.
 - `coordinationRef` ist Pflicht und je Verwaltungsbereich eindeutig. Der Name allein weist keine Koordination nach.
 - `removeSurplus` erlaubt PAM, Zusätzliches im verwalteten Umfang ohne Einzelentscheidung zu entfernen (LH-FA-18.a,
   „Abweichungen“).
@@ -749,6 +832,16 @@ BlockReason {
 - Bei `blfBacked = true` ist der Zustand des BLF-`TargetBinding` maßgeblich. `state` und `approvedVersion` halten dann
   den Stand der letzten Antwort der BLF; weist die BLF eine Operation wegen der Bindung ab, gilt deren Befund.
 - Eine Freigabesperre gilt, solange `holds` nicht leer ist.
+- `restoreMark` bildet das Kennzeichen der BLF nach einem Restore ab (`open-iam:SPEC-675` Nr. 3 b)), das `binding` nicht
+  zeigt. PAM setzt es bei jedem angegebenen Restore an jeder nicht stillgelegten Bindung mit BLF-Anteil, unabhängig
+  davon, ob sie wartet. Es endet allein:
+  - mit einer Freigabe, die `NO_HIDDEN_OBJECTS` bestätigt und deren vorgelegte Fassung in Adapterkennung,
+    Adapterversion, `configurationDigest` und `confirmationMaxAge` der geltenden gleicht, bei einer nie freigegebenen
+    Bindung ohne `replaces` mit der ersten Freigabe;
+  - wenn die BLF nach einer Vorlage mit unverändertem Inhalt keine vorgelegte Fassung führt, denn dann besteht ihr
+    Kennzeichen nicht mehr.
+
+  Bei einer Nachfolge übernimmt die neue Bindung `restoreMark` der alten.
 - `blockReason` hält den Grund für `BLOCKED` samt Behebung; mit `resolvedAt` sind `resolvedBy` und `resolutionEvidence`
   Pflicht.
 - `NoAccessEffect` weist je Klasse und Element nach, dass eine Änderung keinen Zugang herstellt oder erweitert:
@@ -799,13 +892,30 @@ bestehende Bindungen gilt die Freigabesperre `OPERATING_LIMITS_MISSING`.
 
 ```text
 AdapterBlock {
-  connectorId: Text, reason: Text, blockedBy: PrincipalRef, since: Instant,
+  blockId: UUID, tenantId: TenantId?, connectorId: Text, reason: Text, blockedBy: PrincipalRef, since: Instant,
   resolvedBy: PrincipalRef?, resolvedAt: Instant?, resolutionEvidence: Text?
 }
 ```
 
-Sie gilt für alle Versionen des Adapters, bis `resolvedAt` gesetzt ist. Dafür sind `resolvedBy` und `resolutionEvidence`
-Pflicht.
+Sie gilt für alle Versionen des Adapters, bis `resolvedAt` gesetzt ist. `blockId` ist in allen Mandanten gleich; eine
+Behebung beendet allein die Sperre mit derselben `blockId`, nie eine spätere. Dafür sind `resolvedBy` und
+`resolutionEvidence` Pflicht. PAM legt sie zuerst im Mandanten der sperrenden Person an, danach in jedem anderen
+aktiven, und wiederholt das, bis es in jedem gelungen ist; ebenso das Festhalten der Behebung. In anderen Mandanten
+zeigt PAM weder die sperrende Person noch den Grund. Die Liste der Mandanten mit ihrem Zustand liefert die einbettende
+Anwendung.
+
+**Abgleich:** PAM liest die Sperren eines Adapters in allen anderen aktiven Mandanten und übernimmt offene und behobene,
+bevor in einem Mandanten eine Adapterinstanz entsteht und bevor PAM nach einem Start oder nach der Rückkehr eines
+Mandanten dort einen Adapter aufruft oder eine Bindung freigibt. Lässt sich ein aktiver Mandant nicht lesen, bleibt der
+Adapter in dem Mandanten, für den PAM abgleicht, bis zum nächsten gelungenen Abgleich gesperrt (`PAM_ADAPTER_BLOCKED`).
+Ein nicht aktiver Mandant hält keinen anderen auf.
+
+**Grenze:** Steht eine Sperre allein in einem Mandanten, der inzwischen nicht mehr aktiv ist, gilt sie in den anderen
+erst nach dessen Rückkehr oder wenn der Betreiber sie beim Start übergibt. In einem wieder aktiv gewordenen Mandanten
+kann die BLF den Connector einer `ACTIVE` Bindung schon vor dem Abgleich aufrufen.
+
+Eine vom Betreiber beim Start übergebene Sperre trägt keinen Mandanten; sie gilt in jedem, auch in einem später
+angelegten. Bestehen beide, endet die Sperre erst, wenn beide behoben sind.
 
 ### SPEC-030 — Abweichung
 
@@ -830,13 +940,16 @@ DriftChoice = REMOVE_SURPLUS | END_MISSING | RESET_VALUE | RECREATE
 ```text
 ApprovalRequest {
   tenantId: TenantId, requestId: Text, bindingId: Text, kind: APPROVAL | CONFIRMATION | CONFIGURATION,
+  restoreId: Text?, beforeExecution: NOT_ACTIVE | DIFFERENT | SAME | NONE,
   content: ApprovalContent, requestedBy: ActingPerson, requestedAt: Instant,
   state: OPEN | EXECUTING | APPROVED | REJECTED | WITHDRAWN | SUPERSEDED | STALE, decidedBy: ActingPerson?, decidedAt: Instant?
 }
 ActingPerson { principal: PrincipalRef, personId: Text, representedPersonId: Text? }
 ApprovalContent {
   scope: BindingScope, coordinationRef: Text, classes: List<ResourceClass>, removeSurplus: Boolean,
-  required: Set<CapabilityUse>, replaces: BindingSuccession?, blfVersion: Long?,
+  required: Set<CapabilityUse>, replaces: BindingSuccession?, blfVersion: Long?, unguardedClasses: List<Text>,
+  confirmationMaxAge: Duration?,
+  restoreConfirmation: NONE | NO_HIDDEN_OBJECTS | INVENTORY_CLEARED | STATES_COVERED, restoreInventory: UUID?,
   adapterInstanceId: Text, targetSystemId: Text, endpoint: Text,
   connectorId: Text, connectorVersion: Text, artifactDigest: Text, origin: Text,
   configDigest: Text, secretRevision: Long, accessId: UUID?,
@@ -852,14 +965,36 @@ Resolution {
 
 | Art | Übernimmt | Beendet |
 |---|---|---|
-| `APPROVAL` | den ganzen Inhalt; mit BLF-Anteil bleibt die freigegebene Fassung der Konfiguration | Sperrgründe in `endsHolds` außer `BINDING_RETIRING` |
+| `APPROVAL` | den ganzen Inhalt | Sperrgründe in `endsHolds` außer `BINDING_RETIRING` |
 | `CONFIRMATION` | Umgebung, Zugangsdaten, Artefakt und Nachweise | Sperrgründe in `endsHolds` |
-| `CONFIGURATION` | Fassung der Konfiguration, Umgebung und Nachweise | keinen |
+| `CONFIGURATION` | Fassung der Konfiguration, Umgebung, Nachweise und `unguardedClasses` | keinen |
 
-- `blfVersion` ist der Revisionsstand der BLF-Bindung nach dem Stellen, also nach einer dabei nötigen Vorlage
-  (LH-FA-18.a, Schritt 6); ohne BLF-Anteil fehlt er. Allein `APPROVAL` legt in der BLF vor.
-- `configDigest` ist bei `CONFIRMATION` gleich `approvedConfigDigest`, bei `APPROVAL` mit BLF-Anteil ebenso, sobald eine
-  Fassung freigegeben ist. Die Nachweise des Antrags gehören zu dieser Fassung.
+- `blfVersion` ist der Revisionsstand der Fassung, die PAM vor dem Stellen in der BLF vorgelegt hat (LH-FA-18.a, Schritt
+  6), `unguardedClasses` deren Liste. Führt die BLF keine vorgelegte Fassung, ist dort nichts freizugeben, und beide
+  Angaben sind leer. Eine Fassung, die dem Antrag nicht entspricht, macht ihn hinfällig. `CONFIRMATION` legt in der BLF
+  nicht vor.
+- `confirmationMaxAge` ist bei `APPROVAL` mit BLF-Anteil gleich `maxEnvironmentAge` bei der Vorlage, bei `CONFIGURATION`
+  der geltende Wert der BLF-Bindung.
+- `restoreConfirmation` hält, was beide Personen nach einem Restore bestätigen; PAM zeigt ihnen die Bedeutung an:
+  - `NO_HIDDEN_OBJECTS`: Im Ziel besteht kein Objekt, das unter einem anderen Stand von Adapter oder Konfiguration
+    angelegt wurde und das der freizugebende nicht findet. Pflicht bei jedem Antrag der Art `APPROVAL` mit vorgelegter
+    Fassung, solange `restoreMark` steht. Ausgenommen ist eine schon freigegebene Bindung oder eine Nachfolge, bei der
+    Fassung der Konfiguration, Adapterkennung oder Adapterversion wechselt; ihre Freigabe beendet das Kennzeichen der
+    BLF nicht.
+  - `INVENTORY_CLEARED`: Der Bestandslauf in `restoreInventory` begann nach dem Restore und ist vollständig, keine
+    Abweichung und kein mehrdeutiger Befund aus ihm ist offen, und jedes gemeldete fremde Objekt gehört nicht zu PAM
+    oder ist im Ziel bereinigt. PAM zeigt beiden Personen dazu das Ergebnis des Laufs und die Zahl der fremden Objekte;
+    welche es sind, stellen sie im Ziel fest.
+  - `STATES_COVERED`: Für jeden Stand, den die BLF nach dem Restore festhält, liegt der bestandene Fall `PTC-CT-08` zum
+    freizugebenden Stand vor. Welche Stände das sind, nennt der Logeintrag der BLF bei der Initialisierung
+    (`open-iam:SPEC-675` Nr. 3 b)).
+- `beforeExecution` setzt PAM mit dem Übergang nach `EXECUTING` aus `binding`: `NOT_ACTIVE`, wenn die Bindung dort nicht
+  `ACTIVE` ist, sonst `DIFFERENT` oder `SAME`, je nachdem, ob der Inhalt der vorgelegten Fassung von dem der geltenden
+  abweicht. Vorher und ohne vorgelegte Fassung ist es `NONE`.
+- `restoreId` ist die des letzten angegebenen Restores beim Stellen, ohne einen solchen leer (`open-iam:SPEC-446` Nr. 7
+  e)). Weicht sie vor der Freigabe ab, ist der Antrag hinfällig.
+- `configDigest` ist bei `CONFIRMATION` gleich `approvedConfigDigest`, sonst der Prüfwert der geprüften Fassung. Die
+  Nachweise des Antrags gehören zu dieser Fassung.
 - `endsHolds` füllt PAM bei `APPROVAL` und `CONFIRMATION` mit allen bestehenden Sperrgründen, die mit Bestätigung enden.
   `BINDING_RETIRING` nennt es nur, wenn eine `CONFIRMATION` ausdrücklich den Abbruch der Ablösung bestätigen soll. Bei
   `CONFIGURATION` ist es leer. Tritt vor der Freigabe ein weiterer solcher Sperrgrund hinzu, ist der Antrag hinfällig.
@@ -876,10 +1011,11 @@ Resolution {
   der anderen übereinstimmt.
 - Offen im Sinne dieser Spezifikation ist ein Antrag in `OPEN` oder `EXECUTING`. `requestId` hat die Form einer
   `commandId` nach `open-iam:SPEC-443` Nr. 1.
-- Die antragstellende Person kann einen Antrag in `OPEN` zurückziehen. Ein durch einen neuen ersetzter ist `SUPERSEDED`.
-  Nur `OPEN` ist freigebbar. `EXECUTING` gilt zwischen der Entscheidung und dem Ergebnis der BLF; lehnt sie schon den
-  ersten Aufruf eindeutig ab, ist der Antrag wieder `OPEN` und verlangt eine neue Entscheidung. Jeder andere Zustand ist
-  endgültig, außer dass ein verspätet wirkender Aufruf `STALE` zu `APPROVED` macht.
+- Die antragstellende Person kann einen Antrag in `OPEN` zurückziehen. Ein durch eine spätere Vorlage oder einen neuen
+  Antrag ersetzter ist `SUPERSEDED`. Nur `OPEN` ist freigebbar. `EXECUTING` gilt zwischen der Entscheidung und dem
+  Ergebnis der BLF; lehnt sie schon den ersten Aufruf eindeutig ab, ist der Antrag wieder `OPEN` und verlangt eine neue
+  Entscheidung. Jeder andere Zustand ist endgültig, außer dass ein verspätet wirkender Aufruf `STALE` zu `APPROVED`
+  macht.
 
 ## 3. Defaults und Konstanten
 
@@ -908,7 +1044,7 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-007` | `PAM_ADAPTER_DUPLICATE` | Kennung mehrfach, außer nach LH-FA-18.a, Schritt 1 | Nicht betriebsbereit |
 | `SPEC-008` | `PAM_ADAPTER_NOT_APPROVED` | Keine gültige Adapterfreigabe (`SPEC-004`) | Adapter nicht eingebunden |
 | `SPEC-009` | `PAM_CONTRACT_INCOMPATIBLE` | Profil fehlt, ungültig oder unverträglich | Adapter nicht eingebunden |
-| `SPEC-010` | `PAM_INSTANCE_MISMATCH` | Adapterinstanz fehlt, unbekannt, mandantenfremd oder Zugang passt nicht zu ihr (`SPEC-005`) | Keine Freigabe |
+| `SPEC-010` | `PAM_INSTANCE_MISMATCH` | Adapterinstanz fehlt, unbekannt, mandantenfremd oder Zugang oder Endpunkt passt nicht zu ihr (`SPEC-005`) | Keine Freigabe; im Betrieb Freigabesperre |
 | `SPEC-011` | `CAPABILITY_NOT_DECLARED` | Verlangte Fähigkeit fehlt im Profil | Keine Freigabe |
 | `SPEC-012` | `CAPABILITY_NOT_EVIDENCED` | Kein zählender Nachweis (`SPEC-006`) | Keine Freigabe; im Betrieb Freigabesperre |
 | `SPEC-013` | `TARGET_ENVIRONMENT_CHANGED` | Umgebung weicht von der freigegebenen ab | Freigabesperre |
@@ -941,19 +1077,19 @@ Noch keine Festlegungen.
 
 | ID | System | Version | Vertrag |
 |---|---|---|---|
-| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `1ef8d8a37` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443` |
+| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `e328a3b7f` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
 
 Der Stand ist der open-iam-Commit, gegen den diese Spezifikation geschrieben ist; Nummern und Abschnitte der zitierten
 Kennungen gelten für ihn. Ein neuerer Stand wird vor Übernahme gegen alle `open-iam:`-Zitate dieser Datei gehalten. Ohne
 kompatibles veröffentlichtes Artefakt führt PAM keinen Sollzustand produktiv aus (LH-RB-02).
 
-**Offen im externen Vertrag:** Zwei Festlegungen, die Bindungen mit BLF-Anteil brauchen, enthält der Vertrag an diesem
-Stand nicht. Bindungen ohne BLF-Anteil sind nicht betroffen.
+**Offen im externen Vertrag:** Drei Festlegungen enthält der Vertrag an diesem Stand nicht.
 
 | Fehlt | Folge für PAM |
 |---|---|
-| Stand der Konfiguration als Teil der Freigabe | Keine Übernahme einer geänderten Konfiguration |
-| Connector darf ein Vertragsmodul der eigenen Fachdomäne nutzen (`open-iam:SPEC-674` Nr. 1 a)) | Kein Zugriff auf seine Konfiguration, daher keine produktive Freigabe |
+| Eindeutige Angabe, ob die Freigabe einer bestimmten Vorlage gewirkt hat | PAM schließt aus dem Stand in `binding` darauf (LH-FA-18.a, Schritt 6); im Zweifel ist eine neue Freigabe nötig |
+| Regel für ein Passwort, das ein Ziel beim Anlegen eines Kontos verlangt | Ein Adapter bietet das Anlegen solcher Konten nicht an |
+| Ablage für Daten der ganzen Installation und Zugriff darauf vor dem Ende der Initialisierung; der Arbeitsbereich für externe Module kennt nur Daten je Mandant und erst danach (`open-iam:SPEC-446` Nr. 7) | Adapterfreigaben, Adaptersperren und Zielinstanzen übergibt der Betreiber bei jedem Start mit der Komposition; ein Adapter ohne übergebene Freigabe wird nicht eingebunden. Eine im Betrieb angelegte Adaptersperre führt PAM je Mandant (`SPEC-024`); der Betreiber ergänzt sie in seinen Daten. Eine Überschneidung von Bindungen ohne BLF-Anteil zwischen Mandanten kann PAM nicht prüfen; deshalb gibt PAM keine Bindung ohne BLF-Anteil frei |
 
 ## 7. Festlegungen der Harness-Werkzeuge
 
