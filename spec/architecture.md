@@ -141,9 +141,14 @@ Für alle Schichten gilt (`LH-QA-06`):
   Connectors liest `ARC-008` und gibt ihn an die Adapterprüfung in `ARC-005`; nur einen geprüften Connector reicht es
   an die BLF weiter. Den Auftragszustand liest `ARC-008` selbst, weil die BLF ihn nicht meldet.
 - Fähigkeiten und ihre Verwendung (`SPEC-003`, `SPEC-006`) sind Datentypen von `ARC-002`; `ARC-001` nutzt dieselben.
+- Eigene Datensätze eines Mandanten hält der Kern allein über den Arbeitsbereich für externe Module aus `blf-api`
+  (`open-iam:SPEC-446` Nr. 7); dieselbe Transaktion trägt die Aufzeichnung des Sollzustands. Daten der ganzen
+  Installation übergibt `ARC-010` bei jedem Start; ihre Ablage ist offen.
 - Die internen Schnittstellen des Kerns gehören nicht zum öffentlichen Vertrag, auch wenn sie im Artefakt sichtbar sind.
 - Den Status anderer Fachdomänen übergibt die einbettende Anwendung über `ARC-001`; keine Schicht hängt von ihnen ab.
 - Adapter gehören zu keiner Schicht. Sie verwenden `open-pam-adapter-api`, `blf-provisioning-api` und `blf-api`.
+  `open-pam-adapter-api` ist das Vertragsmodul der Fachdomäne `pam` nach `open-iam:SPEC-674` Nr. 1 a): Es enthält nur
+  Datentypen und Schnittstellen.
 
 **Tests:** `ARC-009` prüft die PAM-Verträge eines Adapters. Die Vertragsfälle seines Connectors liefert die BLF
 (`open-iam:SPEC-682`); ein Adapter mit Connector besteht beide. Den gleichzeitigen Betrieb mehrerer Adapter und
@@ -187,17 +192,18 @@ sequenceDiagram
     Note over Bind,Prov: Den Deskriptor eines Connectors liefert die Provisionierungsanbindung
     Bind->>Bind: Profil und Nachweise prüfen
     App->>Bind: Freigabeantrag vorbereiten (Person A)
-    Bind-->>App: Unterschiede zum letzten freigegebenen Stand
-    App->>Bind: Freigabeantrag stellen (Person A)
-    opt mit BLF-Anteil und dort nicht ACTIVE
+    opt mit BLF-Anteil
         Bind->>Prov: Bindung für Person A erneut vorlegen
         Prov->>BLF: proposeBinding
+        Note over BLF: Eine laufende Bindung gilt unverändert weiter
     end
+    Bind-->>App: Unterschiede zum letzten freigegebenen Stand
+    App->>Bind: Freigabeantrag stellen (Person A)
     App->>Bind: Freigabeantrag ansehen (Person B)
     Bind-->>App: dieselben Unterschiede
     App->>Bind: diesen Antrag freigeben (Person B)
     Bind->>Bind: Personen, unveränderten Stand und Überschneidung prüfen
-    opt mit BLF-Anteil und dort nicht ACTIVE
+    opt BLF führt eine vorgelegte Fassung
         Bind->>Prov: Freigabe weitergeben
         Prov->>BLF: approveBinding
         BLF-->>Prov: ACTIVE
@@ -316,6 +322,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 |---|---|---|---|
 | `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz |
 | `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006` | Profil, Umgebungsmerkmale, Ergebnisse, Lease- und Sitzungsreferenzen |
+| `ARC-010` | Betreiber über die Komposition | `ARC-005` | Adapterfreigaben, Adaptersperren, Zielinstanzen und Angabe eines Restores bei jedem Start |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
 | `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, BLF, Adapter | Referenzen; `ARC-005` löst nur lesende Zugänge der Umgebungsabfrage auf, die BLF die schreibenden; Werte nur zum Aufruf |

@@ -83,10 +83,11 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
 - Positiv: Der Kern ist ohne BLF-Provisionierung und ohne Zielsystem testbar.
 - Negativ: Ändern sich die Datentypen aus Nr. 3, trifft das auch beide PAM-APIs, den Kern und alle Adapter.
 - Negativ: Die interne Schnittstelle zwischen Kern und Anbindung ist zu pflegen.
-- **Zu klären:** `open-iam:SPEC-674` Nr. 1 a) sagt, Connectoren einer Fachdomäne hängen allein von
-  `blf-provisioning-api` ab. Der Connector eines PAM-Adapters braucht für die Konfiguration seiner Adapterinstanz
-  zusätzlich `AdapterInstanceLookup` ([`SPEC-005`](../../../spec/specification.md)). Vor der Annahme ist zu bestätigen,
-  dass die Regel Adapter externer Fachdomänen so zulässt.
+- Bindung: `open-iam:SPEC-674` Nr. 1 a) erlaubt einem Connector neben `blf-provisioning-api` ein Vertragsmodul seiner
+  eigenen Fachdomäne. `open-pam-adapter-api` ist dieses Modul; über `AdapterInstanceLookup`
+  ([`SPEC-005`](../../../spec/specification.md)) liest der Connector seine Konfiguration. Es darf deshalb weder eine
+  Umsetzung noch eine fachliche Entscheidung enthalten und vom Framework nur von `blf-api` und `blf-provisioning-api`
+  abhängen.
 - **Zu klären:** Vertrag und Modul des geschützten Übergabepfads für Credentials im Klartext (`LH-FA-06`) sind nicht
   festgelegt. Er kann eine weitere Kante zwischen Anwendung und Adapter verlangen.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.
@@ -107,7 +108,7 @@ Es gibt noch keinen Build; ein Make-Target entsteht mit den ersten Modulen.
 ## Re-Evaluierungs-Trigger
 
 - Die BLF schneidet `blf-provisioning-api` anders oder veröffentlicht die Datentypen aus Nr. 3 getrennt.
-- Die Klärung zu `open-iam:SPEC-674` Nr. 1 a) schließt die Kante auf `open-pam-adapter-api` aus.
+- `open-iam:SPEC-674` Nr. 1 a) lässt ein Vertragsmodul der eigenen Fachdomäne nicht mehr oder nur enger zu.
 - Der Vertrag des Übergabepfads für Credentials verlangt eine Kante, die die Tabelle nicht enthält.
 - Die interne Schnittstelle zwischen Kern und Anbindung bildet die BLF-Verträge nur noch eins zu eins ab.
 
