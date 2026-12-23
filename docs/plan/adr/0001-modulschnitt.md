@@ -31,8 +31,8 @@ Adapter und die BLF-Provisionierung voneinander sehen. Vier Vorgaben bestimmen i
   Provisionierungsengine (`LH-QA-06`);
 - Adapter entscheiden nicht über Genehmigungen, Konflikte oder Abschwächungen (`LH-FA-12`);
 - ein unabhängig entwickelter Adapter ist allein mit veröffentlichten Verträgen und dem Testkit prüfbar (`LH-QA-08`);
-- eine Zielbindung kommt ohne BLF-Anteil aus, wenn sie nur Fähigkeiten für Credentials oder Sitzungen verlangt
-  (`LH-FA-18.a`).
+- eine Zielbindung, die nur Fähigkeiten für Credentials oder Sitzungen verlangt, führt keinen Sollzustand über die BLF;
+  auch ihr Bereich wird dort vorgelegt und auf Überschneidung geprüft (`LH-FA-18.a`).
 
 **Annahme:** Die BLF veröffentlicht `blf-api` und `blf-provisioning-api` als getrennte Artefakte
 (`open-iam:SPEC-674` Nr. 1). Ihr Provisionierungsvertrag ändert sich voraussichtlich noch; `spec/specification.md` §6
@@ -62,8 +62,8 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    `blf-api`, nie `open-pam-api` oder `open-pam-core`. `open-pam-adapter-api` enthält nur Datentypen und
    Schnittstellen, keine Umsetzung, und bringt außer diesen beiden BLF-Modulen kein Framework-Modul mit.
 5. **Komposition.** Die einbettende Anwendung fügt Kern, Provisionierungsanbindung, Adapter und die ausführende
-   Bibliothek `blf-provisioning` ausdrücklich zusammen. Ohne `open-pam-provisioning` ist keine Bindung mit BLF-Anteil
-   freigebbar.
+   Bibliothek `blf-provisioning` ausdrücklich zusammen. Ohne `open-pam-provisioning` und `blf-provisioning` ist
+   keine Bindung freigebbar, auch keine ohne BLF-Anteil.
 6. **Tests.** `open-pam-testkit` prüft die PAM-Verträge eines Adapters. Die Vertragsfälle des Connectors liefert die BLF
    mit `blf-testing` (`open-iam:SPEC-682`). Den gleichzeitigen Betrieb mehrerer Adapter prüft Open PAM selbst.
 
@@ -73,7 +73,7 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
 |---|---|---|
 | A — Nichts festlegen, Schnitt mit dem ersten Code | Kein Aufwand vorab | Adapterverträge und Kern verwachsen; `LH-QA-06` ist erst spät prüfbar |
 | B — Ein Modul mit Paketen | Einfachste Auslieferung | Ein Adapter sieht den ganzen Kern; Grenzen hängen an Disziplin statt am Build |
-| C — Vier Module, Anbindung im Kern | Ein Modul und eine interne Schnittstelle weniger | Jede Änderung an Ports der BLF-Provisionierung erzwingt eine neue Fassung des Moduls mit den fachlichen Entscheidungen; auch eine Anwendung ohne BLF-Anteil bindet die Anbindung ein |
+| C — Vier Module, Anbindung im Kern | Ein Modul und eine interne Schnittstelle weniger | Jede Änderung an Ports der BLF-Provisionierung erzwingt eine neue Fassung des Moduls mit den fachlichen Entscheidungen |
 | D — Eine gemeinsame API für Anwendung und Adapter | Nur ein Vertragsartefakt | Adapter sehen Anträge und Genehmigungen; jede Änderung für Anwendungen bricht möglicherweise Adapter |
 | **E — Fünf Module (gewählt)** | Grenzen im Build prüfbar; Vertragsänderungen der BLF treffen vor allem ein Modul | Ein Modul und eine interne Schnittstelle mehr; fünf Artefakte zu veröffentlichen |
 
@@ -88,6 +88,9 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-005`](../../../spec/specification.md)) liest der Connector seine Konfiguration. Es darf deshalb weder eine
   Umsetzung noch eine fachliche Entscheidung enthalten und vom Framework nur von `blf-api` und `blf-provisioning-api`
   abhängen.
+- Bindung: Ob ein Adapter zugelassen ist, beantwortet `open-pam-provisioning` der BLF (`open-iam:SPEC-674` Nr. 3 g)) mit
+  der Entscheidung aus dem Kern. Diese Umsetzung ist kein Connector und braucht kein eigenes Modul. Die Schnittstelle
+  zur Adapterquelle des Betreibers gehört zu `open-pam-api`; die einbettende Anwendung setzt sie um.
 - **Zu klären:** Vertrag und Modul des geschützten Übergabepfads für Credentials im Klartext (`LH-FA-06`) sind nicht
   festgelegt. Er kann eine weitere Kante zwischen Anwendung und Adapter verlangen.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.

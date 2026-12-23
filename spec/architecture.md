@@ -137,15 +137,19 @@ umfasst sie mehrere, nennt sie alle. Jede Schicht ist ein Modul.
 Für alle Schichten gilt (`LH-QA-06`):
 
 - Keine hängt von Open IAM, Open NET oder einem Produktclient ab, und es gibt keine Zyklen.
-- Ports der BLF-Provisionierung ruft allein `ARC-008` auf, und allein `ARC-008` setzt sie um. Auch den Deskriptor eines
-  Connectors liest `ARC-008` und gibt ihn an die Adapterprüfung in `ARC-005`; nur einen geprüften Connector reicht es
-  an die BLF weiter. Den Auftragszustand liest `ARC-008` selbst, weil die BLF ihn nicht meldet.
+- Ports der BLF-Provisionierung ruft allein `ARC-008` auf, und allein `ARC-008` setzt sie um. Den Deskriptor eines
+  Connectors liest `ARC-008` aus der Beschreibung des Adapters und gibt ihn an die Adapterprüfung in `ARC-005`; nur
+  einen geprüften Adapter bindet es in die BLF ein, erzeugt wird er erst nach der Zulassung. Den Auftragszustand liest
+  `ARC-008` selbst, weil die BLF ihn nicht meldet.
 - Eine Übernahme gibt `ARC-016` frei. `ARC-008` ruft sie auf und nimmt ihren Auftrag nur an, wenn er in den
   Unterschieden liegt, die `ARC-016` nennt; ein anderer Weg zur Übernahme besteht nicht.
 - Fähigkeiten und ihre Verwendung (`SPEC-003`, `SPEC-006`) sind Datentypen von `ARC-002`; `ARC-001` nutzt dieselben.
 - Eigene Datensätze eines Mandanten hält der Kern allein über den Arbeitsbereich für externe Module aus `blf-api`
   (`open-iam:SPEC-446` Nr. 7); dieselbe Transaktion trägt die Aufzeichnung des Sollzustands. Daten der ganzen
-  Installation übergibt `ARC-010` bei jedem Start; ihre Ablage ist offen.
+  Installation hält PAM nicht: Freigaben und Sperren der Adapter liest `ARC-005` im Betrieb aus der Adapterquelle, die
+  `ARC-010` anbindet; Zielinstanzen übergibt `ARC-010` bei jedem Start.
+- Fragt die BLF, ob ein Adapter zugelassen ist, beantwortet das `ARC-008` mit der Entscheidung aus `ARC-005`. Vor der
+  ersten Zulassung läuft kein Code des Adapters.
 - Die internen Schnittstellen des Kerns gehören nicht zum öffentlichen Vertrag, auch wenn sie im Artefakt sichtbar sind.
 - Den Status anderer Fachdomänen übergibt die einbettende Anwendung über `ARC-001`; keine Schicht hängt von ihnen ab.
 - Adapter gehören zu keiner Schicht. Sie verwenden `open-pam-adapter-api`, `blf-provisioning-api` und `blf-api`.
@@ -166,7 +170,7 @@ System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Kla
 |---|---|---|---|
 | `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen, liefert den authentisierten Kontext | jede JVM-Anwendung |
 | `ARC-011` | BLF-Kern | Datenhaltung, Transaktion, Autorisierung, Audit, deklarative Regeln | nein, Voraussetzung |
-| `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand | nein, Voraussetzung mit BLF-Anteil |
+| `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand; Überschneidung aller Bindungen | nein, Voraussetzung jeder Bindung |
 | `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
 | `ARC-014` | Zugangsdaten des Betreibers | Löst Referenzen auf, ohne dass PAM Werte speichert | jeder geeignete Credential-Dienst |
 | `ARC-015` | Andere Fachdomänen | Liefern Voraussetzungen einer gemeinsamen Freigabe, etwa Netzwerkzugang | optional |
@@ -185,29 +189,26 @@ sequenceDiagram
     participant Prov as Provisionierungsanbindung
     participant BLF as BLF-Provisionierung
     App->>Bind: Bindung vorlegen
-    opt mit BLF-Anteil
-        Bind->>Prov: Bindung vorlegen
-        Prov->>BLF: proposeBinding
-    end
+    Bind->>Prov: Bindung vorlegen
+    Prov->>BLF: proposeBinding
     Bind->>Adapter: Zielumgebung lesen
     Adapter-->>Bind: Merkmale
-    Note over Bind,Prov: Den Deskriptor eines Connectors liefert die Provisionierungsanbindung
+    Note over Bind,Prov: Der Deskriptor stammt aus der Beschreibung des Adapters, nicht aus seinem Code
     Bind->>Bind: Profil und Nachweise prüfen
     App->>Bind: Freigabeantrag vorbereiten (Person A)
-    opt mit BLF-Anteil
-        Bind->>Prov: Bindung für Person A erneut vorlegen
-        Prov->>BLF: proposeBinding
-        Note over BLF: Eine laufende Bindung gilt unverändert weiter
-    end
+    Bind->>Prov: Bindung für Person A erneut vorlegen
+    Prov->>BLF: proposeBinding
+    Note over BLF: Eine laufende Bindung gilt unverändert weiter
     Bind-->>App: Unterschiede zum letzten freigegebenen Stand
     App->>Bind: Freigabeantrag stellen (Person A)
     App->>Bind: Freigabeantrag ansehen (Person B)
     Bind-->>App: dieselben Unterschiede
     App->>Bind: diesen Antrag freigeben (Person B)
-    Bind->>Bind: Personen, unveränderten Stand und Überschneidung prüfen
+    Bind->>Bind: Personen und unveränderten Stand prüfen
     opt BLF führt eine vorgelegte Fassung
         Bind->>Prov: Freigabe weitergeben
         Prov->>BLF: approveBinding
+        BLF->>BLF: Personen und Überschneidung prüfen
         BLF-->>Prov: ACTIVE
     end
     Bind-->>App: Bindung ACTIVE
@@ -305,11 +306,14 @@ sequenceDiagram
 | Umgebung oder Nachweis passt nicht mehr | `ARC-005` sperrt neue Zugriffe und hält Erweiterungen in der BLF an | Freigabesperre mit Code |
 | Ziel weicht vom Sollzustand ab | `ARC-016` meldet und legt Entscheidungen vor; nichts wird von selbst wiederhergestellt | Abweichung, Eskalation |
 | Ressource fremd oder im Ziel durch eine gleichnamige ersetzt | `ARC-012` schreibt nicht; `ARC-016` meldet und führt die Übernahme durch zwei Personen | Exposition, Eskalation |
-| Adapter unverträglich oder nicht freigegeben | `ARC-005` bindet ihn nicht ein; die Installation startet | Code der Adapterprüfung, Freigabesperre, offene Entzüge als Exposition |
+| Adapter unverträglich | `ARC-005` bindet ihn nicht ein; die Installation startet | Code der Adapterprüfung, Freigabesperre, offene Entzüge als Exposition |
+| Adapter gesperrt oder nicht freigegeben | `ARC-005` und `ARC-012` rufen ihn nicht auf, auch nicht für Entzüge; nach dem Aufheben läuft die Arbeit weiter | Freigabesperre, Kennung der Sperre, Exposition |
+| Adapter nicht erzeugbar oder anders als beschrieben | `ARC-005` und `ARC-012` rufen ihn nicht auf | Freigabesperre, Exposition |
+| Adapterquelle nicht lesbar | Lesen und Entzüge laufen bis zur Frist des Betreibers weiter, alles andere schreibt nicht | Freigabesperre, danach Exposition |
 | Zwingender Auditnachweis nicht speicherbar | `ARC-007` meldet; `ARC-003`, `ARC-004` und `ARC-006` beginnen nichts Neues, Entzüge laufen weiter | Nachweislücke, Eskalation |
 | Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
 | Neustart | `ARC-004` und `ARC-006` nehmen offene Vorgänge kontrolliert auf | Vorgangsstatus |
-| Restore | `ARC-005` gleicht Adapterfreigaben, Bindungen und Sperren, `ARC-004` Grants und Entzüge, `ARC-006` Übergaben, Generationen und Sitzungen mit äußeren Nachweisen ab; Unbelegtes endet oder bleibt gesperrt; Erweiterungen warten auf die Freigabe durch eine weitere Person | Freigabesperre, gesperrte Vorgänge |
+| Restore | `ARC-005` gleicht Bindungen und Sperren, `ARC-004` Grants und Entzüge, `ARC-006` Übergaben, Generationen und Sitzungen mit äußeren Nachweisen ab; Unbelegtes endet oder bleibt gesperrt; Erweiterungen warten auf die Freigabe durch eine weitere Person | Freigabesperre, gesperrte Vorgänge |
 
 ## 6. Vertrauensgrenzen und Datenflüsse
 
@@ -325,7 +329,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 |---|---|---|---|
 | `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz |
 | `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen |
-| `ARC-010` | Betreiber über die Komposition | `ARC-005` | Adapterfreigaben, Adaptersperren, Zielinstanzen und Angabe eines Restores bei jedem Start; im Betrieb die Berechtigung für die ganze Installation |
+| `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen und Angabe eines Restores bei jedem Start; im Betrieb Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
 | `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, BLF, Adapter | Referenzen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage auf, die BLF die schreibenden; Werte nur zum Aufruf |
