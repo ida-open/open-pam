@@ -560,9 +560,10 @@ Verwaltung kommt sie allein durch eine Übernahme, je Ressource einzeln und durc
      angenommen hat, läuft noch ein anderer Auftrag oder der Ausgang eines Aufrufs ist ungeklärt. PAM nennt das
      Hindernis, wartet und ruft nach erneuter Prüfung wieder auf; solange der Antrag in `EXECUTING` steht, nimmt es an
      einer fremden Ressource keinen anderen Auftrag mit `RESUME` wieder auf, weil er dort ohnehin nichts ausführt. An
-     einer eigenen laufen Entzüge weiter und gehen der Übernahme vor. Die antragstellende Person kann ihn bis dahin
-     zurückziehen. Bei jeder anderen Abweisung ohne angenommenen Auftrag ist er hinfällig. So ist der Ausgang auch klar,
-     wenn die freigebende Person ihr Recht inzwischen verloren hat.
+     einer eigenen laufen Entzüge weiter und gehen der Übernahme vor. Solange PAM keinen Auftrag angenommen hat, kann
+     jede Person den Antrag zurückziehen, die Übernahmen stellen oder freigeben darf. Bei jeder anderen Abweisung ohne
+     angenommenen Auftrag ist er hinfällig. So ist der Ausgang auch klar, wenn die freigebende Person ihr Recht
+     inzwischen verloren hat.
    - **Sperre während der Ausführung:** Eine Freigabesperre, die erst jetzt entsteht, hält wie sonst nur Erweiterungen
      an. Ein Entzug, der den Sollzustand ändert, beendet die laufende Übernahme; der Antrag ist gescheitert, sobald ihre
      Aufträge beendet sind.
@@ -603,12 +604,17 @@ Exposition und eskaliert ihn. Aufgeben der Zuordnung und Übernahme sind für ei
 zwei Wege:
 
 - **Wert wieder eintragen.** Eine Person mit der Berechtigung `IDENTITY_DISCLOSE` lässt sich den erwarteten Wert über
-  `expectedIdentity` anzeigen; als Grund übergibt PAM allein einen Code. Sie prüft im Ziel, dass es noch dasselbe Objekt
-  ist, und trägt den Wert dort zeichengleich ein. PAM zeigt ihn nur ihr, speichert ihn nicht und nennt ihn in keinem
-  Audit-Ereignis, Fehler, Log, Trace und Metrikwert. Ob die Ressource wieder eine eigene ist, entscheidet allein das
-  nächste Lesen; danach laufen wartende Entzüge nach „Wiederaufnahme von Entzügen“ weiter, aber auch Erweiterungen und
-  ein freigegebenes Löschen. War das Objekt zwischendurch abwesend oder zeigt ein Bestandslauf es unter anderem Namen,
-  weist die BLF die Anzeige ab, weil es ein anderes sein kann.
+  `expectedIdentity` anzeigen; als Grund übergibt PAM allein einen Code. Wer nach „Fehlen im Ziel feststellen“ an dieser
+  Ressource begünstigt ist, bekommt den Wert nicht: Er könnte ihn an einem anderen Objekt eintragen, das PAM dann als
+  die verwaltete Ressource behandelt. PAM prüft das vor dem Aufruf und weist mit `ACCESS_DENIED` ab, weil die BLF eine
+  Begünstigung nicht kennt. Fehlt nach einem Restore die Angabe der Begünstigten, erklärt die Person vorher
+  ausdrücklich, nicht begünstigt zu sein, und PAM hält die Erklärung im Audit fest. Ohne bestimmbare Person zeigt PAM
+  den Wert nicht. Die Person prüft im Ziel, dass es noch dasselbe Objekt ist, und trägt den Wert dort zeichengleich ein.
+  PAM zeigt ihn nur ihr, speichert ihn nicht und nennt ihn in keinem Audit-Ereignis, Fehler, Log, Trace und Metrikwert.
+  Ob die Ressource wieder eine eigene ist, entscheidet allein das nächste Lesen; danach laufen wartende Entzüge nach
+  „Wiederaufnahme von Entzügen“ weiter, aber auch Erweiterungen und ein freigegebenes Löschen. War das Objekt
+  zwischendurch abwesend oder zeigt ein Bestandslauf es unter anderem Namen, weist die BLF die Anzeige ab, weil es ein
+  anderes sein kann.
 - **Im Ziel entfernen.** Vorher stellt eine Person nach einem vollständigen Bestandslauf im Ziel fest, ob das bisherige
   Objekt unter anderem Namen besteht. Findet sie es oder zeigt die BLF `previousFoundElsewhere`, löscht der Betreiber
   auch dieses. Die verbleibende Exposition endet hier nicht schon mit dem nachgelesenen Fehlen unter dem bisherigen
@@ -1487,7 +1493,8 @@ AdoptionRequest {
   tenantId: TenantId, requestId: Text, resourceId: UUID, restoreId: Text?, content: AdoptionContent,
   requestedBy: ActingPerson, requestedAt: Instant,
   state: OPEN | EXECUTING | ADOPTED | REJECTED | WITHDRAWN | SUPERSEDED | STALE | FAILED,
-  decidedBy: ActingPerson?, decidedAt: Instant?, refusedAt: Instant?
+  decidedBy: ActingPerson?, decidedAt: Instant?, refusedAt: Instant?,
+  withdrawnBy: ActingPerson?, withdrawnAt: Instant?
 }
 AdoptionContent {
   resource: ResourceRef, targetIdentity: Text, bindingVersion: Long, desiredVersion: Long,
@@ -1522,9 +1529,12 @@ FieldChange { field: Text, current: TypedValue?, desired: TypedValue?, secret: B
   `requestedBy`, `ownershipReleasedBy` und jede Person, die ein gültiger oder beantragter Grant an der Ressource
   begünstigt.
 - Je Ressource ist höchstens ein Antrag in `OPEN` oder `EXECUTING`; ein neuer ersetzt einen in `OPEN` (`SUPERSEDED`).
-  Zurückziehen und Hinfälligkeit nach einem Restore folgen `SPEC-034`. Abweichend davon kann die antragstellende Person
-  auch einen Antrag in `EXECUTING` zurückziehen, solange PAM zu ihm keinen Auftrag angenommen hat; danach nimmt PAM zu
-  ihm keinen mehr an. Von Zurückziehen und Annahme eines Auftrags gilt nur, was zuerst festgeschrieben ist.
+  Zurückziehen und Hinfälligkeit nach einem Restore folgen `SPEC-034`. Abweichend davon kann einen Übernahmeantrag in
+  `OPEN` und, solange PAM zu ihm keinen Auftrag angenommen hat, auch in `EXECUTING` jede Person zurückziehen, die für
+  diese Ressource Übernahmen stellen oder freigeben darf, auch eine begünstigte. Eine Person genügt, weil das keinen
+  Zugang gibt; PAM hält sie in `withdrawnBy` und den Zeitpunkt in `withdrawnAt` fest. Zu einem zurückgezogenen Antrag
+  nimmt PAM keinen Auftrag mehr an. Von Zurückziehen und Annahme eines Auftrags gilt nur, was zuerst festgeschrieben
+  ist.
 - `refusedAt` hält fest, dass PAM nach einem angenommenen einen weiteren Auftrag abgewiesen hat, weil die Freigabe eine
   seiner Operationen nicht deckt (LH-FA-18.a). Eine Abweisung schon bei der Aufnahme setzt es nicht; dann entsteht gar
   kein Auftrag. PAM setzt es in einer eigenen Transaktion, damit ein Abbruch der Transaktion der BLF es nicht mitnimmt,
