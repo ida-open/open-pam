@@ -1,6 +1,6 @@
-# Architektur — <Projektname>
+# Architektur — Open PAM
 
-**Status:** Aktiv. **Letzte Änderung:** YYYY-MM-DD.
+**Status:** Aktiv. **Letzte Änderung:** 2026-12-23.
 
 **Rolle:** Sicht-Stratum — *keine* eigenen Anforderungen, derivativ. Regeln:
 Baseline-Regelwerk `modul-03-spec.md` §Ziel-Form: Architektur-Sicht.
@@ -23,34 +23,98 @@ berührt; sie ist **keine** Anforderung. Gezählt wird fortlaufend je Datei —
 §3 setzt die Reihe fort, statt neu zu beginnen (Baseline-Regelwerk
 `grundlagen-source-precedence.md` §ID-Schema als Klammer, §Vergabe).
 
-
+Open PAM ist eine einbettbare Bibliothek. Sie entscheidet fachlich über privilegierte Zugriffe; die Durchsetzung liegt
+in externen Zielsystemen, die Ausführung dauerhafter Sollzustände in der BLF-Provisionierung. Ein durchgezogener Pfeil
+im Diagramm heißt „hängt ab von“, ein gestrichelter „tauscht zur Laufzeit Daten aus mit“.
 
 ```mermaid
 flowchart TB
-    UI[UI / API-Layer]
-    Runtime[Runtime / Bootstrap]
-    Service[Service-Layer]
-    Repo[Repository-Layer]
-    Config[Config-Layer]
-    Types[Types / Domain]
+    App[Einbettende Anwendung]
+    Adapter[Adapter]
 
-    UI --> Service
-    Runtime --> Service
-    Service --> Repo
-    Service --> Types
-    Repo --> Config
-    Repo --> Types
-    Config --> Types
+    subgraph PAM[Open PAM]
+        Api[Anwendungsschnittstelle]
+        AdapterApi[Adapterverträge]
+        subgraph Core[Fachlicher Kern]
+            Lifecycle[Bereitstellung und Entzug]
+            Interactive[Credentials und Sitzungen]
+            Access[Zugriffssteuerung]
+            Registry[Ressourcen und Bestand]
+            Bindings[Adapter- und Bindungsverwaltung]
+            Audit[Audit und Betriebssteuerung]
+        end
+        Prov[Provisionierungsanbindung]
+        Testkit[Testkit]
+    end
+
+    Blf[BLF-Kern]
+    BlfProvApi[Vertrag der BLF-Provisionierung]
+    BlfProv[BLF-Provisionierung]
+    Secrets[Zugangsdaten des Betreibers]
+    Domains[Andere Fachdomänen]
+
+    App --> Api
+    App --> Core
+    App --> Prov
+    App --> Adapter
+    App --> BlfProv
+    Lifecycle --> Interactive
+    Lifecycle --> Access
+    Lifecycle --> Registry
+    Lifecycle --> Bindings
+    App -.-> Domains
+    Interactive --> Access
+    Interactive --> Bindings
+    Access --> Registry
+    Registry --> Bindings
+    Bindings -.-> Secrets
+    Core --> Api
+    Core --> AdapterApi
+    Core --> Blf
+    Core --> BlfProvApi
+    Prov --> Core
+    Prov --> Api
+    Prov --> AdapterApi
+    Prov --> Blf
+    Prov --> BlfProvApi
+    Testkit --> AdapterApi
+    Testkit --> Blf
+    Testkit --> BlfProvApi
+    Adapter --> AdapterApi
+    Adapter --> BlfProvApi
+    Adapter --> Blf
+    Api --> AdapterApi
+    Api --> Blf
+    Api --> BlfProvApi
+    AdapterApi --> Blf
+    AdapterApi --> BlfProvApi
+    BlfProv --> BlfProvApi
+    BlfProvApi --> Blf
 ```
+
+Jede Komponente des Kerns nutzt `ARC-007`; das Diagramm lässt diese Pfeile weg. Die Kennungen folgen der Vergabe, nicht
+der Lage im Diagramm.
+
+**Meldungen gegen die Abhängigkeitsrichtung:** Endet ein Grant in `ARC-003`, entsteht eine Freigabesperre in `ARC-005`
+oder führt eine Entscheidung über eine Abweichung in `ARC-016` zum Ende eines Grants, muss `ARC-004` in derselben
+Transaktion handeln. Die auslösende Komponente nennt dafür eine interne Schnittstelle, `ARC-004` setzt sie um. Ebenso
+nennt der Kern seinen Bedarf an Provisionierung, und `ARC-008` erfüllt ihn. So entsteht kein Zyklus.
+
+Bei einer Freigabesperre hält `ARC-005` über `ARC-008` außerdem die Erweiterungen der Bindung in der BLF an. Das ist
+eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weiter.
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Types / Domain | <…> |
-| `ARC-002` | Config-Layer | <…> |
-| `ARC-003` | Repository-Layer | <…> |
-| `ARC-004` | Service-Layer | <…> |
-| `ARC-005` | Runtime / Bootstrap | <…> |
-| `ARC-006` | UI / API-Layer | <…> |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung |
+| `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Verträge für Credentials und Sitzungen |
+| `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
+| `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
+| `ARC-005` | Adapter- und Bindungsverwaltung | Adapterprüfung, Instanzen, Konfiguration, Zielbindungen, Nachweise, Sperren |
+| `ARC-006` | Credentials und Sitzungen | Herausgabe, Rotation, Widerruf; Sitzungen autorisieren, beobachten, beenden |
+| `ARC-007` | Audit und Betriebssteuerung | Korrelierte Nachweise, Eskalation, Betriebsgrenzen |
+| `ARC-008` | Provisionierungsanbindung | Übersetzt zwischen Kern und BLF-Provisionierung, entscheidet nicht |
+| `ARC-009` | Testkit | Simuliertes Ziel und Vertragstests für die PAM-Verträge eines Adapters |
+| `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Ressourcen und Zuordnung; effektive Rechte; Bestandsabgleich, Abweichungen und ihre Entscheidung |
 
 ## 2. Schichten und Constraints
 
@@ -58,20 +122,32 @@ Regeln dieser Sektion: Welche ADR eine Layering-Regel verbindlich macht,
 deklariert die ADR aufwärts in ihrem `Schärft:`-Feld — kein ADR-Bezug in dieser
 Sicht (Baseline-Regelwerk `grundlagen-referenz-richtung.md` §Referenz-Richtung (SDP)).
 
-
-
 Eine Schicht ist eine *Gruppierung* über Komponenten, keine eigene Sache:
 Fällt sie mit einer Komponente zusammen, nennt die Zeile deren `ARC-*` aus §1;
-umfasst sie mehrere, bleibt die Spalte leer und die Constraint gilt für alle.
+umfasst sie mehrere, nennt sie alle. Jede Schicht ist ein Modul.
 
-| Komponente(n) | Schicht | Verantwortlichkeit | Darf importieren | Darf NICHT importieren |
-|---|---|---|---|---|
-| `ARC-001` | Types | Domain-Modell, Pure | — | alles andere |
-| `ARC-002` | Config | Konfiguration laden/validieren | Types | Service, Runtime, UI |
-| `ARC-003` | Repo | Datenzugriff | Types, Config | Service, Runtime, UI |
-| `ARC-004` | Service | Geschäftslogik | Types, Config, Repo | Runtime, UI |
-| `ARC-005` | Runtime | Bootstrap, DI | alles oben | — |
-| `ARC-006` | UI | API / CLI / GUI | alles oben außer Repo | Repo direkt |
+| Komponente(n) | Schicht (Modul) | Darf importieren | Darf NICHT importieren |
+|---|---|---|---|
+| `ARC-001` | `open-pam-api` | `blf-api`; Datentypen aus `ARC-002` und `blf-provisioning-api` | Kern, Anbindung, Testkit |
+| `ARC-002` | `open-pam-adapter-api` | `blf-api`, `blf-provisioning-api` | jedes andere PAM-Modul |
+| `ARC-003` bis `ARC-007`, `ARC-016` | `open-pam-core` | beide PAM-APIs, `blf-api`; Datentypen aus `blf-provisioning-api` | Anbindung, Testkit, Adapter |
+| `ARC-008` | `open-pam-provisioning` | Kern, beide PAM-APIs, `blf-api`, `blf-provisioning-api` | Testkit, Adapter |
+| `ARC-009` | `open-pam-testkit` | `open-pam-adapter-api`, `blf-api`, `blf-provisioning-api` | `open-pam-api`, Kern, Anbindung |
+
+Für alle Schichten gilt (`LH-QA-06`):
+
+- Keine hängt von Open IAM, Open NET oder einem Produktclient ab, und es gibt keine Zyklen.
+- Ports der BLF-Provisionierung ruft allein `ARC-008` auf, und allein `ARC-008` setzt sie um. Auch den Deskriptor eines
+  Connectors liest `ARC-008` und gibt ihn an die Adapterprüfung in `ARC-005`; nur einen geprüften Connector reicht es
+  an die BLF weiter. Den Auftragszustand liest `ARC-008` selbst, weil die BLF ihn nicht meldet.
+- Fähigkeiten und ihre Verwendung (`SPEC-003`, `SPEC-006`) sind Datentypen von `ARC-002`; `ARC-001` nutzt dieselben.
+- Die internen Schnittstellen des Kerns gehören nicht zum öffentlichen Vertrag, auch wenn sie im Artefakt sichtbar sind.
+- Den Status anderer Fachdomänen übergibt die einbettende Anwendung über `ARC-001`; keine Schicht hängt von ihnen ab.
+- Adapter gehören zu keiner Schicht. Sie verwenden `open-pam-adapter-api`, `blf-provisioning-api` und `blf-api`.
+
+**Tests:** `ARC-009` prüft die PAM-Verträge eines Adapters. Die Vertragsfälle seines Connectors liefert die BLF
+(`open-iam:SPEC-682`); ein Adapter mit Connector besteht beide. Den gleichzeitigen Betrieb mehrerer Adapter und
+Instanzen (`LH-QA-08`) prüft Open PAM mit eigenen Tests über Kern, Anbindung und Testadapter.
 
 ## 3. Externe Abhängigkeiten
 
@@ -79,36 +155,152 @@ Regeln dieser Sektion: Auch die Schnittstelle zu einem externen System trägt
 eine `ARC-*` — die Kennung benennt den *Berührungspunkt*, nicht das fremde
 System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Klammer).
 
-
-
 | ID | System | Rolle | Substituierbarkeit |
 |---|---|---|---|
-| `ARC-007` | <…> | <…> | <…> |
+| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen, liefert den authentisierten Kontext | jede JVM-Anwendung |
+| `ARC-011` | BLF-Kern | Datenhaltung, Transaktion, Autorisierung, Audit, deklarative Regeln | nein, Voraussetzung |
+| `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand | nein, Voraussetzung mit BLF-Anteil |
+| `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
+| `ARC-014` | Zugangsdaten des Betreibers | Löst Referenzen auf, ohne dass PAM Werte speichert | jeder geeignete Credential-Dienst |
+| `ARC-015` | Andere Fachdomänen | Liefern Voraussetzungen einer gemeinsamen Freigabe, etwa Netzwerkzugang | optional |
 
 ## 4. Sequenz-Diagramme
 
+Die Diagramme zeigen den Normalfall. Abweisungen und Sperren regelt die Spezifikation.
 
-
-### Use-Case: <LH-FA-NN — Titel>
+### Use-Case: LH-FA-18 — Zielbindung freigeben
 
 ```mermaid
 sequenceDiagram
-    participant UI
-    participant Service
-    participant Repo
-    UI->>Service: <Anfrage>
-    Service->>Repo: <Datenzugriff>
-    Repo-->>Service: <Antwort>
-    Service-->>UI: <Ergebnis>
+    participant App as Anwendung
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Adapter
+    participant Prov as Provisionierungsanbindung
+    participant BLF as BLF-Provisionierung
+    App->>Bind: Bindung vorlegen
+    opt mit BLF-Anteil
+        Bind->>Prov: Bindung vorlegen
+        Prov->>BLF: proposeBinding
+    end
+    Bind->>Adapter: Zielumgebung lesen
+    Adapter-->>Bind: Merkmale
+    Note over Bind,Prov: Den Deskriptor eines Connectors liefert die Provisionierungsanbindung
+    Bind->>Bind: Profil und Nachweise prüfen
+    App->>Bind: Freigabeantrag vorbereiten (Person A)
+    Bind-->>App: Unterschiede zum letzten freigegebenen Stand
+    App->>Bind: Freigabeantrag stellen (Person A)
+    opt mit BLF-Anteil und dort nicht ACTIVE
+        Bind->>Prov: Bindung für Person A erneut vorlegen
+        Prov->>BLF: proposeBinding
+    end
+    App->>Bind: Freigabeantrag ansehen (Person B)
+    Bind-->>App: dieselben Unterschiede
+    App->>Bind: diesen Antrag freigeben (Person B)
+    Bind->>Bind: Personen, unveränderten Stand und Überschneidung prüfen
+    opt mit BLF-Anteil und dort nicht ACTIVE
+        Bind->>Prov: Freigabe weitergeben
+        Prov->>BLF: approveBinding
+        BLF-->>Prov: ACTIVE
+    end
+    Bind-->>App: Bindung ACTIVE
+```
+
+### Use-Case: LH-FA-04 — Befristeten Zugriff bereitstellen
+
+```mermaid
+sequenceDiagram
+    participant App as Anwendung
+    participant Access as Zugriffssteuerung
+    participant Life as Bereitstellung und Entzug
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Prov as Provisionierungsanbindung
+    participant BLF as BLF-Provisionierung
+    participant Adapter
+    App->>Access: Antrag, danach Genehmigung durch andere Person
+    Access->>Life: Grant ist gültig (interne Schnittstelle)
+    Life->>Bind: Grant gegen jede Bindung prüfen
+    Bind->>Adapter: Zielumgebung unmittelbar vorher lesen
+    Adapter-->>Bind: Merkmale
+    Bind-->>Life: Bedingungen durchgesetzt
+    Life->>Prov: Sollzustand, in derselben Transaktion
+    Prov->>BLF: Bedarfe aufzeichnen
+    BLF->>Prov: Freigabe noch gültig?
+    Prov->>Life: Freigabe noch gültig?
+    Life-->>Prov: ja
+    Prov-->>BLF: RELEASED
+    BLF->>Adapter: schreiben, danach lesen
+    Adapter-->>BLF: Zustand im Ziel
+    Prov->>BLF: Auftragszustand lesen
+    BLF-->>Prov: verifiziert
+    Prov->>Life: verifiziert
+    Life-->>App: bereit, wenn alle Teile bestätigt sind
+```
+
+### Use-Case: LH-FA-10 — Zugriff entziehen
+
+```mermaid
+sequenceDiagram
+    participant Access as Zugriffssteuerung
+    participant Life as Bereitstellung und Entzug
+    participant Inter as Credentials und Sitzungen
+    participant Prov as Provisionierungsanbindung
+    participant Adapter
+    participant Audit as Audit und Betriebssteuerung
+    Access->>Life: Widerruf oder Ablauf, in derselben Transaktion
+    Note over Life: Reihenfolge nach Abhängigkeiten und autorisierten Schutzprioritäten
+    opt dauerhafte Rechte
+        Life->>Prov: Sollzustand ohne diesen Zugang, Grundbedarf bleibt
+        Prov-->>Life: verifiziert oder offen
+    end
+    opt Credentials und Sitzungen
+        Life->>Inter: entwerten und beenden
+        Inter->>Adapter: spezialisierte Operation
+        Adapter-->>Inter: Ergebnis oder unbekannter Ausgang
+        Inter-->>Life: bestätigt oder offen
+    end
+    alt alles bestätigt
+        Life->>Audit: vollständig entzogen
+    else etwas offen oder unbekannt
+        Life->>Audit: verbleibende Exposition, Eskalation
+    end
+```
+
+### Use-Case: LH-FA-06 — Credential herausgeben
+
+```mermaid
+sequenceDiagram
+    participant App as Anwendung
+    participant Inter as Credentials und Sitzungen
+    participant Access as Zugriffssteuerung
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Adapter
+    App->>Inter: Herausgabe anfordern
+    Inter->>Access: Grant, Empfänger und Zweck gültig?
+    Access-->>Inter: ja
+    Inter->>Bind: Bindung nutzbar, Bedingungen durchgesetzt?
+    Bind->>Adapter: Zielumgebung unmittelbar vorher lesen
+    Adapter-->>Bind: Merkmale
+    Bind-->>Inter: ja
+    Inter->>Inter: Vorgang dauerhaft festhalten, ohne Secret
+    Inter->>Adapter: einmalige Herausgabe
+    Note over App,Adapter: Übergabe des Klartexts über einen geschützten Pfad, dessen Vertrag noch nicht festgelegt ist
+    Adapter-->>Inter: Lease-Referenz und Gültigkeit
 ```
 
 ## 5. Fehlermodelle und Resilienz
 
-
-
-| Fehlerquelle | Behandlung-Schicht | Logging |
+| Fehlerquelle | Behandlung | Sichtbar als |
 |---|---|---|
-| <…> | <…> | <…> |
+| Unbekannter Ausgang, dauerhafter Sollzustand | `ARC-012` sperrt die Ressource und gleicht ab | Auftragszustand, Exposition |
+| Unbekannter Ausgang, Credential oder Sitzung | `ARC-006` klärt, wiederholt nicht automatisch | offener Vorgang, Exposition |
+| Zielsystem nicht erreichbar | `ARC-005` sperrt neue Zugriffe, `ARC-004` führt offene Entzüge weiter | Freigabesperre, Eskalation |
+| Umgebung oder Nachweis passt nicht mehr | `ARC-005` sperrt neue Zugriffe und hält Erweiterungen in der BLF an | Freigabesperre mit Code |
+| Ziel weicht vom Sollzustand ab | `ARC-016` meldet und legt Entscheidungen vor; nichts wird von selbst wiederhergestellt | Abweichung, Eskalation |
+| Adapter unverträglich oder nicht freigegeben | `ARC-005` bindet ihn nicht ein; die Installation startet | Code der Adapterprüfung, Freigabesperre, offene Entzüge als Exposition |
+| Zwingender Auditnachweis nicht speicherbar | `ARC-007` meldet; `ARC-003`, `ARC-004` und `ARC-006` beginnen nichts Neues, Entzüge laufen weiter | Nachweislücke, Eskalation |
+| Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
+| Neustart | `ARC-004` und `ARC-006` nehmen offene Vorgänge kontrolliert auf | Vorgangsstatus |
+| Restore | `ARC-005` gleicht Adapterfreigaben, Bindungen und Sperren, `ARC-004` Grants und Entzüge, `ARC-006` Übergaben, Generationen und Sitzungen mit äußeren Nachweisen ab; Unbelegtes endet oder bleibt gesperrt; Erweiterungen warten auf die Freigabe durch eine weitere Person | Freigabesperre, gesperrte Vorgänge |
 
 ## 6. Vertrauensgrenzen und Datenflüsse
 
@@ -120,8 +312,19 @@ Minderungsstand**: Ihr Ausgang steht als `LH-*` mit Prüfung, als ADR oder als
 Slice in `open/` (Baseline-Regelwerk `modul-04-adrs.md` §Bedrohung, Grenze,
 Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 
-
-
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
-| `ARC-<NNN>` | <z. B. beliebiger Client im Netz> | <z. B. Service-Layer> | <z. B. Suchbegriff, Trefferzahl> |
+| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz |
+| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006` | Profil, Umgebungsmerkmale, Ergebnisse, Lease- und Sitzungsreferenzen |
+| `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
+| `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
+| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, BLF, Adapter | Referenzen; `ARC-005` löst nur lesende Zugänge der Umgebungsabfrage auf, die BLF die schreibenden; Werte nur zum Aufruf |
+| `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
+
+**Mandantengrenze:** Sie verläuft durch alle Komponenten. Jeder Vorgang trägt seinen Mandanten vom authentisierten
+Kontext an `ARC-001` bis zur Adapterinstanz. Eine Adapterversion bedient mehrere Mandanten; ihre Trennung ist an
+`ARC-002` logisch, nicht technisch isoliert.
+
+**Klartext eines Credentials** kreuzt die Grenze zwischen Adapter und Empfänger. Vertrag und Ort des geschützten
+Übergabepfads sind noch nicht festgelegt (`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs steht er nie
+(`LH-QA-03`).
