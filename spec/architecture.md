@@ -141,8 +141,8 @@ Für alle Schichten gilt (`LH-QA-06`):
   Connectors liest `ARC-008` aus der Beschreibung des Adapters und gibt ihn an die Adapterprüfung in `ARC-005`; nur
   einen geprüften Adapter bindet es in die BLF ein, erzeugt wird er erst nach der Zulassung. Den Auftragszustand liest
   `ARC-008` selbst, weil die BLF ihn nicht meldet.
-- Eine Übernahme gibt `ARC-016` frei. `ARC-008` ruft sie auf und nimmt ihren Auftrag nur an, wenn er in den
-  Unterschieden liegt, die `ARC-016` nennt; ein anderer Weg zur Übernahme besteht nicht.
+- Eine Übernahme gibt `ARC-016` frei. `ARC-008` ruft sie auf und nimmt ihre Aufträge nur an, soweit
+  die Freigabe von `ARC-016` sie deckt; ein anderer Weg zur Übernahme besteht nicht.
 - Fähigkeiten und ihre Verwendung (`SPEC-003`, `SPEC-006`) sind Datentypen von `ARC-002`; `ARC-001` nutzt dieselben.
 - Eigene Datensätze eines Mandanten hält der Kern allein über den Arbeitsbereich für externe Module aus `blf-api`
   (`open-iam:SPEC-446` Nr. 7); dieselbe Transaktion trägt die Aufzeichnung des Sollzustands. Daten der ganzen
@@ -306,6 +306,7 @@ sequenceDiagram
 | Umgebung oder Nachweis passt nicht mehr | `ARC-005` sperrt neue Zugriffe und hält Erweiterungen in der BLF an | Freigabesperre mit Code |
 | Ziel weicht vom Sollzustand ab | `ARC-016` meldet und legt Entscheidungen vor; nichts wird von selbst wiederhergestellt | Abweichung, Eskalation |
 | Ressource fremd oder im Ziel durch eine gleichnamige ersetzt | `ARC-012` schreibt nicht; `ARC-016` meldet und führt die Übernahme durch zwei Personen | Exposition, Eskalation |
+| Kennung einer Ressource im Ziel verloren | `ARC-012` schreibt nicht; `ARC-016` meldet und zeigt einer berechtigten Person den erwarteten Wert | Exposition, Eskalation |
 | Adapter unverträglich | `ARC-005` bindet ihn nicht ein; die Installation startet | Code der Adapterprüfung, Freigabesperre, offene Entzüge als Exposition |
 | Adapter gesperrt oder nicht freigegeben | `ARC-005` und `ARC-012` rufen ihn nicht auf, auch nicht für Entzüge; nach dem Aufheben läuft die Arbeit weiter | Freigabesperre, Kennung der Sperre, Exposition |
 | Adapter nicht erzeugbar oder anders als beschrieben | `ARC-005` und `ARC-012` rufen ihn nicht auf | Freigabesperre, Exposition |
