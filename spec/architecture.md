@@ -1,6 +1,6 @@
 # Architektur — Open PAM
 
-**Status:** Aktiv. **Letzte Änderung:** 2026-12-23.
+**Status:** Aktiv. **Letzte Änderung:** 2026-12-24.
 
 **Rolle:** Sicht-Stratum — *keine* eigenen Anforderungen, derivativ. Regeln:
 Baseline-Regelwerk `modul-03-spec.md` §Ziel-Form: Architektur-Sicht.
@@ -68,6 +68,8 @@ flowchart TB
     Access --> Registry
     Registry --> Bindings
     Bindings -.-> Secrets
+    Interactive -.-> Secrets
+    Adapter -.-> Secrets
     Core --> Api
     Core --> AdapterApi
     Core --> Blf
@@ -105,7 +107,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss des Credential-Speichers |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
@@ -173,7 +175,7 @@ System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Kla
 | `ARC-011` | BLF-Kern | Datenhaltung, Transaktion, Autorisierung, Audit, deklarative Regeln | nein, Voraussetzung |
 | `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand; Überschneidung aller Bindungen | nein, Voraussetzung jeder Bindung |
 | `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
-| `ARC-014` | Zugangsdaten des Betreibers | Löst Referenzen auf, ohne dass PAM Werte speichert | jeder geeignete Credential-Dienst |
+| `ARC-014` | Zugangsdaten des Betreibers | Löst Referenzen auf; erzeugt und bewahrt die Generationen gewechselter Credentials, ohne dass PAM Werte speichert | jeder geeignete Credential-Dienst |
 | `ARC-015` | Andere Fachdomänen | Liefern Voraussetzungen einer gemeinsamen Freigabe, etwa Netzwerkzugang | optional |
 
 ## 4. Sequenz-Diagramme
@@ -297,12 +299,47 @@ sequenceDiagram
     Adapter-->>Inter: Lease-Referenz und Gültigkeit
 ```
 
+### Use-Case: LH-FA-07 — Credential wechseln
+
+```mermaid
+sequenceDiagram
+    participant App as Anwendung
+    participant Inter as Credentials und Sitzungen
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Store as Zugangsdaten des Betreibers
+    participant Adapter
+    Note over Inter: Anlass, etwa Alter oder Ende eines Grants
+    Inter->>Bind: Bindung nutzbar, Nachweise vorhanden?
+    Bind-->>Inter: ja
+    Inter->>Inter: Vorgang anlegen, Credential sperren
+    Inter->>Store: neue Generation erzeugen und sichern
+    Store-->>Inter: Referenz
+    Inter->>Inter: Beginn des Aufrufs dauerhaft festhalten
+    Inter->>Adapter: neue Generation im Ziel setzen, einmal
+    Adapter->>Store: Referenz auflösen
+    Adapter-->>Inter: Ergebnis oder unbekannter Ausgang
+    Inter->>Adapter: prüfen, ohne zu ändern
+    Adapter-->>Inter: neue Generation gilt
+    Inter->>Store: neue Generation als geltende führen
+    Inter->>App: Verbraucher benachrichtigen, ohne Wert
+    App-->>Inter: Bestätigung je Verbraucher
+    opt Ziel lässt mehrere Generationen zu
+        Inter->>Adapter: alte Generation beenden
+    end
+    Inter->>Adapter: prüfen, ohne zu ändern
+    Adapter-->>Inter: neue gilt, alte nicht
+    Inter->>Inter: Vorgang abgeschlossen
+```
+
 ## 5. Fehlermodelle und Resilienz
 
 | Fehlerquelle | Behandlung | Sichtbar als |
 |---|---|---|
 | Unbekannter Ausgang, dauerhafter Sollzustand | `ARC-012` sperrt die Ressource und gleicht ab | Auftragszustand, Exposition |
+| Wechsel nicht prüfbar oder nicht abschließbar | `ARC-006` gibt den Vorgang erst auf, wenn zwei nicht begünstigte Personen ihn beenden; alle Generationen bleiben gesichert | unbekannter Stand, Exposition, Eskalation |
 | Unbekannter Ausgang, Credential oder Sitzung | `ARC-006` klärt, wiederholt nicht automatisch | offener Vorgang, Exposition |
+| Wechsel im Ziel gelungen, Verbraucher nicht umgestellt | `ARC-006` zeigt den Teilzustand je Verbraucher und folgt der vorab freigegebenen Regel; die alte Generation wird nie wieder eingesetzt | Teilzustand, Eskalation |
+| Credential-Speicher nicht erreichbar | Vor dem Schreibaufruf beginnt `ARC-006` ihn nicht; danach wiederholt es das Umstellen im Speicher, und Verbraucher lesen solange die alte Generation | offener Vorgang, Teilzustand, Eskalation |
 | Zielsystem nicht erreichbar | `ARC-005` sperrt neue Zugriffe, `ARC-004` führt offene Entzüge weiter | Freigabesperre, Eskalation |
 | Umgebung oder Nachweis passt nicht mehr | `ARC-005` sperrt neue Zugriffe und hält Erweiterungen in der BLF an | Freigabesperre mit Code |
 | Ziel weicht vom Sollzustand ab | `ARC-016` meldet und legt Entscheidungen vor; nichts wird von selbst wiederhergestellt | Abweichung, Eskalation |
@@ -335,13 +372,14 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen und Angabe eines Restores bei jedem Start; im Betrieb Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
-| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, BLF, Adapter | Referenzen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage auf, die BLF die schreibenden; Werte nur zum Aufruf |
+| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage auf, die BLF die schreibenden dauerhafter Sollzustände, der Adapter die eines Credential-Wechsels; Werte nur zum Aufruf |
 | `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
 
 **Mandantengrenze:** Sie verläuft durch alle Komponenten. Jeder Vorgang trägt seinen Mandanten vom authentisierten
 Kontext an `ARC-001` bis zur Adapterinstanz. Eine Adapterversion bedient mehrere Mandanten; ihre Trennung ist an
 `ARC-002` logisch, nicht technisch isoliert.
 
-**Klartext eines Credentials** kreuzt die Grenze zwischen Adapter und Empfänger. Vertrag und Ort des geschützten
-Übergabepfads sind noch nicht festgelegt (`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs steht er nie
-(`LH-QA-03`).
+**Klartext eines Credentials** kreuzt bei einem Wechsel die Grenzen vom Credential-Dienst zum Adapter und vom Adapter
+zum Ziel, nie den Kern. Bei einer Herausgabe kreuzt er die Grenze zwischen Adapter und Empfänger. Vertrag und Ort des
+geschützten Übergabepfads sind noch nicht festgelegt (`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs steht er
+nie (`LH-QA-03`).
