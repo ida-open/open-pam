@@ -19,9 +19,10 @@
 
 **Schärft:** `ARC-001` bis `ARC-009` und `ARC-016` in
 [architecture.md §1](../../../spec/architecture.md#1-komponenten-übersicht), die Import-Regeln in
-[architecture.md §2](../../../spec/architecture.md#2-schichten-und-constraints), `ARC-010` in
-[architecture.md §3](../../../spec/architecture.md#3-externe-abhängigkeiten) und der Weg des Klartexts bei einem Wechsel
-in [architecture.md §6](../../../spec/architecture.md#6-vertrauensgrenzen-und-datenflüsse)
+[architecture.md §2](../../../spec/architecture.md#2-schichten-und-constraints), `ARC-010` und
+`ARC-017` in [architecture.md §3](../../../spec/architecture.md#3-externe-abhängigkeiten) und der Weg
+des Klartexts bei einem Wechsel in
+[architecture.md §6](../../../spec/architecture.md#6-vertrauensgrenzen-und-datenflüsse)
 
 **Regeln:** Baseline-Regelwerk `modul-04-adrs.md` §Ziel-Form: ADR (MADR).
 
@@ -143,8 +144,10 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-056`](../../../spec/specification.md#spec-056--ausgabevertrag)) zu `open-pam-adapter-api`. Den Wert reicht der
   Kern vom Credential-Speicher oder vom Ausgabevertrag nur an den Empfangsvertrag durch; sein Typ `SecretValue` liegt in
   `blf-api`. Eine Kante zwischen Anwendung und Adapter braucht die Herausgabe nicht.
-- **Zu klären:** Nicht festgelegt ist der Vertrag für Sitzungen (`LH-FA-08`). Er kann eine weitere Kante verlangen; eine
-  solche Kante legt eine neue ADR fest.
+- Bindung: Die Verträge für vermittelte Sitzungen
+  ([`SPEC-068`](../../../spec/specification.md#spec-068--sitzungsverträge)) gehören zu `open-pam-adapter-api`, je
+  Fähigkeit eine eigene Schnittstelle. Den Vermittler spricht allein der Adapter an; eine weitere Kante brauchen sie
+  nicht.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.
 
 ## Fitness Function
@@ -166,7 +169,6 @@ Es gibt noch keinen Build; ein Make-Target entsteht mit den ersten Modulen.
 - `open-iam:SPEC-674` Nr. 1 a) lässt ein Vertragsmodul der eigenen Fachdomäne nicht mehr oder nur enger zu.
 - `open-iam` lässt ein Testmodul mit `blf-security` oder einen schreibenden Vertrag der Fachdomäne im Artefakt eines
   Connectors nicht zu.
-- Der Vertrag für Sitzungen verlangt eine Kante, die die Tabelle nicht enthält.
 - Die interne Schnittstelle zwischen Kern und Anbindung bildet die BLF-Verträge nur noch eins zu eins ab.
 
 ## Geschichte

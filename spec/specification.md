@@ -26,7 +26,7 @@ trägt eine `SPEC-<NNN>` — siehe §2 bis §7.
 Das Verfahren, mit dem ein berechtigter Empfänger den Wert eines Credentials erhält. Es kennt zwei Wege: Ein
 **verwaltetes Credential** (`SPEC-051`) liegt im Credential-Speicher und wird herausgegeben (`CREDENTIAL_RELEASE`). Ein
 **dynamisches Credential** erzeugt der Adapter für genau eine Herausgabe (`DYNAMIC_CREDENTIAL`); es hat eine **Lease**,
-also eine Kennung mit Ende. Den Zugang ohne Offenlegung, etwa über eine vermittelte Sitzung, regelt das Verfahren nicht.
+also eine Kennung mit Ende. Den Zugang ohne Offenlegung regelt LH-FA-08.a.
 
 **Begriffe:** Eine **Übergabe** ist ein einzelner Vorgang für einen Empfänger, einen Grant und ein Konto oder eine Lease
 (`SPEC-054`). Sie ist **verbraucht**, sobald PAM den Wert übergeben kann, nicht erst, wenn der Empfänger ihn hat.
@@ -92,7 +92,10 @@ Fassung nicht bekannt, tritt `maxEnvironmentAge` an die Stelle von `retryInterva
 **Verwaltetes Credential:** PAM gibt nur heraus, was es auch wechseln kann; sonst ließe sich ein bekannter Wert nicht
 beenden. Für das Konto gilt eine Wechselregel, die zu `mode` passt (`SPEC-044`), alle Operationen, die ein Wechsel beim
 Beginn braucht, sind nachgewiesen, und kein schützender Anlass ist offen, dessen Versuch gescheitert ist. Sonst ist es
-`CREDENTIAL_RELEASE_DENIED`. Ein `GRANT_END`, der nur wartet, hindert nicht.
+`CREDENTIAL_RELEASE_DENIED`. Ein `GRANT_END`, der nur wartet, hindert nicht. Ein Konto, das eine Sitzungsregel mit
+`exclusivePath` erfasst, kann keine Herausgaberegel erfassen; das gilt auch, solange unter einer früheren Fassung noch
+eine Sitzung oder Zulassung offen ist (LH-FA-08.a, „Alleiniger Weg“). PAM prüft das auch bei jeder Herausgabe. Was wer
+freigibt, zu Zielkonten bestätigt, die keine Ressource von PAM sind, steht ebenfalls dort.
 
 - PAM gibt nur die geltende Generation heraus und nur unter den Bedingungen in LH-FA-07.a, „Bezug zu Grants“. Der letzte
   `check` liegt höchstens `maxCheckAge` der Regel zurück; sonst prüft PAM vorher neu.
@@ -264,7 +267,7 @@ soll, ist dann verbleibende Exposition und wird eskaliert.
   gelten darf.
 - **Wer einem Verbraucher zugeordnet ist,** liest PAM beim Freigeben und Zurückziehen mit dessen `principal` über die
   Anwendung (`SPEC-063`). Ist die Zuordnung nicht lesbar, lehnt PAM beides ab (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Ist
-  der Verbraucher unbekannt, lehnt es nur das Freigeben ab.
+  der Verbraucher unbekannt, lehnt es nur das Freigeben ab (`WORKLOAD_UNKNOWN`).
 - **Zurückziehen** verlangt ebenfalls zwei verschiedene Personen mit derselben Abgrenzung, denn danach wechselt PAM auch
   bei Verdacht nicht mehr. Beide sehen das, jeden offenen Anlass und wer den geltenden Wert kennen kann. Solange ein
   Vorgang offen ist, ist es unzulässig.
@@ -341,8 +344,9 @@ oder meldet einen neuen Verdacht.
    wiederholt PAM `promote`; bleibt es bei der Abweisung, gilt „Aufgeben“. Bei jedem anderen Ergebnis von `check` gilt
    „Ungeklärter Ausgang“.
 6. **Verbraucher.** PAM meldet jedem Verbraucher der Regel über die Anwendung die neue Generation, ohne Wert. Bestätigt
-   ist er, wenn er sie nach der Meldung nachweislich verwendet und das für genau diesen Vorgang bestätigt. Ein
-   Verbraucher, der ausbleibt oder scheitert, ist ein Teilzustand; PAM zeigt ihn je Verbraucher und eskaliert ihn.
+   ist er, wenn er sie nach der Meldung nachweislich verwendet und das für genau diesen Vorgang bestätigt. Was für den
+   Vermittler einer Sitzung genügt, sagt LH-FA-08.a. Ein Verbraucher, der ausbleibt oder scheitert, ist ein Teilzustand;
+   PAM zeigt ihn je Verbraucher und eskaliert ihn.
 7. **Alte Generation beenden.** Bei `REPLACES` hat Schritt 4 sie beendet. Bei `PARALLEL` ruft PAM `invalidate` auf,
    sobald alle Verbraucher bestätigt haben, spätestens `maxOverlap` nach gelungenem `promote`.
    - Hat dann ein Verbraucher mit `KEEP_PREVIOUS` nicht bestätigt, bleibt die alte gültig, bis er bestätigt oder eine
@@ -549,6 +553,239 @@ Verstoß ist `FOUR_EYES_VIOLATION`.
 
 **Audit:** PAM hält Anlass, Konto, Generationen, handelnde Person oder technische Identität, jeden Zustandswechsel und
 jedes Prüfergebnis fest, nie einen Wert und nie eine Referenz.
+
+### LH-FA-08.a — Vermittelte Sitzung
+
+Das Verfahren, mit dem PAM eine Sitzung über einen externen **Vermittler** zulässt, beobachtet und beendet, etwa über
+ein SSH- oder RDP-Gateway. Der Vermittler verbindet den Empfänger mit dem Ziel; PAM vermittelt nicht selbst und
+speichert keine Sitzungsinhalte. Das Verfahren ist auch der Weg für einen Grant, der die Offenlegung des Credentials
+verbietet.
+
+**Begriffe:** Eine **Zulassung** erlaubt dem Empfänger genau eine Sitzung (`SPEC-066`). Eine **Sitzung** ist, was PAM
+beim Vermittler beobachtet (`SPEC-067`). **Empfänger** ist wie in LH-FA-06.a eine Person oder ein Workload.
+**Zielkonto** ist das Konto, mit dem der Vermittler ihn am Ziel anmeldet; es ist die Ressource selbst oder ein in der
+Regel dafür genanntes Konto, auch an einer anderen Bindung desselben Mandanten.
+
+**Grundsätze:**
+
+- **Kein Geheimnis beim Empfänger.** Die Zulassung ist an seine Identität gebunden. Er meldet sich beim Vermittler
+  selbst an; PAM gibt weder ein Credential noch ein Ticket aus, das allein durch seinen Besitz Zugang gibt.
+- **Der Vermittler holt das Credential des Zielkontos selbst.** Über PAM läuft der Wert nicht. Bei einem verwalteten
+  Credential ist er dafür Verbraucher der Wechselregel (`SPEC-044`). Eine neue Generation bestätigt er, sobald er sie
+  abgerufen und mit einer eigenen Anmeldung ohne Empfänger geprüft hat. Holt er den Wert für jede Sitzung neu und behält
+  ihn nicht, genügt der Abruf.
+- **Eine Zulassung, eine Sitzung.** Nach einem Abbruch der Verbindung braucht der Empfänger eine neue.
+- **Kein Sollzustand.** PAM eröffnet nie eine Sitzung neu, weil eine fehlt oder beendet ist.
+- **Zulassen verlangt Beenden.** PAM lässt nur Sitzungen zu, die es beobachten und beenden kann.
+- **Beendet nur durch Beobachtung.** Die Antwort des Vermittlers auf das Beenden genügt nicht.
+
+**Grenze:** PAM sieht nur, was der Vermittler meldet. Einen Zugang an ihm vorbei erkennt es nicht; deshalb verlangt eine
+zwingend vermittelte Sitzung den Nachweis `EXCLUSIVE_SESSION_PATH`. Was der Empfänger in der Sitzung angelegt oder
+gestartet hat, kann ihr Ende überleben.
+
+**Sitzungsregel:** Jede Zulassung verlangt eine freigegebene Regel (`SPEC-065`), die Ressource, Zielkonto und
+Operationen erfasst. Freigeben verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die
+freigebende ist an keiner erfassten Ressource und keinem Zielkonto begünstigt („Fehlen im Ziel feststellen“,
+LH-FA-18.a); sonst ist das `FOUR_EYES_VIOLATION`. Beide sehen, was bei einem Ausfall der Aufzeichnung geschieht.
+Zurückziehen darf eine Person allein, auch eine begünstigte, denn es beendet nur neue Zulassungen. Bis `authorize` muss
+die Fassung, unter der eine Zulassung begann, die geltende sein; danach gelten ihre Vorgaben für die Zulassung und ihre
+Sitzung bis zu deren Ende weiter.
+
+**Schritte:**
+
+1. **Anfordern.** Der Empfänger fordert über die Anwendung mit einer eigenen `requestId` an und nennt Grant, Ressource,
+   Zielkonto, Operationen und Zweck. Eine schon bekannte `requestId` liefert nur den Stand ihrer Zulassung, solange sie
+   `OPEN` ist auch den Ort der Anmeldung. Weicht der Inhalt ab, weist PAM sie ab.
+2. **Prüfen.** Schlägt eine Prüfung fehl, lässt PAM nichts zu:
+   - Wer anfordert, ist selbst der Empfänger, und Grant und Anmeldung oder Workload-Nachweis erfüllen dieselben
+     Bedingungen wie in LH-FA-06.a, Schritt 2 (`SESSION_DENIED`).
+   - Der Grant erfasst Ressource, Zielkonto und jede genannte Operation, und der Vermittler oder das Ziel begrenzt die
+     Sitzung nachweislich darauf (`OPERATION_RESTRICTION`). Sonst ist es `GRANT_CONDITION_NOT_ENFORCED`.
+   - Jede weitere Bedingung des Grants ist durchgesetzt, auch das Verbot der Offenlegung (`NO_CREDENTIAL_DISCLOSURE`).
+     Verlangt er ein hartes Ende, beendet der Vermittler oder das Ziel auch eine laufende Sitzung ohne PAM
+     (`ABSOLUTE_EXPIRY`). Sonst ist es `GRANT_CONDITION_NOT_ENFORCED`.
+   - Verlangen Grant oder Regel eine Aufzeichnung, ist `SESSION_RECORDING` nachgewiesen und kein Ausfall offen
+     (`SESSION_RECORDING_LOST`).
+   - Verlangen Grant oder Regel den alleinigen Weg, gilt „Alleiniger Weg“.
+   - Die Bindung ist in PAM und in der BLF `ACTIVE`, ohne Freigabesperre, der Adapter ist zugelassen, die Zielumgebung
+     eben gelesen, und `SESSION_AUTHORIZATION`, `SESSION_OBSERVATION` und `SESSION_TERMINATION` sind für die Klasse
+     nachgewiesen.
+   - Das letzte vollständige `observe` der Adapterinstanz ist nicht älter als `maxObservationGap`, sonst
+     `SESSION_OBSERVATION_LOST`. PAM holt es bei Bedarf nach.
+   - Der Empfänger hat an der Ressource weniger offene Zulassungen und Sitzungen, als `maxParallel` der Regel erlaubt
+     (`SESSION_DENIED`).
+3. **Festhalten.** PAM hält `AUTHORIZING` mit `deadline`, `openUntil` und `notAfter` und das Audit-Ereignis dauerhaft
+   fest. Prüfung und Festhalten sind eine unteilbare Einheit, sodass gleichzeitige Anforderungen `maxParallel` nicht
+   überschreiten. `openUntil` ist das Ende der Zeit, in der die Sitzung beginnen darf. `notAfter` ist ihr absolutes
+   Ende, höchstens `maxSessionTime` nach der Zulassung. Beide liegen nicht nach dem Ende des Grants und berücksichtigen
+   `maxClockSkew`.
+4. **Zulassen.** PAM ruft `authorize` höchstens einmal je Zulassung auf.
+   - `AUTHORIZED` vor `deadline`: PAM wiederholt die Prüfungen aus Schritt 2 an seinen eigenen Daten, außer der
+     geltenden Fassung der Regel und `maxParallel`, und hält in derselben unteilbaren Einheit `OPEN` fest. Erst dann
+     nennt es dem Empfänger, wo er sich beim Vermittler anmeldet. Schlägt eine Prüfung fehl, hält es `WITHDRAWING` mit
+     der `admissionId` fest, zieht die Zulassung zurück und nennt keinen Ort.
+   - Eine Antwort nach `deadline` ändert den Zustand nicht; ihre `admissionId` nutzt PAM für die Klärung.
+   - `NOT_SENT` und `REJECTED`: Es entstand nichts; sie ist `FAILED`.
+   - `UNKNOWN`, Ausnahme oder Zeitüberschreitung: Es gilt „Ungeklärte Zulassung“.
+5. **Beobachten.** Solange für die Adapterinstanz eine Regel gilt oder eine Zulassung oder Sitzung offen ist, liest PAM
+   Zulassungen und Sitzungen mindestens einmal je `observationInterval`. Beginnt die Sitzung, ist die Zulassung `USED`.
+   Beginnt bis `openUntil` keine, zieht PAM sie zurück. Was `observe` danach bedeutet, sagt „Ende einer Zulassung“. Aus
+   dem Fehlen einer Zulassung oder Sitzung schließt PAM nur dann etwas, wenn das `observe` begann, nachdem PAM ihren
+   jetzigen Zustand festgehalten und sie zuletzt beobachtet hatte.
+6. **Beenden.** Endet die Sitzung von selbst, hält PAM Ende und Aufzeichnungsreferenz fest. Sonst gilt „Sitzung
+   beenden“.
+
+**Ende einer Zulassung:** Offen ist sie, solange sie noch einen Beginn erlaubt oder das ungeklärt ist.
+
+- `USED` und `CLOSED` in der Antwort von `observe` belegen, dass keine weitere Sitzung mit ihr beginnen kann. Bei
+  `CLOSED` ohne Sitzung ist sie `EXPIRED`, wenn `openUntil` vergangen ist, sonst `WITHDRAWN`.
+- Zeigt `observe` nach dem Zurückziehen `USED`, ist sie `USED`, und PAM beendet die Sitzung.
+- Fehlt sie in einem vollständigen `observe`, obwohl PAM ihre `admissionId` kennt und sie noch offen führt, gilt sie als
+  `CLOSED`, denn der Vermittler lässt nur auf eine vorhandene hin zu. Liegt das vorige vollständige `observe` länger als
+  `retention` (`SPEC-068`) zurück, kann unbemerkt eine Sitzung gelaufen sein: Dann ist sie `USED`, und PAM führt unter
+  ihrer `operationId` eine Sitzung als `MISSING`. Dasselbe gilt für eine `USED` Zulassung, zu der weder `observe` noch
+  PAM selbst eine Sitzung kennt.
+
+**Ungeklärte Zulassung:** Sie ist `UNRESOLVED` (`SESSION_ADMISSION_UNRESOLVED`), und PAM ruft `authorize` dafür nie
+wieder auf. Es sucht mit `observe` nach ihrer `operationId`, mindestens einmal je `observationInterval`.
+
+- Findet es die Zulassung oder ihre Sitzung und gelten Grant und Prüfungen noch, ist sie `OPEN` oder `USED`; sonst zieht
+  PAM sie zurück und beendet die Sitzung.
+- Findet es nichts, bleibt sie `UNRESOLVED`, bis kein Aufruf mehr wirken kann: nach `deadline` zuzüglich der
+  nachgewiesenen Frist `lateEffectBound` (`SPEC-068`), ohne sie erst nach `PROCESS_ENDED` durch zwei nicht begünstigte
+  Personen (`SPEC-039`). Zeigt dann ein neu begonnenes `observe` mit `complete = true` nichts, ist sie `FAILED`; lag
+  seit dem Aufruf irgendwann mehr als `retention` ohne vollständige Abfrage, auch vor der ersten, gilt wie oben `USED`
+  mit einer Sitzung `MISSING`. PAM eskaliert spätestens nach `maxEscalationTime` (`SPEC-018`).
+
+**Sitzung beenden:** PAM beendet, wenn der Grant endet, widerrufen oder eingeschränkt wird, `notAfter` erreicht ist, die
+Aufzeichnung nach der Regel das verlangt oder eine berechtigte Person es anordnet. Das läuft wie ein Entzug auch unter
+einer Freigabesperre.
+
+1. PAM zieht zuerst jede offene Zulassung zurück (`withdraw`), damit keine neue Sitzung mehr beginnt.
+2. Danach beendet es jede Sitzung (`terminate`). Beide Aufrufe schränken nur ein und sind nachweislich wiederholbar; PAM
+   wiederholt sie mindestens einmal je `observationInterval`.
+3. Ist nach einem danach begonnenen `observe` die Zulassung nicht mehr offen und jede Sitzung daraus `ENDED`, ist der
+   Zugang beendet. Bis dahin ist er verbleibende Exposition. Nach `maxRevocationTime` eskaliert PAM (`SPEC-018`).
+
+Ordnet eine Person das Ende an, zeigt PAM ihr, dass der Empfänger mit gültigem Grant eine neue Zulassung anfordern kann.
+Soll der Zugang enden, widerruft sie den Grant.
+
+**Fehlende Sitzung:** Zeigt ein vollständiges `observe` eine bisher laufende Sitzung nicht mehr, ist das kein Beleg für
+ihr Ende. Sie ist `MISSING` (`SESSION_MISSING`) und bleibt Exposition, bis `observe` ihr Ende zeigt oder zwei nicht
+begünstigte Personen `EXPOSURE_END` feststellen (`SPEC-039`). Mit der zweiten Feststellung ist sie `ENDED`. Zeigt
+`observe` sie ohne solche Feststellungen wieder als laufend, ist sie wieder `ACTIVE`; war ihr Ende schon fällig oder
+angeordnet, ist sie `TERMINATING`, und PAM beendet sie weiter. PAM eröffnet sie nicht neu.
+
+**Beobachtung fällt aus:** Liegt das letzte vollständige `observe` einer Adapterinstanz länger als `maxObservationGap`
+der Regel zurück, lässt PAM an deren Ressourcen nichts zu, führt laufende Sitzungen und offene Zulassungen als
+unbekannte Exposition und eskaliert (`SESSION_OBSERVATION_LOST`). Das endet mit dem nächsten vollständigen `observe`.
+Kehrt der Vermittler nicht zurück, endet die Exposition einzeln durch zwei nicht begünstigte Personen (`SPEC-039`): eine
+Sitzung mit `EXPOSURE_END`, sie ist dann `ENDED`; eine offene Zulassung erst mit `PROCESS_ENDED` und danach
+`EXPOSURE_END`, sie ist dann `WITHDRAWN`. Zeigt `observe` sie später doch als offen oder laufend, setzt PAM die
+Feststellungen auf `REFUTED`, führt Zulassung und Sitzung wieder, zieht die Zulassung zurück und beendet die Sitzung.
+Das gilt auch, wenn das Ende einer `MISSING` Sitzung festgestellt war.
+
+Gelten für eine Klasse oder Adapterinstanz mehrere Regeln, zählt für das gemeinsame Beobachten der kleinste Wert von
+`observationInterval` und für den Stand des Aufzeichnungsdienstes der kleinste von `maxObservationGap`. Fassungen mit
+offenen Zulassungen oder Sitzungen zählen mit.
+
+**Aufzeichnung:** Ob sie verlangt ist, hält PAM an der Zulassung fest (`recordingRequired`). Sie ist an Bindung und
+Klasse ausgefallen (`SESSION_RECORDING_LOST`), wenn eines davon zutrifft:
+
+- `observe` meldet für eine Sitzung mit verlangter Aufzeichnung `NONE` oder `INTERRUPTED`.
+- `observe` meldet den Aufzeichnungsdienst der Klasse als `INTERRUPTED`; das gilt auch ohne laufende Sitzung.
+- PAM kann den Stand des Dienstes oder einer solchen Sitzung länger als `maxObservationGap` nicht bestimmen.
+
+PAM hält den Ausfall dauerhaft fest (`SPEC-067`), sodass er einen Neustart übersteht. Er endet, wenn eine neue Lesung
+der Zielumgebung `SESSION_RECORDING` weiter deckt und ein danach begonnenes `observe` den Dienst als `WORKING` und keine
+laufende Sitzung mit verlangter, aber fehlender Aufzeichnung zeigt. Bis dahin gilt:
+
+- **Neue Zulassungen** mit verlangter Aufzeichnung gibt es an Bindung und Klasse nicht. Offene zieht PAM zurück.
+- **Laufende Sitzungen** mit verlangter Aufzeichnung, die nicht nachweislich weiter aufgezeichnet werden, behandelt PAM
+  nach `onRecordingLoss` der Regel: `TERMINATE` beendet sie sofort; das gilt auch, wenn nur der Grant die Aufzeichnung
+  verlangt. `LIMIT` lässt sie ohne Aufzeichnung höchstens die dort genannte Zeit weiterlaufen, nie über `notAfter`
+  hinaus; das verlangt in der Regel eine Begründung, und PAM beendet sie danach. Kehrt die Aufzeichnung vorher zurück,
+  läuft die Sitzung weiter; mehrere Ausfälle derselben Sitzung zählen zusammen.
+- Die Lücke bleibt am Eintrag der Sitzung sichtbar, auch nach deren Ende, und PAM meldet sie. Ist das Beenden nicht
+  bestätigt, gilt „Sitzung beenden“, Nr. 3.
+
+**Alleiniger Weg:** Verlangt der Grant, dass der Zugang nur über den Vermittler möglich ist, lässt PAM nur unter einer
+Regel mit `exclusivePath` zu. Für diese gilt:
+
+- `EXCLUSIVE_SESSION_PATH` ist für Klasse und Operationen nachgewiesen.
+- Das Credential des Zielkontos ist verwaltet, oder der Vermittler erzeugt es je Sitzung selbst und macht es danach
+  ungültig; Letzteres belegt der Nachweis für `EXCLUSIVE_SESSION_PATH`.
+- PAM gibt das Credential dieses Zielkontos niemandem heraus: Eine Herausgaberegel und eine Sitzungsregel mit
+  `exclusivePath` erfassen nie dasselbe Konto. PAM vergleicht das über alle Bindungen des Mandanten und weist die
+  spätere bei der Freigabe ab. Für Zielkonten, die keine Ressource von PAM sind, kann es nicht vergleichen: Beim
+  Freigeben jeder der beiden Regeln zeigt es solche Konten samt Namen an, und wer freigibt, bestätigt, dass es andere
+  sind (`confirmedDistinct`). Nimmt eine Herausgaberegel mit leerem `resourceKeys` später ein weiteres Konto auf,
+  solange eine Sitzungsregel mit `exclusivePath` solche Zielkonten nennt, gibt PAM dieses Konto erst nach der Freigabe
+  einer neuen Fassung der Herausgaberegel heraus. Das gilt auch, solange unter einer zurückgezogenen oder abgelösten
+  Fassung noch eine Zulassung oder Sitzung offen ist.
+- Niemand außer dem Vermittler kann eine Generation kennen, die im Ziel noch gelten kann, auch keine abgelöste, weder
+  ein früherer Empfänger noch ein Unbekannter nach einem Restore (`unknownHolders`, `SPEC-051`) noch ein anderer
+  Verbraucher.
+
+Sonst lässt PAM nichts zu (`SESSION_PATH_NOT_EXCLUSIVE`). Entfällt eine Bedingung während einer Sitzung, meldet PAM das
+als Exposition und eskaliert es; neue Zulassungen gibt es bis zur Klärung nicht.
+
+**Nicht zugelassene Sitzung:** Beobachtet PAM im Bereich der Bindung eine Sitzung ohne eigene Zulassung oder eine, deren
+Identität, Ressource oder Zielkonto von ihrer Zulassung abweicht, meldet und eskaliert es sie als Exposition
+(`SESSION_UNAUTHORIZED`). Es beendet sie von selbst nur, wenn eine Regel für die Ressource das mit `unknownSessions =
+TERMINATE` verlangt; sonst ordnet eine berechtigte Person das Ende an. PAM zeigt ihr Identität und Zielkonto, soweit
+bekannt. Eine Sitzung, die der Adapter einer anderen Installation zuordnet, beendet PAM nie von selbst.
+
+**Wechsel des Credentials:** Ein Wechsel (LH-FA-07.a) beendet eine laufende Sitzung nicht. Der Empfänger kennt den Wert
+nicht; das Ende seines Grants löst deshalb kein `GRANT_END` aus. Eine laufende Sitzung zählt aber als Verwendung des
+Werts ihres Zielkontos, auf die `DUE` wartet.
+
+**Ausfall und Neustart:** Maßgeblich ist `deadline`, nicht der Neustart. Ist sie ohne Ergebnis vergangen, setzt jeder
+Prozess der Installation den Zustand: aus `AUTHORIZING` wird `UNRESOLVED`, aus `CHECKING` `FAILED`. Fällt PAM aus, endet
+eine laufende Sitzung nur dann an `notAfter`, wenn `ABSOLUTE_EXPIRY` nachgewiesen ist; ohne diesen Nachweis beendet PAM
+sie nach dem Neustart.
+
+**Restore:** Für jeden wiederhergestellten Mandanten (LH-FA-18.a, „Restore“) gilt je Klasse mit Sitzungen; bis es
+abgeschlossen ist, lässt PAM dort nichts zu:
+
+1. Jede in der Sicherung nicht beendete Zulassung gilt als verbraucht, bis das erste vollständige `observe` nach dem
+   Restore vorliegt. Danach gilt „Ende einer Zulassung“.
+2. PAM liest sofort alle Zulassungen und Sitzungen der Adapterinstanz und vergleicht sie mit den Einträgen aller ihrer
+   Bindungen. Eine, die PAM ausgegeben hat, behält es nur, wenn äußere Nachweise den gültigen Grant belegen; einen
+   fehlenden Eintrag bildet es nach. Jede andere eigene zieht es zurück und beendet es. Für fremde gilt „Nicht
+   zugelassene Sitzung“.
+3. Ein `authorize` aus der verlorenen Zeit kann noch wirken. PAM wartet `lateEffectBound` nach dem Restore, ohne diese
+   Frist bis `PROCESS_ENDED` für Bindung und Klasse. Erst ein danach begonnenes `observe` mit `complete = true` schließt
+   den Abgleich ab. Bleibt es unvollständig, ist das unbekannte Exposition; dann schließen ihn auch zwei nicht
+   begünstigte Personen mit `EXPOSURE_END` für Bindung und Klasse ab, sobald kein Aufruf mehr wirken kann.
+4. Eine Sitzung, die in der Sicherung läuft und inzwischen beendet ist, bleibt beendet.
+
+**Stilllegung, Nachfolge und Aktualisierung:** Eine Sitzung ist offen, bis ihr Ende belegt ist. Für offene Zulassungen
+und Sitzungen gelten die Regeln der LH-FA-18.b zu Vorgängen des Wegs `PAM`. Mit `BINDING_RETIRING` lässt PAM an der
+Bindung nichts mehr zu. Vor einer Nachfolge ordnet danach eine berechtigte Person das Ende der Sitzungen an; PAM zeigt
+ihr vorher die betroffenen Empfänger. `OBSERVE`, `WITHDRAW` und `TERMINATE` laufen nach einer Aktualisierung des
+Adapters auch mit den jetzt freigegebenen Nachweisen (`SPEC-006`).
+
+**Aufzeichnungen ansehen:** PAM speichert nur die Referenz. Sie anzuzeigen verlangt eine eigene Berechtigung, und PAM
+auditiert jede Anzeige. Ob jemand die Aufzeichnung selbst öffnen, ausführen oder löschen darf, entscheidet das System,
+in dem sie liegt (LH-FA-16).
+
+**Personen:** Jede Handlung verlangt eine eigene Berechtigung. „Begünstigt“ gilt wie unter „Fehlen im Ziel feststellen“
+(LH-FA-18.a); für nicht lesbare Zuordnungen gilt „Zuordnung nicht lesbar“, das Freigeben einer Sitzungsregel kann Zugang
+ermöglichen.
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Sitzungsregel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben |
+| Sitzungsregel zurückziehen | eine | zulässig |
+| Sitzung anfordern | der Empfänger selbst, Person oder Workload | – |
+| Zulassung zurückziehen oder Sitzung beenden, auch alle vor einer Nachfolge oder Aktualisierung | eine | zulässig |
+| Aufzeichnungsreferenz anzeigen | eine | ausgeschlossen, ebenso der Empfänger dieser Sitzung auch nach dem Ende seines Grants, bei einem Workload jede ihm bei der Zulassung oder jetzt zugeordnete Person |
+| `PROCESS_ENDED` oder `EXPOSURE_END` feststellen | zwei verschiedene | ausgeschlossen |
+
+**Audit:** PAM hält Empfänger, Grant, Zweck, Ressource, Zielkonto, Operationen, Zulassung, Beginn und Ende der Sitzung,
+jeden Ausfall der Aufzeichnung und jede Abweisung fest, nie Sitzungsinhalte. Lässt sich das Ereignis nicht dauerhaft
+sichern, lässt PAM nichts zu (LH-FA-16).
 
 ### LH-FA-18.a — Einbindung eines Adapters
 
@@ -981,12 +1218,13 @@ einen gültigen oder beantragten Grant an der Ressource oder an dem Zugang, den 
 oder durch einen beendeten, dessen Entzug dort nicht bestätigt ist, ebenso die Person einer offenen Sitzung oder
 Übergabe. Begünstigt ein Grant einen technischen Dienst (Workload), begünstigt er an jeder Stelle dieser Spezifikation
 auch die ihm zugeordneten Personen. Dabei zählt, wer ihm jetzt zugeordnet ist oder es bei einer festgehaltenen Übergabe
-war, deren Wert noch gelten kann. Die jetzige Zuordnung liest PAM bei jeder solchen Prüfung über die Anwendung
-(`SPEC-063`); für einen Workload, den es nicht mehr gibt, ist sie leer. Was gilt, wenn sie nicht lesbar ist, sagt
-„Zuordnung nicht lesbar“. Sind Grants durch einen Restore verloren, nennt der äußere Nachweis die Begünstigten; fehlt
-die Angabe, weist PAM darauf hin, und beide Personen erklären ausdrücklich, nicht begünstigt zu sein. PAM prüft das bei
-jeder Feststellung und bei der zweiten für beide. Solange ein Aufruf mit ungeklärtem Ausgang den Zugang noch herstellen
-kann, zählt keine Feststellung des Fehlens; eine frühere wird danach neu getroffen. Wann das endet, hängt vom Weg ab:
+war, deren Wert noch gelten kann, oder bei einer Zulassung, solange sie oder ihre Sitzung offen ist. Die jetzige
+Zuordnung liest PAM bei jeder solchen Prüfung über die Anwendung (`SPEC-063`); für einen Workload, den es nicht mehr
+gibt, ist sie leer. Was gilt, wenn sie nicht lesbar ist, sagt „Zuordnung nicht lesbar“. Sind Grants durch einen Restore
+verloren, nennt der äußere Nachweis die Begünstigten; fehlt die Angabe, weist PAM darauf hin, und beide Personen
+erklären ausdrücklich, nicht begünstigt zu sein. PAM prüft das bei jeder Feststellung und bei der zweiten für beide.
+Solange ein Aufruf mit ungeklärtem Ausgang den Zugang noch herstellen kann, zählt keine Feststellung des Fehlens; eine
+frühere wird danach neu getroffen. Wann das endet, hängt vom Weg ab:
 
 - Bei einem Aufruf der BLF endet es, sobald die BLF ihn geklärt hat, nach „Mit Rest stilllegen“ (LH-FA-18.b), sobald
   `bindingRemainder` den Bereich nicht mehr als belegt nennt (`areaHeld`). **Grenze:** An einer Bindung in Betrieb kann
@@ -1005,13 +1243,13 @@ Fehlen zwei Personen, die nicht begünstigt sind, bleibt sie bestehen.
 Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
 
 - **Sie kann Zugang ermöglichen:** PAM nimmt sie nicht an (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Das sind das Freigeben
-  einer Herausgabe- oder Wechselregel, eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE` und das Anzeigen
-  einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines Credential-Wechsels und das Zurückziehen
-  einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger gelten kann.
-- **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben festgehaltenen Zuordnungen. PAM
-  weist auf die fehlende Angabe hin, und jede handelnde Person erklärt ausdrücklich, nicht begünstigt zu sein. PAM hält
-  die Erklärung an der Handlung und im Audit fest. Die Zahl der Personen bleibt gleich. So laufen Vergleich, Stilllegung
-  und Feststellungen auch ohne die Quelle weiter.
+  einer Herausgabe-, Sitzungs- oder Wechselregel, eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE` und
+  das Anzeigen einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines Credential-Wechsels und das
+  Zurückziehen einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger gelten kann.
+- **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben und Zulassungen festgehaltenen
+  Zuordnungen. PAM weist auf die fehlende Angabe hin, und jede handelnde Person erklärt ausdrücklich, nicht begünstigt
+  zu sein. PAM hält die Erklärung an der Handlung und im Audit fest. Die Zahl der Personen bleibt gleich. So laufen
+  Vergleich, Stilllegung und Feststellungen auch ohne die Quelle weiter.
 
 **Grenze:** Eine falsche Erklärung erkennt PAM in diesem Moment nicht. Hängt ein Entzug an einer Handlung der ersten
 Gruppe, etwa an der Freigabe einer passenden Wechselregel oder am Wiedereintragen einer verlorenen Kennung, wartet er,
@@ -1518,9 +1756,9 @@ weiter lesen, entziehen und Zugangsdaten erhalten.
    Berechtigung dafür hat.
 
 **Grenze:** Die Isolation zwischen Instanzen ist logisch; Adaptercode läuft im Prozess des Consumers. Von den
-spezialisierten Verträgen des Wegs `PAM` sind die für `CREDENTIAL_ROTATION` (`SPEC-043`), `DYNAMIC_CREDENTIAL` und
-`CREDENTIAL_REVOCATION` festgelegt (`SPEC-056`); `CREDENTIAL_RELEASE` braucht keinen eigenen. Die übrigen fehlen noch;
-bis dahin ist keine Bindung freigebbar, die eine dieser Fähigkeiten verlangt. Für jede Bindung gilt außerdem §6.
+spezialisierten Verträgen des Wegs `PAM` sind die für `CREDENTIAL_ROTATION` (`SPEC-043`), `DYNAMIC_CREDENTIAL`,
+`CREDENTIAL_REVOCATION` (`SPEC-056`) und die für Sitzungen (`SPEC-068`) festgelegt; `CREDENTIAL_RELEASE` braucht keinen
+eigenen. Für jede Bindung gilt außerdem §6.
 
 ### LH-FA-18.b — Aktualisierung und Ablösung eines Adapters
 
@@ -1534,7 +1772,8 @@ dabei.
 
 1. **Austausch.** Belegt die neue Version `FIND` und `REVOKE` nicht auch für Leases der bisherigen (`SPEC-056`), zieht
    vorher eine berechtigte Person die Herausgaberegeln für dynamische Credentials zurück und ordnet das Ende der Leases
-   an, und der Austausch wartet darauf; ohne das bleiben sie eskalierte Exposition. Außerdem vergleicht der Betreiber
+   an, und der Austausch wartet darauf; ohne das bleiben sie eskalierte Exposition. Dasselbe gilt mit den Sitzungsregeln
+   für `OBSERVE`, `WITHDRAW` und `TERMINATE` und laufende Sitzungen (`SPEC-068`). Außerdem vergleicht der Betreiber
    vorher `configurationKeys` beider Versionen. Verlangt die neue einen anderen oder zusätzlichen Wert mit
    `IDENTIFYING`, ist es eine Ablösung. Verlangt sie andere Einstellungen mit `TECHNICAL`, entsteht nach dem Austausch
    eine neue Fassung der Konfiguration, die mit Schritt 4 freigegeben wird. Der Betreiber beendet alle Prozesse der
@@ -1556,7 +1795,8 @@ dabei.
    `open-iam:SPEC-677` Nr. 3 und 5. Ein offener Vorgang des Wegs `PAM`, etwa eine Rotation, wird nur fortgesetzt, wenn
    seine Zuordnung und die Nachweise beider Versionen die Fortsetzung gemeinsam tragen; sonst bleibt er gesperrt. Bei
    einem Credential-Wechsel sind Prüfen und Beenden der alten Generation auch mit den Nachweisen der neuen Version
-   zulässig (LH-FA-07.a), ebenso Suchen und Widerrufen einer Lease (LH-FA-06.a).
+   zulässig (LH-FA-07.a), ebenso Suchen und Widerrufen einer Lease (LH-FA-06.a) und Beobachten und Beenden einer Sitzung
+   (LH-FA-08.a).
 
 **Entzüge während der Versionssperre:** Auch Entzüge schreiben bis zur erneuten Freigabe nicht. Die BLF meldet sie als
 unerledigt, Schutzmaßnahmen zusätzlich mit `PROTECTIVE_MEASURE_BLOCKED`; PAM führt jeden davon betroffenen Zugriff als
@@ -1567,7 +1807,8 @@ verbleibende Exposition und eskaliert ihn (LH-FA-10).
 - **Nachfolge:** Die neue Bindung übernimmt Ressourcen, Bedarfe, offene Aufträge und Sperren in der BLF
   (`open-iam:SPEC-675` Nr. 7). Zulässig, wenn beide Bindungen einen BLF-Anteil haben, Endpunkt, `scope.parts` und
   `coordinationRef` gleich sind und kein Wert mit `IDENTIFYING` wechselt. Bestehende Zugriffe bleiben ohne
-  Unterbrechung, außer über dynamische Credentials: Deren Leases enden vorher (LH-FA-06.a).
+  Unterbrechung, außer über dynamische Credentials und Sitzungen: Deren Leases enden vorher (LH-FA-06.a), ebenso
+  vermittelte Sitzungen (LH-FA-08.a).
 - **Neuaufbau:** In jedem anderen Fall, oder wenn der Betreiber ihn wählt. Alle Zugriffe der alten Bindung enden vorher.
 
 Beide beginnen mit der Freigabesperre `BINDING_RETIRING` an der alten Bindung; neue Zugriffe entstehen dort nicht mehr.
@@ -1783,7 +2024,7 @@ PamAdapterProfile {
   connectorId: Text, connectorVersion: Text, pamContractVersion: Text, pamCompatibility: Text,
   capabilities: List<CapabilityDecl>, resourceClasses: List<ResourceClass>, environmentKeys: List<EnvironmentKey>,
   configurationKeys: List<ConfigurationKey>, entryClasses: List<Text>, rotations: List<RotationDecl>,
-  issues: List<IssueDecl>
+  issues: List<IssueDecl>, sessions: List<SessionDecl>
 }
 CapabilityDecl { capability: Capability, class: Text, operations: Set<Text>, restrictions: List<Restriction> }
 Restriction { field: Text, rule: UNSUPPORTED | ALLOWED_VALUES | MAX_SIZE, values: List<TypedValue>, max: Int? }
@@ -1814,6 +2055,8 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
   die Liste leer.
 - `issues` beschreibt je Klasse die Ausgabe dynamischer Credentials (`SPEC-056`); ohne `DYNAMIC_CREDENTIAL` ist die
   Liste leer.
+- `sessions` beschreibt je Klasse das Zulassen von Sitzungen (`SPEC-068`); ohne `SESSION_AUTHORIZATION` ist die Liste
+  leer.
 - `restrictions` schließt Formen aus, die der Adapter nicht unterstützt: `UNSUPPORTED` das Setzen des Felds,
   `ALLOWED_VALUES` jeden anderen Wert, `MAX_SIZE` eine größere Zahl von Werten oder Mitgliedern. PAM weist eine Vorgabe
   ab, die dagegen verstößt, und schwächt sie nicht ab. Eine Einschränkung, die sich so nicht ausdrücken lässt, darf der
@@ -2244,8 +2487,9 @@ BlockReason {
 - Ein Nachweis zählt nur, wenn alle Bedingungen gelten:
   - Er steht in `approvedEvidence`. Bei der Prüfung eines Freigabeantrags zählen stattdessen genau die Nachweise, die er
     nennt, vor dem Antrag die dafür ausgewählten; für einen begonnenen Vorgang zählen die, die beim Beginn freigegeben
-    waren, für `CHECK` und `INVALIDATE` eines Credential-Wechsels und für `FIND` und `REVOKE` einer Lease (LH-FA-06.a)
-    auch die jetzt freigegebenen mit der jetzt freigegebenen Fassung (LH-FA-07.a);
+    waren, für `CHECK` und `INVALIDATE` eines Credential-Wechsels, für `FIND` und `REVOKE` einer Lease (LH-FA-06.a) und
+    für `OBSERVE`, `WITHDRAW` und `TERMINATE` einer Sitzung (LH-FA-08.a) auch die jetzt freigegebenen mit der jetzt
+    freigegebenen Fassung (LH-FA-07.a);
   - `connectorId` und `connectorVersion` sind textgleich mit dem eingebundenen Adapter;
   - `targetSystemId` und `scope` sind gleich denen der Adapterinstanz und der Bindung, `configDigest` ist gleich
     `approvedConfigDigest`, bei Freigabe oder Übernahme gleich der dabei geprüften Fassung und für einen begonnenen
@@ -2852,7 +3096,8 @@ OpenReason { reason: RotationReason, since: Instant, reportedBy: PrincipalRef?, 
 ReleasePolicy {
   tenantId: TenantId, policyId: UUID, bindingId: Text, class: Text, version: Long, source: ReleaseSource,
   maxAuthenticationAge: Duration, handoverTime: Duration, state: PROPOSED | ACTIVE | RETIRED,
-  proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?
+  proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?,
+  confirmedDistinct: List<DistinctAccount>
 }
 ReleaseSource = MANAGED { resourceKeys: Set<Text>?, sharing: EXCLUSIVE | SHARED, acceptedExposure: Text?, maxCheckAge: Duration }
               | DYNAMIC { roles: Set<Text>, maxLease: Duration, retryInterval: Duration }
@@ -2860,6 +3105,8 @@ ReleaseSource = MANAGED { resourceKeys: Set<Text>?, sharing: EXCLUSIVE | SHARED,
 
 - `resourceKeys` leer heißt alle verwalteten Credentials der Klasse in dieser Bindung. Ein Konto und eine Rolle erfasst
   höchstens eine geltende Regel.
+- `confirmedDistinct` nennt die Zielkonten von Sitzungsregeln mit `exclusivePath`, die keine Ressource von PAM sind und
+  von denen `approvedBy` bestätigt hat, dass die Regel sie nicht erfasst (`SPEC-065`, LH-FA-08.a, „Alleiniger Weg“).
 - `acceptedExposure` ist die Begründung der gemeinsamen Nutzung. Sie ist bei `SHARED` Pflicht und sonst leer.
 - `maxAuthenticationAge` ist das höchste Alter der Anmeldung des Empfängers, bei einem Workload seines Nachweises;
   verlangt der Grant ein kleineres, gilt dieses. `handoverTime` ist die Zeit, in der der Empfangsvertrag bestätigen
@@ -3000,7 +3247,8 @@ AssignmentResult = ASSIGNED { personIds: Set<Text> } | NOT_FOUND | UNREADABLE { 
 - `ASSIGNED` nennt jede Person, die den Workload jetzt betreibt oder verändern kann oder an seine Zugangsdaten gelangt.
   `personIds` sind Kennungen derselben Art wie `personId` in `ActingPerson` (`SPEC-034`).
 - `NOT_FOUND` heißt, dass die maßgebliche Quelle erreichbar ist und den Workload in diesem Mandanten sicher nicht mehr
-  führt. PAM behandelt die jetzige Zuordnung dann als leer; die an Übergaben festgehaltenen zählen weiter.
+  führt. PAM behandelt die jetzige Zuordnung dann als leer; die an Übergaben und Zulassungen festgehaltenen zählen
+  weiter.
 - Jeder Zweifel ist `UNREADABLE`: eine nicht erreichbare oder unvollständige Quelle, ein Fehler, eine Zeitüberschreitung
   oder eine veraltete Kopie. Dasselbe gilt, wenn der Vertrag eine Ausnahme wirft oder nicht eingebunden ist. Es gilt
   dann „Zuordnung nicht lesbar“ (LH-FA-18.a).
@@ -3010,6 +3258,178 @@ AssignmentResult = ASSIGNED { personIds: Set<Text> } | NOT_FOUND | UNREADABLE { 
   Wechselregeln mit Verbrauchern. PAM meldet das bei jedem Start.
 
 **Grenze:** Ob die Anwendung alle Personen nennt, kann PAM nicht prüfen.
+
+### SPEC-065 — Sitzungsregel
+
+```text
+SessionPolicy {
+  tenantId: TenantId, policyId: UUID, bindingId: Text, class: Text, resourceKeys: Set<Text>?, accounts: List<SessionAccount>,
+  operations: Set<Text>, version: Long, maxAuthenticationAge: Duration, admissionTime: Duration, maxSessionTime: Duration, maxParallel: Int,
+  observationInterval: Duration, maxObservationGap: Duration, recording: RecordingRule, exclusivePath: Boolean,
+  mediatorConsumerId: Text?, unknownSessions: REPORT | TERMINATE, state: PROPOSED | ACTIVE | RETIRED,
+  proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?,
+  confirmedDistinct: List<DistinctAccount>
+}
+SessionAccount { resourceKey: Text, name: Text, account: ResourceRef? }
+DistinctAccount { bindingId: Text, resourceKey: Text, name: Text }
+RecordingRule = NOT_REQUIRED | REQUIRED { onRecordingLoss: TERMINATE | LIMIT { maxRemaining: Duration, reason: Text } }
+```
+
+- `resourceKeys` leer heißt alle Ressourcen der Klasse in dieser Bindung. Eine Ressource erfasst höchstens eine geltende
+  Regel.
+- `accounts` nennt je Ressource die zulässigen Zielkonten. Eine Ressource ohne Eintrag ist selbst das Zielkonto; bei
+  leerem `resourceKeys` ist das für alle verlangt, denn für später angelegte Ressourcen fehlte sonst die Zuordnung. PAM
+  weist die Regel sonst ab.
+- `account` verweist auf das Konto als Ressource von PAM. Ist es dort keine, bleibt das Feld leer, und wer freigibt,
+  bekommt das angezeigt. `exclusivePath` ist dann nur zulässig, wenn der Vermittler das Credential je Sitzung selbst
+  erzeugt.
+- `confirmedDistinct` nennt die eigenen Zielkonten ohne `account`, von denen `approvedBy` bei `exclusivePath` bestätigt
+  hat, dass keine Herausgaberegel sie erfasst. `DistinctAccount` nennt Bindung und Ressource der Sitzungsregel und den
+  Namen des Zielkontos.
+- `admissionTime` ist die Zeit, in der die Sitzung nach der Zulassung beginnen darf, `maxSessionTime` ihre längste
+  Dauer.
+- `maxParallel` zählt offene Zulassungen und Sitzungen je Empfänger und Ressource und ist mindestens 1.
+- `mediatorConsumerId` nennt den Vermittler unter den Verbrauchern jeder Wechselregel, die ein Zielkonto erfasst
+  (`SPEC-044`). Bei `exclusivePath` und verwaltetem Credential ist er Pflicht, und diese Wechselregeln haben keinen
+  anderen Verbraucher.
+- `observationInterval` ist höchstens ein Viertel von `maxRevocationTime` (`SPEC-018`) und kleiner als
+  `maxObservationGap`; dieses ist nicht größer als `retention` der Klasse (`SPEC-068`). Sonst weist PAM die Regel ab.
+  Verkürzt der Betreiber `maxRevocationTime` später, gilt im Betrieb höchstens ein Viertel des neuen Werts. Jede Dauer
+  ist positiv.
+- Eine Änderung ist eine neue `version` und verlangt eine neue Freigabe; bis dahin gilt die bisherige. Das Framework
+  setzt keine Vorgabewerte ein.
+
+### SPEC-066 — Sitzungszulassung
+
+```text
+SessionAdmission {
+  tenantId: TenantId, operationId: UUID, requestId: UUID?, grantId: UUID, recipient: Recipient, purpose: Text,
+  bindingId: Text, resource: ResourceRef, accountName: Text?, account: ResourceRef?, operations: Set<Text>,
+  policyId: UUID?, policyVersion: Long?, recordingRequired: Boolean,
+  state: CHECKING | AUTHORIZING | OPEN | USED | WITHDRAWING | WITHDRAWN | EXPIRED | UNRESOLVED | FAILED,
+  admissionId: Text?, requestedAt: Instant, deadline: Instant, openUntil: Instant?, notAfter: Instant?,
+  endedAt: Instant?, endCode: ErrorCode?, reconstructed: Boolean,
+  connectAt: Text?
+}
+```
+
+- `Recipient` ist der Typ aus `SPEC-054`; `assignedPersons` nennt darin die Personen, die dem Workload bei der Zulassung
+  zugeordnet waren. `operationId` vergibt PAM, `requestId` der Aufrufer; beide werden je Mandant nie wiederverwendet.
+- `accountName` und `account` nennen das Zielkonto nach `SPEC-065`; ohne `accountName` ist es die Ressource selbst.
+- `reconstructed` ist wahr bei einer nach einem Restore nachgebildeten Zulassung. Nur an ihr dürfen `requestId`,
+  `policyId` und `policyVersion` fehlen; dann treten ein Viertel von `maxEnvironmentAge` an die Stelle von
+  `observationInterval`, `maxEnvironmentAge` an die von `maxObservationGap` und `TERMINATE` an die von
+  `onRecordingLoss`. `recordingRequired` ist wahr, wenn der belegte Grant die Aufzeichnung verlangt oder das nicht
+  feststeht; `purpose` kommt aus dem Grant, und `deadline` ist der Zeitpunkt der Nachbildung.
+- `PROCESS_ENDED` und `EXPOSURE_END` (`SPEC-039`) nennen in `exposures` die `operationId`, bei einer fremden Sitzung
+  deren `sessionId`, nach einem Restore Bindung und Klasse, wenn die Zulassung nicht bekannt ist.
+
+### SPEC-067 — Beobachtete Sitzung
+
+```text
+AccessSession {
+  tenantId: TenantId, bindingId: Text, sessionId: Text?, operationId: UUID?, resource: ResourceRef?,
+  principal: PrincipalRef?, accountName: Text?, foreignInstallation: Boolean, startedAt: Instant?,
+  state: ACTIVE | TERMINATING | ENDED | MISSING, recording: NONE | ACTIVE | INTERRUPTED | UNDETERMINED,
+  recordingRef: Text?, recordingGaps: List<RecordingGap>, lastSeenAt: Instant, endReason: Text?, endedAt: Instant?,
+  dueBy: Instant?
+}
+RecordingGap { from: Instant, to: Instant? }
+RecordingOutage { tenantId: TenantId, bindingId: Text, class: Text, from: Instant, to: Instant? }
+```
+
+- Der Eintrag gibt wieder, was PAM beobachtet hat. Er ist kein Sollzustand, und PAM stellt aus ihm nie eine Sitzung her.
+- `operationId` nennt die Zulassung; ohne sie ist die Sitzung nicht von PAM zugelassen. `sessionId` fehlt nur bei einer
+  Sitzung `MISSING`, die PAM allein aus ihrer Zulassung schließt.
+- `principal` ist die Identität, die der Vermittler authentisiert hat, `accountName` das Konto, mit dem er am Ziel
+  angemeldet ist.
+- `RecordingOutage` hält einen Ausfall der Aufzeichnung fest; ohne `to` ist er offen. `from` ist dort und in
+  `RecordingGap` die letzte Beobachtung, die eine laufende Aufzeichnung zeigte, sonst der Beginn der Sitzung oder die
+  erste Beobachtung des Ausfalls.
+- `recordingRef` ist die Referenz im Aufzeichnungssystem, nie ein Inhalt. Sie steht in keinem gewöhnlichen
+  Audit-Ereignis.
+
+### SPEC-068 — Sitzungsverträge
+
+Liefert ein Adapter je nach Fähigkeit: `PamSessionAuthorizer` mit `SESSION_AUTHORIZATION`, `PamSessionObserver` mit
+`SESSION_OBSERVATION`, `PamSessionController` mit `SESSION_TERMINATION`. Ein Adapter bietet nur an, was er kann.
+
+```text
+PamSessionAuthorizer {
+  authorize(call: AdmissionCall): AdmissionResult
+  withdraw(call: SessionControlCall): ControlResult
+}
+PamSessionObserver { observe(instance: InstanceView, secrets: SecretRef, query: SessionQuery): SessionObservation }
+PamSessionController { terminate(call: SessionControlCall): ControlResult }
+AdmissionCall {
+  operationId: UUID, instance: InstanceView, secrets: SecretRef, class: Text, resourceKey: Text, accountName: Text?,
+  operations: Set<Text>, recipient: PrincipalRef, recordingRequired: Boolean, openUntil: Instant, notAfter: Instant, deadline: Instant
+}
+SessionControlCall {
+  operationId: UUID?, instance: InstanceView, secrets: SecretRef, class: Text, targetId: Text, deadline: Instant
+}
+SessionQuery = BY_OPERATION { operationId: UUID } | BY_SESSION { sessionId: Text } | ALL
+AdmissionResult = AUTHORIZED { admissionId: Text, connectAt: Text? }
+                | NOT_SENT { code: ErrorCode } | REJECTED { code: ErrorCode } | UNKNOWN { code: ErrorCode }
+ControlResult = ACCEPTED | NOT_SENT { code: ErrorCode } | REJECTED { code: ErrorCode } | UNKNOWN { code: ErrorCode }
+SessionObservation {
+  admissions: List<AdmissionView>, sessions: List<SessionView>, recording: List<RecordingHealth>,
+  complete: Boolean, code: ErrorCode?
+}
+RecordingHealth { class: Text, state: WORKING | INTERRUPTED | UNDETERMINED }
+AdmissionView {
+  admissionId: Text, operationId: UUID?, class: Text, resourceKey: Text?, recipient: PrincipalRef?,
+  foreignInstallation: Boolean, state: OPEN | USED | CLOSED, connectAt: Text?
+}
+SessionView {
+  sessionId: Text, operationId: UUID?, class: Text, resourceKey: Text?, accountName: Text?, principal: PrincipalRef?,
+  foreignInstallation: Boolean, startedAt: Instant?, state: ACTIVE | ENDED,
+  recording: NONE | ACTIVE | INTERRUPTED | UNDETERMINED, recordingRef: Text?, endedAt: Instant?,
+  undetermined: Set<PRINCIPAL | RESOURCE | ACCOUNT>
+}
+SessionDecl { class: Text, lateEffectBound: Duration?, retention: Duration }
+```
+
+- `SessionDecl` steht im Profil (`SPEC-001`), je Klasse genau eine. `lateEffectBound` ist die Zeit, nach der ein
+  abgesendetes `authorize` nachweislich nicht mehr wirkt; der Nachweis für `AUTHORIZE` belegt sie, sonst gilt sie als
+  nicht angegeben. `retention` ist die Zeit, die `observe` eine benutzte Zulassung und eine beendete Sitzung nach deren
+  Ende nachweislich noch nennt.
+- Die Operationen heißen `AUTHORIZE` und `WITHDRAW` (`SESSION_AUTHORIZATION`), `OBSERVE` (`SESSION_OBSERVATION`) und
+  `TERMINATE` (`SESSION_TERMINATION`).
+- `authorize` lässt höchstens eine Sitzung zu, nur für `recipient`, diese Ressource, dieses Zielkonto und diese
+  Operationen, und wird im Adapter nicht wiederholt. Der Vermittler authentisiert den Empfänger selbst. Lässt sich
+  `recipient` dort nicht eindeutig zuordnen, ist das Ergebnis `NOT_SENT`.
+- Bei `recordingRequired` lässt der Vermittler die Sitzung nur mit laufender Aufzeichnung beginnen; der Nachweis für
+  `SESSION_RECORDING` belegt das.
+- `connectAt` nennt den Ort der Anmeldung und enthält kein Geheimnis und kein Ticket.
+- Der Vermittler beendet die Sitzung spätestens an `notAfter`. Kennt er nur eine relative Laufzeit, wählt der Adapter
+  sie so, dass sie bei einem Beginn bis `openUntil` `notAfter` nicht überschreitet. Dass das auch ohne PAM gilt, belegt
+  der Nachweis für `ABSOLUTE_EXPIRY`.
+- Der Adapter hinterlegt beim Vermittler `operationId` und eine Kennung von Installation und Adapterinstanz so, dass
+  `observe` Zulassung und Sitzung darüber findet. Kann er das nicht, deklariert er `SESSION_AUTHORIZATION` nicht.
+- `ALL` liefert jede Zulassung und Sitzung im Bereich der Adapterinstanz, auch fremde; diese tragen keine `operationId`.
+  Was der Adapter an der hinterlegten Kennung einer anderen Installation zuordnet, kennzeichnet er mit
+  `foreignInstallation`.
+- `complete` ist wahr, wenn die Antwort alles nennt, was `query` verlangt. Als vollständiges `observe` der
+  Adapterinstanz zählt nur `ALL` mit `complete = true`.
+- `OPEN` heißt, dass mit der Zulassung noch eine Sitzung beginnen kann; bei `USED` und `CLOSED` ist das ausgeschlossen.
+  Zu einer `USED` Zulassung nennt dieselbe Antwort ihre Sitzung, auch eine beendete, solange `retention` läuft.
+- `accountName` fehlt in `SessionView`, wenn der Vermittler sich mit der Ressource selbst anmeldet. Kann der Adapter bei
+  einer eigenen Zulassung Identität, Ressource oder Zielkonto nicht feststellen, lässt er das Feld leer und nennt es in
+  `undetermined` dieser Sitzung. Das ist keine Abweichung; PAM meldet es.
+- `recording` nennt den Stand des Aufzeichnungsdienstes je Klasse mit `SESSION_RECORDING`, unabhängig von laufenden
+  Sitzungen.
+- `ENDED` verlangt den Beleg, dass die Verbindung zum Ziel nicht mehr besteht. Kennt der Vermittler die Sitzung nicht
+  mehr, prüft der Adapter im Ziel oder in dessen Verlauf; ohne Beleg fehlt sie in der Antwort.
+- `withdraw` und `terminate` wirken nur auf `targetId`, die `admissionId` oder `sessionId`. Ein zweiter Aufruf bewirkt
+  nichts anderes als der erste. `NOT_SENT`, `REJECTED` und `UNKNOWN` bedeuten dasselbe wie in `SPEC-043`.
+- Der Nachweis einer neuen Adapterversion für `OBSERVE`, `WITHDRAW` und `TERMINATE` belegt auch Sitzungen, die die
+  vorige zugelassen hat. Belegt er das nicht, gilt LH-FA-18.b, „Aktualisierung“, Schritt 1.
+- Das Testkit prüft mindestens: Absturz nach dem Absenden und Wiederfinden über `operationId`, kein zweites `authorize`,
+  eine zweite Sitzung mit derselben Zulassung, eine Anmeldung mit fremder Identität, Beginn nach `openUntil`, Ende an
+  `notAfter` bei ausgefallenem PAM, Ausfall der Aufzeichnung vor und während einer Sitzung und ohne laufende Sitzung,
+  eine Sitzung, die zwischen zwei Abfragen beginnt und endet, `withdraw` während des Beginns, wiederholtes `withdraw`
+  und `terminate` und eine fehlende Sitzung ohne neue Zulassung.
 
 ## 3. Defaults und Konstanten
 
@@ -3073,6 +3493,14 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-061` | `CREDENTIAL_IN_USE` | Ein anderer kann den Wert kennen (`EXCLUSIVE`) | Keine Herausgabe bis zum abgeschlossenen Wechsel |
 | `SPEC-062` | `CREDENTIAL_LEASE_MISSING` | Lease ist nicht mehr beobachtbar | Keine neue Ausgabe; Exposition bleibt, Eskalation |
 | `SPEC-064` | `WORKLOAD_ASSIGNMENT_UNREADABLE` | Zuordnung eines Workloads nicht lesbar (`SPEC-063`) und die Handlung kann Zugang ermöglichen oder verlängern (LH-FA-18.a) | Handlung abgewiesen; Meldung |
+| `SPEC-069` | `SESSION_DENIED` | Kein gültiger Grant, falscher Empfänger, Anmeldung, Nachweis, Regel oder Anzahl genügt nicht (LH-FA-08.a) | Keine Zulassung |
+| `SPEC-070` | `SESSION_ADMISSION_UNRESOLVED` | Ausgang einer Zulassung ungeklärt (LH-FA-08.a) | Keine erneute Zulassung; Klärung und Eskalation |
+| `SPEC-071` | `SESSION_RECORDING_LOST` | Verlangte Aufzeichnung ausgefallen oder nicht bestimmbar | Keine neue Zulassung mit Aufzeichnung; laufende Sitzungen nach der Regel; Eskalation |
+| `SPEC-072` | `SESSION_PATH_NOT_EXCLUSIVE` | Verlangter alleiniger Weg nicht belegt (LH-FA-08.a) | Keine Zulassung; bei laufender Sitzung Meldung und Eskalation |
+| `SPEC-073` | `SESSION_UNAUTHORIZED` | Beobachtete Sitzung ohne Zulassung von PAM oder mit abweichender Identität, Ressource oder abweichendem Zielkonto | Meldung und Eskalation; Beenden nach der Regel oder auf Anordnung |
+| `SPEC-074` | `SESSION_MISSING` | Laufende Sitzung ist nicht mehr beobachtbar, ihr Ende nicht belegt | Keine neue Sitzung; Exposition bleibt, Eskalation |
+| `SPEC-075` | `WORKLOAD_UNKNOWN` | Verbraucher einer vorgelegten Wechselregel ist der Anwendung nicht bekannt (`SPEC-063`) | Freigabe abgewiesen |
+| `SPEC-076` | `SESSION_OBSERVATION_LOST` | Letztes vollständiges `observe` ist zu alt (LH-FA-08.a) | Keine neue Zulassung; laufende Sitzungen sind unbekannte Exposition; Eskalation |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -3122,3 +3550,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Transportabsicherung je Bindung und Senden nur innerhalb der Zeitgrenze nach open-iam `2764a9fac` |
 | 2026-12-24 | Stilllegung mit Rest bei Begrenzungsfeldern und Prüfwert der SSH-Einträge nach open-iam `061dc64fe` |
 | 2026-12-24 | Herausgabe eines Credentials (LH-FA-06.a) |
+| 2026-12-24 | Vermittelte Sitzung (LH-FA-08.a) |

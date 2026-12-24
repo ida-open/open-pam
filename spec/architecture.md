@@ -179,6 +179,7 @@ System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Kla
 | `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
 | `ARC-014` | Zugangsdaten des Betreibers | Löst Referenzen auf; erzeugt und bewahrt die Generationen gewechselter Credentials, ohne dass PAM Werte speichert | jeder geeignete Credential-Dienst |
 | `ARC-015` | Andere Fachdomänen | Liefern Voraussetzungen einer gemeinsamen Freigabe, etwa Netzwerkzugang | optional |
+| `ARC-017` | Vermittler | Authentisiert den Empfänger einer Sitzung, holt das Credential des Zielkontos selbst, verbindet, zeichnet auf und beendet | jeder geeignete Vermittler mit Adapter |
 
 ## 4. Sequenz-Diagramme
 
@@ -351,6 +352,43 @@ sequenceDiagram
     Inter->>Inter: Vorgang abgeschlossen
 ```
 
+### Use-Case: LH-FA-08 — Sitzung vermitteln
+
+```mermaid
+sequenceDiagram
+    participant App as Anwendung
+    participant Inter as Credentials und Sitzungen
+    participant Access as Zugriffssteuerung
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Adapter
+    participant Mediator as Vermittler
+    App->>Inter: Empfänger fordert Sitzung an
+    Inter->>Access: Grant, Empfänger und Zweck gültig?
+    Access-->>Inter: ja
+    Inter->>Bind: Bindung nutzbar, Bedingungen durchgesetzt?
+    Bind->>Adapter: Zielumgebung unmittelbar vorher lesen
+    Adapter-->>Bind: Merkmale
+    Bind-->>Inter: ja
+    Inter->>Inter: erneut prüfen und zugleich Zulassung festhalten
+    Inter->>Adapter: eine Sitzung zulassen, einmal
+    Adapter->>Mediator: Zulassung für diese Identität
+    Adapter-->>Inter: zugelassen oder unbekannter Ausgang
+    alt Grant und Prüfungen gelten noch
+        Inter-->>App: Ort der Anmeldung, kein Geheimnis
+    else inzwischen entfallen
+        Inter->>Adapter: Zulassung zurückziehen
+    end
+    Note over App,Mediator: Der Empfänger meldet sich selbst beim Vermittler an
+    loop bis das Ende belegt ist
+        Inter->>Adapter: Zulassungen und Sitzungen beobachten
+        Adapter-->>Inter: Stand, Aufzeichnung
+    end
+    opt Grant endet, Aufzeichnung fällt aus oder Anordnung
+        Inter->>Adapter: Zulassung zurückziehen, dann Sitzung beenden
+        Note over Inter: Exposition, bis das Ende beobachtet ist
+    end
+```
+
 ## 5. Fehlermodelle und Resilienz
 
 | Fehlerquelle | Behandlung | Sichtbar als |
@@ -358,6 +396,7 @@ sequenceDiagram
 | Unbekannter Ausgang, dauerhafter Sollzustand | `ARC-012` sperrt die Ressource und gleicht ab | Auftragszustand, Exposition |
 | Wechsel nicht prüfbar oder nicht abschließbar | `ARC-006` gibt den Vorgang erst auf, wenn zwei nicht begünstigte Personen ihn beenden; alle Generationen bleiben gesichert | unbekannter Stand, Exposition, Eskalation |
 | Unbekannter Ausgang, Credential oder Sitzung | `ARC-006` klärt, wiederholt nicht automatisch | offener Vorgang, Exposition |
+| Aufzeichnung oder Beobachtung von Sitzungen fällt aus | `ARC-006` lässt nichts Neues zu, was sie braucht, und begrenzt oder beendet laufende Sitzungen nach der vorab freigegebenen Regel | Exposition, Eskalation |
 | Wechsel im Ziel gelungen, Verbraucher nicht umgestellt | `ARC-006` zeigt den Teilzustand je Verbraucher und folgt der vorab freigegebenen Regel; die alte Generation wird nie wieder eingesetzt | Teilzustand, Eskalation |
 | Credential-Speicher nicht erreichbar | Vor dem Schreibaufruf beginnt `ARC-006` ihn nicht; danach wiederholt es das Umstellen im Speicher, und Verbraucher lesen solange die alte Generation | offener Vorgang, Teilzustand, Eskalation |
 | Zielsystem nicht erreichbar | `ARC-005` sperrt neue Zugriffe, `ARC-004` führt offene Entzüge weiter | Freigabesperre, Eskalation |
@@ -394,6 +433,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
 | `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage für den laufenden Aufruf des Adapters auf, der Adapter im Auftrag der BLF die schreibenden dauerhafter Sollzustände, `ARC-006` die eines Credential-Wechsels für den laufenden Aufruf des Adapters und die eines herausgegebenen Credentials für die laufende Übergabe; Werte nur zum Aufruf |
 | `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
+| `ARC-017` | Vermittler im Netz | Adapter | Stand von Zulassungen, Sitzungen und Aufzeichnung, Aufzeichnungsreferenzen; nach außen Zulassen, Zurückziehen und Beenden, nie das Credential des Zielkontos |
 
 **Mandantengrenze:** Sie verläuft durch alle Komponenten. Jeder Vorgang trägt seinen Mandanten vom authentisierten
 Kontext an `ARC-001` bis zur Adapterinstanz. Eine Adapterversion bedient mehrere Mandanten; ihre Trennung ist an
@@ -405,5 +445,6 @@ speichert, verwendet und protokolliert ihn nicht. Ebenso reicht er die Zugänge 
 PAM ausführt. Die Zugänge für Aufträge der BLF löst der Adapter selbst beim Credential-Dienst auf, über den Anschluss,
 den ihm der Betreiber gibt; sie kreuzen den Kern nicht. Bei einer Herausgabe kommt der Klartext vom Credential-Dienst
 oder, bei einem dynamischen Credential, vom Adapter in den Kern. Der Kern reicht ihn ebenso nur durch, einmal über
-`ARC-001` an die Anwendung; sie stellt ihn dem Empfänger zu (`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs
-steht er nie (`LH-QA-03`).
+`ARC-001` an die Anwendung; sie stellt ihn dem Empfänger zu (`LH-FA-06`). Bei einer vermittelten Sitzung holt der
+Vermittler das Credential des Zielkontos selbst beim Credential-Dienst; es kreuzt weder den Kern noch die Anwendung
+(`LH-FA-08`). Im Fachmodell, in Aufträgen, Audit und Logs steht er nie (`LH-QA-03`).
