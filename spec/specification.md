@@ -784,6 +784,14 @@ Feststellung allein die Exposition in PAM; ein verworfener Entzug gilt auch dana
 den Zugang später wieder, ohne ihn selbst neu bereitgestellt zu haben, führt es ihn wieder als verbleibende Exposition.
 Fehlen zwei Personen, die nicht begünstigt sind, bleibt sie bestehen.
 
+**Eingetretene Schutzwirkung feststellen:** Ist an einer stillgelegten Bindung eine Schutzwirkung nicht bestätigt
+(LH-FA-18.b, „Mit Rest stilllegen“ Nr. 2 und „Neuaufbau“, Schritt 3), endet diese Exposition auch, wenn zwei Personen
+unabhängig voneinander und vom Adapter festgestellt haben, dass die Wirkung im Ziel eingetreten ist, etwa der frühere
+Ablauf gesetzt oder das Konto deaktiviert (`SPEC-039`, `EFFECT_CONFIRMED`). Berechtigung, Ausschluss der Begünstigten
+und die Regel zu ungeklärten Aufrufen gelten wie für das Fehlen. Jede andere Exposition an derselben Ressource bleibt
+bestehen. Beobachtet PAM später, dass die Wirkung fehlt, ohne sie mit einer neuen Freigabe selbst geändert zu haben,
+besteht die Exposition wieder.
+
 Verlangt ein Grundbedarf die Ressource noch, bleibt nur das Bestätigen, weil er das Verwerfen ausschließt; allein beim
 Neuaufbau lässt PAM ihn dafür entfallen (LH-FA-18.b). Ein Bestätigen ist nicht möglich, solange die Bindung nicht
 `ACTIVE` ist oder nach einem Restore wartet, ein Aufruf offen ist, ein Auftrag der Ressource in `IN_PROGRESS` oder
@@ -1433,8 +1441,9 @@ aufgegeben, und Rechte können im Ziel stehen bleiben. Deshalb verlangt es zwei 
 5. **Danach** ist die Bindung endgültig `RETIRED`, auch wenn der Adapter zurückkehrt. Aufgegeben heißt nicht bestätigt:
    PAM führt jeden Zugriff mit offenem Entzug, jede nach Nr. 2 festgehaltene, nicht bestätigte Wirkung, jede offene
    Abweichung und jeden offenen Vorgang weiter als eskalierte Exposition. Sie endet erst, wenn der Betreiber den Zugang
-   im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfüllt ist. Wer stillgelegt hat, darf eine der beiden Personen
-   sein. Bleibt sonst der Wert eines Begrenzungsfelds stehen, ist das keine Exposition, denn er gibt niemandem Zugang
+   im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfüllt ist, bei einer nicht bestätigten Wirkung auch nach
+   „Eingetretene Schutzwirkung feststellen“ (LH-FA-18.a). Wer stillgelegt hat, darf eine der beiden Personen sein.
+   Bleibt sonst der Wert eines Begrenzungsfelds stehen, ist das keine Exposition, denn er gibt niemandem Zugang
    (`LIMIT`).
 6. **Bereich.** Ohne ungeklärten Aufruf ist er sofort frei, sonst mit dem Ende der Frist, in der ein alter Aufruf noch
    wirken kann; diesen Zeitpunkt nennt `areaUntil` nach der Stilllegung. Fehlt eine Frist, bleibt er belegt, bis zwei
@@ -1453,12 +1462,12 @@ Bestätigung zurück, ist die Verbindung nach Nr. 4 wieder gesichert oder bricht
 vorher; nennt die BLF die Bindung schon `RETIRED`, gibt es keinen Abbruch mehr. Ist die Bindung noch nicht gesperrt,
 erfasst PAM schon beendete Schutzmaßnahmen und den Grundbedarf zuerst wieder, und `BINDING_RETIRING` endet danach mit
 Bestätigung wie beim Abbruch einer Ablösung. Ist sie gesperrt, endet es mit dem Abbruch, weil die Sperre alles weiter
-anhält. PAM setzt die nach Nr. 2 beendeten Schutzmaßnahmen und den Grundbedarf wieder ein, diesen mit den Werten, die
-die letzte Freigabe verlangte; nicht bestätigte Wirkungen bleiben festgehalten, bis sie bestätigt sind. PAM stellt den
-Freigabeantrag für den Rückweg der gesperrten Bindung bereit, sobald dessen Voraussetzungen erfüllt sind; vor deren
-Freigabe sind sie wieder erfasst. Bis dahin laufen auch die Entzüge nicht und bleiben eskalierte Exposition. Beendete
-Grants entstehen nicht wieder. Eine Person genügt, weil der Abbruch niemandem Zugang gibt und erst zwei Personen die
-Bindung wieder freigeben.
+anhält. PAM setzt die nach Nr. 2 beendeten Schutzmaßnahmen und den Grundbedarf wieder ein, auch einen schon nach
+„Neuaufbau“, Schritt 3, entfallenen, diesen mit den Werten, die die letzte Freigabe verlangte; nicht bestätigte
+Wirkungen bleiben festgehalten, bis sie bestätigt sind. PAM stellt den Freigabeantrag für den Rückweg der gesperrten
+Bindung bereit, sobald dessen Voraussetzungen erfüllt sind; vor deren Freigabe sind sie wieder erfasst. Bis dahin laufen
+auch die Entzüge nicht und bleiben eskalierte Exposition. Beendete Grants entstehen nicht wieder. Eine Person genügt,
+weil der Abbruch niemandem Zugang gibt und erst zwei Personen die Bindung wieder freigeben.
 
 **Bindung ohne BLF-Anteil mit Rest:** Sind an einer solchen Bindung noch Vorgänge offen und kann ihr Adapter sie nicht
 mehr beenden, auch weil die Transportabsicherung scheitert, gilt der Ablauf „Mit Rest stilllegen“ entsprechend: Eine
@@ -1498,8 +1507,13 @@ Schritt 5.
 5. **Bestand.** Verbleibende Ressourcen der alten Bindung, etwa Konten ohne Rechte, sind für die neue fremd und bleiben
    unverändert. Soll die neue Bindung eine davon verwalten, gilt „Übernahme einer vorhandenen Ressource“ (LH-FA-18.a).
 
-**Abbruch:** Vor der Freigabe legt eine berechtigte Person die vorgelegte neue Bindung still. `BINDING_RETIRING` endet
-dann mit Bestätigung; bereits entzogene Zugriffe entstehen dadurch nicht wieder.
+**Abbruch:** Vor der Freigabe legt eine berechtigte Person die vorgelegte neue Bindung still. Hat PAM nach „Neuaufbau“,
+Schritt 3, schon einen Grundbedarf entfallen lassen und steht an der Ressource deshalb das Entfernen eines
+Begrenzungsfelds aus oder ist dort eine nicht bestätigte Wirkung festgehalten, erfasst PAM ihn zuerst wieder, mit den
+Werten, die die letzte Freigabe verlangte; sonst verlöre das Konto mit dem Ende des Anhaltens etwa seinen Ablauf.
+Festgehaltenes bleibt stehen, bis es bestätigt ist. `BINDING_RETIRING` endet danach mit Bestätigung; bereits entzogene
+Zugriffe entstehen dadurch nicht wieder. **Grenze:** Ist eine solche Ressource im Ziel inzwischen gelöscht, legt die BLF
+sie nach dem Abbruch neu an, ohne Rechte und mit den freigegebenen Begrenzungen.
 
 **Grenze:** Die Versionssperre vergleicht die Texte von `connectorId` und `connectorVersion`. Ein neu gebautes Artefakt
 mit unveränderter Version fällt über den gemessenen Prüfwert auf (`PAM_ADAPTER_NOT_APPROVED`). PAM ändert die Teile
@@ -2200,7 +2214,8 @@ Resolution {
 
 ```text
 AbsenceStatement {
-  tenantId: TenantId, purpose: BLF_CONFIRMATION | EXPOSURE_END | PROCESS_ENDED | PROCESS_ABANDONED, exposures: List<Text>, resource: ResourceRef?,
+  tenantId: TenantId, purpose: BLF_CONFIRMATION | EXPOSURE_END | PROCESS_ENDED | PROCESS_ABANDONED |
+    EFFECT_CONFIRMED, exposures: List<Text>, resource: ResourceRef?,
   desiredVersion: Long?, bindingVersion: Long?, accessId: UUID?, commandId: UUID?,
   statedBy: ActingPerson, statedAt: Instant, declaredNotBenefiting: Boolean, outcome: PENDING | RECORDED | REJECTED | REFUTED
 }
@@ -2235,11 +2250,16 @@ AbsenceStatement {
   können (LH-FA-07.a, „Aufgeben“). Sie ist sofort `RECORDED`, beendet keine Exposition und stellt nichts über das Ziel
   fest. Kann noch ein Aufruf wirken, ist sie nur zusammen mit `PROCESS_ENDED` zulässig; dieses allein gibt den Vorgang
   nicht auf.
+- **`EFFECT_CONFIRMED`** sagt, dass die in `exposures` genannten Schutzwirkungen einer stillgelegten Bindung im Ziel
+  eingetreten sind (LH-FA-18.a, „Eingetretene Schutzwirkung feststellen“). PAM hält sie ohne Aufruf der BLF fest; sie
+  ist sofort `RECORDED`, und die zweite beendet allein diese Expositionen. PAM nimmt sie nur für festgehaltene, nicht
+  bestätigte Schutzwirkungen an und bei ungeklärtem Aufruf nicht. Kommt zwischen beiden Feststellungen ein neuer Zugang
+  oder eine Änderung an der Ressource hinzu, beginnt es neu.
 - `REFUTED` setzt PAM an beiden, wenn die BLF die Bestätigung als widerlegt meldet (`ABSENCE_REFUTED`,
-  `open-iam:SPEC-679` Nr. 2) oder PAM bei `EXPOSURE_END` den Zugang wieder beobachtet. Bei `PROCESS_ENDED` setzt PAM es,
-  wenn es eine spätere Wirkung des Vorgangs beobachtet; seine Aufrufe gelten dann wieder als solche, die noch wirken
-  können. Einen beendeten Vorgang öffnet das nicht wieder (LH-FA-07.a, „Aufgeben“). Eine eigene Neuanlage widerlegt sie
-  nicht.
+  `open-iam:SPEC-679` Nr. 2) oder PAM bei `EXPOSURE_END` den Zugang wieder beobachtet, bei `EFFECT_CONFIRMED` ein Fehlen
+  der Wirkung. Bei `PROCESS_ENDED` setzt PAM es, wenn es eine spätere Wirkung des Vorgangs beobachtet; seine Aufrufe
+  gelten dann wieder als solche, die noch wirken können. Einen beendeten Vorgang öffnet das nicht wieder (LH-FA-07.a,
+  „Aufgeben“). Eine eigene Neuanlage oder neu freigegebene Änderung widerlegt sie nicht.
 
 ### SPEC-041 — Bestätigung einer Stilllegung mit Rest
 
