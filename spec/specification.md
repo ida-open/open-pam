@@ -445,12 +445,13 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
 **Schritte:**
 
 1. **Einbindung.** Der Consumer übergibt jeden Adapter ausdrücklich an die PAM-Komposition: seine Beschreibung als
-   Daten, die Artefaktdatei, eine Funktion, die ihn erzeugt (`SPEC-001`), und die Zeitgrenzen des Betreibers
-   (`SPEC-005`). Das Framework entdeckt Adapter nicht selbständig, etwa über Klassenpfad-Scan oder Service-Loader. In
-   PAM kommt jede Adapterkennung (`connectorId`) genau einmal vor; verglichen wird die Kennung, nicht der Artefaktname.
-   In einer gemeinsamen Komposition nennt der Consumer auch die Adapter der anderen Domänen. Dieselbe Kennung ist dort
-   zulässig, wenn Version und Prüfwert des Artefakts gleich sind. Jeder andere Fall ist `PAM_ADAPTER_DUPLICATE`; die
-   Komposition ist dann nicht betriebsbereit.
+   Daten, die Artefaktdatei, eine Funktion, die ihn erzeugt (`SPEC-001`), und Zeitgrenzen und Transporteinstellungen des
+   Betreibers (`SPEC-005`). Außerdem bindet er die `TransportSecurityFactory` der BLF ein; fehlt sie, ist die
+   Komposition nicht betriebsbereit (`PORT_NOT_CONFIGURED`). Das Framework entdeckt Adapter nicht selbständig, etwa über
+   Klassenpfad-Scan oder Service-Loader. In PAM kommt jede Adapterkennung (`connectorId`) genau einmal vor; verglichen
+   wird die Kennung, nicht der Artefaktname. In einer gemeinsamen Komposition nennt der Consumer auch die Adapter der
+   anderen Domänen. Dieselbe Kennung ist dort zulässig, wenn Version und Prüfwert des Artefakts gleich sind. Jeder
+   andere Fall ist `PAM_ADAPTER_DUPLICATE`; die Komposition ist dann nicht betriebsbereit.
 2. **Adapterprüfung.** PAM prüft die Beschreibung jedes Adapters, bevor es dessen Connector als `DeferredConnector` an
    die BLF-Komposition weitergibt (`open-iam:SPEC-678` Nr. 1). Code des Adapters läuft dabei nicht:
    - `pamContractVersion` hat dieselbe Major-Version wie der PAM-Portvertrag der Installation und keine höhere
@@ -633,8 +634,9 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
 | Adapterquelle nicht lesbar (`SPEC-024`) | Bindungen dieses Adapters | `PAM_ADMISSION_UNAVAILABLE` | selbsttätig |
 | Adapter lässt sich nicht erzeugen oder weicht von seiner Beschreibung ab (`SPEC-001`) | Bindungen dieses Adapters | `PAM_ADAPTER_UNUSABLE` | selbsttätig |
 | Lesung fehlt seit dem Start oder ist zu alt | jede betroffene Bindung | `TARGET_ENVIRONMENT_STALE` | selbsttätig |
-| `UNREADABLE` mit Ursache `UNKNOWN` | Bindungen der Adapterinstanz | `TARGET_ENVIRONMENT_UNREADABLE` | selbsttätig |
-| `UNREADABLE` mit Ursache `INSTANCE` | Bindungen der Adapterinstanz | `ADAPTER_INSTANCE_UNAVAILABLE` | selbsttätig |
+| `UNREADABLE` mit Ursache `UNKNOWN`, außer mit Code `TRANSPORT_NOT_SECURED` | Bindungen der Adapterinstanz mit der Einstellung dieser Lesung (`SPEC-005`) | `TARGET_ENVIRONMENT_UNREADABLE` | selbsttätig |
+| `UNREADABLE` mit Ursache `INSTANCE` | Bindungen der Adapterinstanz mit der Einstellung dieser Lesung | `ADAPTER_INSTANCE_UNAVAILABLE` | selbsttätig |
+| `UNREADABLE` mit Code `TRANSPORT_NOT_SECURED` | Bindungen der Adapterinstanz mit der Einstellung dieser Lesung | `TRANSPORT_NOT_SECURED` | selbsttätig |
 | Zuordnung der Zugangsdaten in der BLF fehlt | betroffene Bindung | `BINDING_VIOLATION` | selbsttätig |
 | BLF meldet `CAPABILITY_MISSING` für die geltende Fassung | betroffene Bindung | `CAPABILITY_MISSING` | selbsttätig |
 | Zielinstanz beim Start nicht übergeben oder mit anderem Endpunkt (`SPEC-005`) | Bindungen der Adapterinstanz | `PAM_INSTANCE_MISMATCH` | selbsttätig |
@@ -651,8 +653,10 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
 | Ablösung oder Stilllegung mit Rest begonnen (LH-FA-18.b) | abzulösende oder stillzulegende Bindung | `BINDING_RETIRING` | Stilllegung oder Bestätigung des Abbruchs; an einer gesperrten Bindung der Abbruch selbst |
 
 **Ausfall der Zielinstanz:** Er steht fest, wenn eine Umgebungsabfrage die Ursache `TARGET` meldet. Bei `UNKNOWN` liest
-PAM sofort über alle anderen Adapterinstanzen dieser Zielinstanz; liefert keine Instanz `READ`, gilt der Ausfall
-ebenfalls als festgestellt.
+PAM sofort über alle anderen Adapterinstanzen und Einstellungen (`SPEC-005`) dieser Zielinstanz; liefert keine Lesung
+`READ`, gilt der Ausfall ebenfalls als festgestellt. Eine Lesung mit `TRANSPORT_NOT_SECURED` stellt keinen Ausfall fest
+und löst dieses Lesen nicht aus: Das Ziel kann erreichbar sein, und allein die Verbindung ist nicht gesichert. Lesen
+alle anderen vergeblich und ist eine davon daran gescheitert, gilt der Ausfall nicht als festgestellt.
 
 **Entstehen und Ende:** Eine Freigabesperre steht allein an der Bindung. Ein Befund an Ziel- oder Adapterinstanz trägt
 sie in jede dann betroffene Bindung ein; danach endet sie in jeder Bindung unabhängig von den anderen. Beim Start setzt
@@ -716,7 +720,10 @@ Lesung der Zielumgebung, höchstens einmal je `maxEnvironmentAge`. Andere Freiga
 Sollversion überholt, zeichnet PAM den Entzug neu auf. Bis zur Verifikation bleibt er verbleibende Exposition und wird
 eskaliert. Schreibsperren und unbekannte Ausgänge bleiben unberührt. Wartet ein Entzug, weil das Ziel belegt ist, etwa
 durch die offene Änderung eines anderen, ist er ebenfalls verbleibende Exposition; die BLF versucht ihn von selbst
-weiter (`open-iam:SPEC-677` Nr. 9 e)).
+weiter (`open-iam:SPEC-677` Nr. 9 e)). Dasselbe gilt, wenn die Verbindung zum Ziel nicht gesichert ist
+(`TRANSPORT_NOT_SECURED`, dort f)): Ist noch nichts gesendet und kein früherer Aufruf ungeklärt, wartet der Auftrag ohne
+Höchstzahl der Versuche und läuft nach der Behebung von selbst weiter; sonst gilt für ihn die allgemeine Regel, auch mit
+`QUARANTINED`. PAM eskaliert ihn mit dem ersten Scheitern und nennt den Grund.
 
 **Fehlende Ressource nach einem Wechsel:** Wurde eine Ressource von Hand gelöscht und danach die Konfiguration, der
 Zugang oder die Adapterversion gewechselt oder eine Nachfolge freigegeben, belegt ihr Fehlen den Entzug in der BLF nicht
@@ -1071,6 +1078,9 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
      berechtigt ist und den Vergleich nachholt; die Zuordnung bleibt dabei bestehen, gleich mit welchem Ergebnis.
      `NO_COMPARER` zählt für die Zuordnung als festgehaltener Vergleich, für die Freigabe der Restore-Sperre nicht;
      dafür gilt Nr. 5.
+   **SSH-Schlüssel der Ziele** übergibt der Betreiber PAM sofort nach dem ersten Start mit der Angabe wieder
+   (`SPEC-005`). Auf den Vergleich wartet das nicht, weil PAM damit allein liest und Vorgänge des Wegs `PAM` ausführt.
+   Die Einträge der BLF stehen in den Zuordnungen und kommen mit ihnen zurück.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
    Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Übernahmen, aufgegebene Zuordnungen,
    Stilllegungen mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche früherer Restores samt
@@ -1337,10 +1347,10 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    (LH-FA-07.a). Eine Ausnahme nennt „Dauerhaft gesperrter Adapter“.
 2. **Vorlegen** nach LH-FA-18.a, Schritt 4. `replaces` nennt die alte Bindung mit ihrem über `binding` gelesenen
    Revisionsstand und die Zuordnung der Klassen, Felder und Schlüssel. Wer freigibt, bekommt sie vollständig angezeigt.
-   Eigene Zeitgrenzen der alten Bindung gelten für die neue nicht: Der Betreiber trägt sie vorher unter der neuen
-   `bindingId` ein und startet neu, sonst gelten die allgemeinen Werte des Adapters (`SPEC-005`). PAM meldet beim
-   Vorlegen, wenn die Werte beider Bindungen verschieden sind. Die alte Bindung führt Entzüge bis zur Freigabe weiter
-   aus, außer sie trägt nach einem Austausch die Versionssperre.
+   Eigene Zeitgrenzen und Transporteinstellungen der alten Bindung gelten für die neue nicht: Der Betreiber trägt sie
+   vorher unter der neuen `bindingId` ein und startet neu, sonst gelten die allgemeinen Werte (`SPEC-005`). PAM meldet
+   beim Vorlegen, wenn die Werte beider Bindungen verschieden sind. Die alte Bindung führt Entzüge bis zur Freigabe
+   weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
 3. **Prüfen und freigeben** nach LH-FA-18.a, Schritte 5 und 6. Die BLF verlangt zusätzlich den bestandenen Fall
    `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
    PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
@@ -1367,9 +1377,9 @@ ausstehender Entzug mehr ausführbar ist (`open-iam:SPEC-675` Nr. 7 f)) und eine
 Hindernis nicht beseitigt oder nicht gewollt ist, weil die Bindung ersatzlos enden soll. Nicht mehr ausführbar ist jeder
 Entzug, solange der Adapter für die Bindung nicht arbeiten kann, etwa weil er gesperrt, nicht freigegeben oder nicht
 eingebunden ist, ein Nachweis fehlt oder die Bindung die Versionssperre trägt. Arbeitet er, sind es allein Entzüge in
-`QUARANTINED` und solche hinter einem ungeklärten Aufruf ohne Nachweis sicherer Fortsetzung. Lässt sich das Hindernis
-beheben, geht das vor, auch wenn die Bindung ersatzlos enden soll. Entzüge werden dabei aufgegeben, und Rechte können im
-Ziel stehen bleiben. Deshalb verlangt es zwei Personen:
+`QUARANTINED`, solche, die auf die Transportabsicherung warten, und solche hinter einem ungeklärten Aufruf ohne Nachweis
+sicherer Fortsetzung. Lässt sich das Hindernis beheben, geht das vor, auch wenn die Bindung ersatzlos enden soll.
+Entzüge werden dabei aufgegeben, und Rechte können im Ziel stehen bleiben. Deshalb verlangt es zwei Personen:
 
 1. **Beginnen und prüfen.** Eine Person mit den Berechtigungen `BINDING_BLOCK` und `BINDING_ABANDON`, die an keiner
    Ressource und keinem Vorgang der Bindung begünstigt ist (Nr. 4), beginnt. Eine genügt, weil der Beginn nur
@@ -1382,23 +1392,54 @@ Ziel stehen bleiben. Deshalb verlangt es zwei Personen:
    nicht. Lässt sich der Adapter nicht erzeugen (`PAM_ADAPTER_UNUSABLE`), sperrt ihn vorher eine berechtigte Person,
    oder der Betreiber bindet ihn nicht mehr ein. Vor der Freigabe eines Restores und bei einem laufenden Auftrag beginnt
    PAM nicht.
-2. **Sperren und Bedarf beenden.** PAM sperrt die Bindung mit `blockBinding` unter der Identität der beginnenden Person
-   und prüft noch einmal, dass kein Entzug ausführbar ist; sonst gilt der Abbruch. Danach beendet PAM jeden Grant, jeden
-   Grundbedarf und jede Schutzmaßnahme der Bindung; eine vorgelegte Nachfolgerin legt es still. Welche Schutzmaßnahmen
-   dadurch enden, hält PAM fest.
+2. **Bedarf beenden und sperren.** PAM hält zuerst fest, welche Schutzmaßnahmen enden werden und welche ihrer Wirkungen
+   noch nicht bestätigt sind, etwa ein noch nicht deaktiviertes Konto. Die Reihenfolge hängt davon ab, ob der Adapter
+   arbeiten kann:
+   - **Er arbeitet:**
+     1. PAM wartet, bis die BLF das Anhalten der Erweiterungen (`holdExtensions`) bestätigt hat; sonst könnte das Ende
+        einer Schutzmaßnahme Zugang öffnen.
+     2. **Begrenzungsfelder:** Ist der verlangte Wert eines Begrenzungsfelds nicht bestätigt und wartet sein Auftrag
+        nicht auf die Transportabsicherung, zeichnet PAM den Wert auf, den die BLF für dieses Feld zuletzt bestätigt
+        hat; gab es keinen, nennt der Grundbedarf das Feld nicht mehr. PAM wartet, bis die BLF ihn bestätigt oder der
+        neue Auftrag in `QUARANTINED` steht oder auf die Transportabsicherung wartet; dann geht es mit Schritt 3 weiter.
+        Ohne diesen Schritt entstünde mit dem Ende des Bedarfs ein Entfernen, das als Erweiterung angehalten wird und in
+        der BLF auf Dauer als ausführbar gilt. War der nicht bestätigte Wert enger, hält PAM das wie eine nicht
+        bestätigte Schutzwirkung fest.
+     3. PAM beendet jeden Grant, jeden Grundbedarf und jede Schutzmaßnahme der Bindung. Neue Entzüge, die dabei
+        entstehen, laufen noch. Wird eine vorher nicht gesicherte Verbindung vor der Sperre wieder gesichert, erfasst
+        PAM Grundbedarf und Schutzmaßnahmen neu und beginnt Nr. 2 von vorn. Wieder gesichert ist sie, wenn kein Auftrag
+        der Bindung mehr mit `TRANSPORT_NOT_SECURED` wartet. Was PAM als nicht bestätigt festgehalten hat, bleibt dabei
+        stehen, bis es bestätigt ist.
+     4. PAM sperrt erst, wenn jeder Entzug verifiziert oder nicht mehr ausführbar ist, denn unter der Sperre scheitert
+        ein neuer Auftrag nicht mehr an seinem Hindernis und gälte auf Dauer als ausführbar. Ist nichts mehr offen und
+        jede festgehaltene Wirkung bestätigt, gilt statt der Sperre „Neuaufbau“, Schritt 3.
+
+     **Grenze:** Hält die BLF einen Auftrag zu einem Begrenzungsfeld in `HELD` an, statt ihn zu bestätigen, kommt die
+     Stilllegung nicht voran. Es bleiben der Abbruch oder das Warten, bis der Adapter nicht mehr arbeiten kann.
+   - **Er arbeitet nicht:** PAM sperrt zuerst und beendet den Bedarf danach.
+
+   PAM sperrt mit `blockBinding` unter der Identität der beginnenden Person und prüft danach noch einmal, dass kein
+   Entzug ausführbar ist; sonst gilt der Abbruch. Eine vorgelegte Nachfolgerin legt es still.
 3. **Rest zeigen.** PAM liest den Rest neu und zeigt jede offene Ressource mit den betroffenen Zugriffen und
    Begünstigten, jede offene Abweichung (`SPEC-030`), jeden ungeklärten Aufruf und wie viele davon keine Frist haben
-   (`unboundedCalls`), die offenen Vorgänge des Wegs `PAM`, die endenden Schutzmaßnahmen und den Grund, warum der
-   Adapter nicht arbeiten kann. Kann PAM das nicht vollständig zeigen, nimmt es keine Bestätigung an.
+   (`unboundedCalls`), die offenen Vorgänge des Wegs `PAM`, die endenden Schutzmaßnahmen samt ihren nicht bestätigten
+   Wirkungen und den Grund, warum der Adapter nicht arbeiten kann oder ein Entzug nicht ausführbar ist, bei
+   `TRANSPORT_NOT_SECURED` aus den Aufträgen. Kann PAM das nicht vollständig zeigen, nimmt es keine Bestätigung an.
 4. **Bestätigen.** Zwei verschiedene Personen mit der Berechtigung `BINDING_ABANDON` bestätigen nacheinander denselben
    Rest (`SPEC-041`). Wer nach „Fehlen im Ziel feststellen“ (LH-FA-18.a) an einer Ressource oder einem Vorgang des Rests
    begünstigt ist, darf es nicht, denn der eigene Zugang kann dabei bestehen bleiben; auch die dortige Regel für einen
    Restore ohne Angabe der Begünstigten gilt. PAM prüft beide Personen vor jedem Aufruf und ruft `abandonBinding` unter
-   der Identität der handelnden auf. Ändert sich der Rest oder der Grund, beginnt das Bestätigen neu.
+   der Identität der handelnden auf. Ändert sich der Rest oder der Grund, beginnt das Bestätigen neu. Wartet ein Entzug
+   auf die Transportabsicherung, liest PAM beim Sperren und vor jeder Bestätigung die Umgebung mit der Einstellung der
+   Bindung, denn der Auftrag zeigt unter der Sperre weiter den alten Grund. Scheiterte die Lesung beim Sperren an der
+   Absicherung und gelingt sie jetzt, ist die Verbindung wieder gesichert, und die Stilllegung wird abgebrochen. In
+   jedem anderen Fall sagt die Lesung über den Weg der BLF nichts, weil PAM mit anderen Zugangsdaten und eigenen
+   SSH-Einträgen liest: PAM zeigt den Personen ihr Ergebnis neben dem Grund am Auftrag, und sie dürfen bestätigen.
 5. **Danach** ist die Bindung endgültig `RETIRED`, auch wenn der Adapter zurückkehrt. Aufgegeben heißt nicht bestätigt:
-   PAM führt jeden Zugriff mit offenem Entzug, jede offene Abweichung und jeden offenen Vorgang weiter als eskalierte
-   Exposition. Sie endet erst, wenn der Betreiber den Zugang im Ziel entfernt hat und „Fehlen im Ziel feststellen“
-   erfüllt ist. Wer stillgelegt hat, darf eine der beiden Personen sein.
+   PAM führt jeden Zugriff mit offenem Entzug, jede nicht bestätigte Wirkung einer beendeten Schutzmaßnahme, jede offene
+   Abweichung und jeden offenen Vorgang weiter als eskalierte Exposition. Sie endet erst, wenn der Betreiber den Zugang
+   im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfüllt ist. Wer stillgelegt hat, darf eine der beiden Personen
+   sein.
 6. **Bereich.** Ohne ungeklärten Aufruf ist er sofort frei, sonst mit dem Ende der Frist, in der ein alter Aufruf noch
    wirken kann; diesen Zeitpunkt nennt `areaUntil` nach der Stilllegung. Fehlt eine Frist, bleibt er belegt, bis zwei
    Personen ihn freigeben. Bis dahin ist die Freigabe einer neuen Bindung im selben Bereich `BINDING_OVERLAP`, auch mit
@@ -1411,22 +1452,25 @@ Ziel stehen bleiben. Deshalb verlangt es zwei Personen:
 
 **Abbruch einer Stilllegung mit Rest:** Solange eine Stilllegung mit Rest offen ist, legt PAM weder die Bindung noch
 eine Nachfolgerin vor; beides verlangt erst den Abbruch. Kehrt der Adapter nach dem Sperren und vor der zweiten
-Bestätigung zurück oder bricht eine Person mit der Berechtigung `BINDING_BLOCK` ab, verfallen die Bestätigungen. Ist die
-Antwort auf eine Bestätigung ausgeblieben, klärt PAM sie vorher; nennt die BLF die Bindung schon `RETIRED`, gibt es
-keinen Abbruch mehr. Ist die Bindung noch nicht gesperrt, endet `BINDING_RETIRING` mit Bestätigung wie beim Abbruch
-einer Ablösung. Ist sie gesperrt, endet es mit dem Abbruch, weil die Sperre alles weiter anhält. PAM setzt die nach Nr.
-2 beendeten Schutzmaßnahmen wieder ein und stellt den Freigabeantrag für den Rückweg der gesperrten Bindung bereit,
-sobald dessen Voraussetzungen erfüllt sind; vor deren Freigabe sind sie wieder erfasst. Bis dahin laufen auch die
-Entzüge nicht und bleiben eskalierte Exposition. Beendete Grants entstehen nicht wieder. Eine Person genügt, weil der
-Abbruch niemandem Zugang gibt und erst zwei Personen die Bindung wieder freigeben.
+Bestätigung zurück, ist die Verbindung nach Nr. 4 wieder gesichert oder bricht eine Person mit der Berechtigung
+`BINDING_BLOCK` ab, verfallen die Bestätigungen. Ist die Antwort auf eine Bestätigung ausgeblieben, klärt PAM sie
+vorher; nennt die BLF die Bindung schon `RETIRED`, gibt es keinen Abbruch mehr. Ist die Bindung noch nicht gesperrt,
+erfasst PAM schon beendete Schutzmaßnahmen und den Grundbedarf zuerst wieder, und `BINDING_RETIRING` endet danach mit
+Bestätigung wie beim Abbruch einer Ablösung. Ist sie gesperrt, endet es mit dem Abbruch, weil die Sperre alles weiter
+anhält. PAM setzt die nach Nr. 2 beendeten Schutzmaßnahmen und den Grundbedarf wieder ein, diesen mit den Werten, die
+die letzte Freigabe verlangte; nicht bestätigte Wirkungen bleiben festgehalten, bis sie bestätigt sind. PAM stellt den
+Freigabeantrag für den Rückweg der gesperrten Bindung bereit, sobald dessen Voraussetzungen erfüllt sind; vor deren
+Freigabe sind sie wieder erfasst. Bis dahin laufen auch die Entzüge nicht und bleiben eskalierte Exposition. Beendete
+Grants entstehen nicht wieder. Eine Person genügt, weil der Abbruch niemandem Zugang gibt und erst zwei Personen die
+Bindung wieder freigeben.
 
 **Bindung ohne BLF-Anteil mit Rest:** Sind an einer solchen Bindung noch Vorgänge offen und kann ihr Adapter sie nicht
-mehr beenden, gilt der Ablauf „Mit Rest stilllegen“ entsprechend: Eine nicht begünstigte Person beginnt, PAM zeigt die
-offenen Vorgänge, und zwei nicht begünstigte Personen bestätigen sie (`SPEC-041`). Den Rest prüft allein PAM; nach der
-zweiten Bestätigung ruft es unter der Identität dieser Person, die dafür auch `BINDING_RETIRE` braucht, `retireBinding`
-auf. Kann der Adapter einen Vorgang noch beenden, ist die Stilllegung `BINDING_IN_USE`. Die Vorgänge bleiben eskalierte
-Exposition wie nach Nr. 5, und solange einer noch wirken kann, gilt Nr. 6. Ohne offenen Vorgang genügt eine berechtigte
-Person.
+mehr beenden, auch weil die Transportabsicherung scheitert, gilt der Ablauf „Mit Rest stilllegen“ entsprechend: Eine
+nicht begünstigte Person beginnt, PAM zeigt die offenen Vorgänge, und zwei nicht begünstigte Personen bestätigen sie
+(`SPEC-041`). Den Rest prüft allein PAM; nach der zweiten Bestätigung ruft es unter der Identität dieser Person, die
+dafür auch `BINDING_RETIRE` braucht, `retireBinding` auf. Kann der Adapter einen Vorgang noch beenden, ist die
+Stilllegung `BINDING_IN_USE`. Die Vorgänge bleiben eskalierte Exposition wie nach Nr. 5, und solange einer noch wirken
+kann, gilt Nr. 6. Ohne offenen Vorgang genügt eine berechtigte Person.
 
 Eine neue Bindung übernimmt aus der stillgelegten weder Aufträge noch Eigentum; für ihren Bestand gilt „Neuaufbau“,
 Schritt 5.
@@ -1513,9 +1557,9 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
   Merkmal für die ganze Zielinstanz gilt oder nur für den Bereich einer Adapterinstanz, etwa einen Realm. Ohne Angabe
   gilt `TARGET`.
 - `configurationKeys` nennt jede Einstellung, die der Adapter liest; PAM weist jede andere ab. `TECHNICAL` ist eine
-  Einstellung, die nur die Arbeitsweise betrifft, etwa die Seitengröße. Zeitgrenzen sind keine Einstellung des Adapters
-  (`SPEC-005`). `IDENTIFYING` ist eine, von der abhängt, welches Objekt oder Recht im Ziel gemeint ist, etwa die
-  Schreibweise von Namen. Ohne Angabe gilt `IDENTIFYING`.
+  Einstellung, die nur die Arbeitsweise betrifft, etwa die Seitengröße. Zeitgrenzen und Transportabsicherung sind keine
+  Einstellung des Adapters (`SPEC-005`). `IDENTIFYING` ist eine, von der abhängt, welches Objekt oder Recht im Ziel
+  gemeint ist, etwa die Schreibweise von Namen. Ohne Angabe gilt `IDENTIFYING`.
 - `rotations` beschreibt je Klasse, wie das Ziel ein Credential wechselt (`SPEC-043`); ohne `CREDENTIAL_ROTATION` ist
   die Liste leer.
 - `restrictions` schließt Formen aus, die der Adapter nicht unterstützt: `UNSUPPORTED` das Setzen des Felds,
@@ -1538,7 +1582,8 @@ als `UNREADABLE` mit `UNKNOWN`. Werte sind keine Secrets. `cause` ist:
 
 - `TARGET`, wenn das Ziel sich selbst als nicht betriebsbereit meldet;
 - `INSTANCE`, wenn das Ziel antwortet, aber Zugangsdaten, Rechte oder Konfiguration der Adapterinstanz abweist;
-- `UNKNOWN` in jedem anderen Fall, auch bei Zeitüberschreitung, fehlender Verbindung und Fehlern im Adapter.
+- `UNKNOWN` in jedem anderen Fall, auch bei Zeitüberschreitung, fehlender oder nicht gesicherter Verbindung
+  (`TRANSPORT_NOT_SECURED`) und Fehlern im Adapter.
 
 ### SPEC-036 — Vorschauabfrage
 
@@ -1630,17 +1675,22 @@ PamTargetSystem { targetSystemId: Text, endpoint: Text, environment: Map<Text, E
 AdapterInstance {
   tenantId: TenantId, adapterInstanceId: Text, connectorId: Text, targetSystemId: Text, endpoint: Text,
   configurations: Map<Text, Bytes>, currentDigest: Text, suspended: Boolean,
-  environment: Map<Text, EnvironmentReading>
+  environment: Map<Text, EnvironmentReading>, bindingReadings: List<BindingReading>
 }
 SecretAssignment {
-  tenantId: TenantId, adapterInstanceId: Text, secrets: SecretRef, probeSecrets: SecretRef, revision: Long
+  tenantId: TenantId, adapterInstanceId: Text, secrets: SecretRef, probeSecrets: SecretRef, revision: Long,
+  sshEndpoints: List<SshEndpoint>
 }
 EnvironmentReading { values: Map<Text, Text>, readAt: Instant }
+BindingReading { bindingId: Text, readable: Boolean, code: ErrorCode?, readAt: Instant }
 InstanceView {
   tenantId: TenantId, adapterInstanceId: Text, endpoint: Text, configuration: Map<Text, TypedValue>,
-  timeouts: ConnectorTimeouts
+  timeouts: ConnectorTimeouts, transport: TransportSecurity, ssh: SshSecurity
 }
-AdapterTimeouts { connectorId: Text, timeouts: ConnectorTimeouts, bindingTimeouts: List<BindingTimeouts> }
+AdapterConnection {
+  connectorId: Text, timeouts: ConnectorTimeouts, bindingTimeouts: List<BindingTimeouts>,
+  trustAnchors: List<X509Certificate>?, bindingTransport: List<BindingTransport>
+}
 ConfigurationView { adapterInstanceId: Text, configDigest: Text, content: Bytes }
 AdapterInstanceLookup {
   configuration(tenantId: TenantId, bindingId: Text, configDigest: Text): ConfigurationView?
@@ -1655,7 +1705,9 @@ AdapterInstanceLookup {
   Freigabesperre `PAM_INSTANCE_MISMATCH`; Entzüge der BLF laufen am freigegebenen Endpunkt weiter. Ein anderer Endpunkt
   ist eine andere Zielinstanz und verlangt eine neue Adapterinstanz und eine neue Bindung.
 - `environment` hält die letzte Lesung: an der Zielinstanz je Adapterkennung die Merkmale der Reichweite `TARGET`, an
-  der Adapterinstanz je Fassung der Konfiguration die der Reichweite `INSTANCE`.
+  der Adapterinstanz je Fassung der Konfiguration die der Reichweite `INSTANCE`. `bindingReadings` hält je Bindung
+  Gelingen, Code und Zeitpunkt der letzten Lesung mit ihrer Einstellung; danach richtet sich, ob ihre Lesung fehlt oder
+  zu alt ist.
 - `configurations` hält jede Fassung der Konfiguration als unveränderliche Bytes: ein JSON-Objekt aus Namen und Werten
   in der kanonischen Form nach RFC 8785 in UTF-8. Ihr Prüfwert (`configDigest`) ist der SHA-256 über genau diese Bytes
   als 64 Hexadezimalzeichen in Kleinschreibung. Mit BLF-Anteil ist er der `configurationDigest` der Bindung
@@ -1691,7 +1743,7 @@ AdapterInstanceLookup {
   - **Grenze:** Wer in der BLF zugeordnet hat, erfährt PAM nicht. Ein Freigabeantrag weist eine neue oder geänderte
     Zuordnung deshalb als Unterschied mit unbekannter Person aus. Bis zur nächsten Lesung arbeitet die BLF schon mit dem
     neuen Zugang.
-- **Zeitgrenzen** gibt der Betreiber je Adapter in der Komposition an (`AdapterTimeouts`); `ConnectorTimeouts` und
+- **Zeitgrenzen** gibt der Betreiber je Adapter in der Komposition an (`AdapterConnection`); `ConnectorTimeouts` und
   `BindingTimeouts` sind Typen der BLF (`open-iam:SPEC-678` Nr. 1). `connect` begrenzt den Verbindungsaufbau, `request`
   den Aufruf danach, beides je Aufruf an das Ziel; ein Aufruf des Adapters mit mehreren solchen darf länger dauern.
   `timeouts` ist immer anzugeben und gilt für jede Bindung ohne Eintrag in `bindingTimeouts`, auch für eine später
@@ -1706,19 +1758,87 @@ AdapterInstanceLookup {
     eine Grenze ab, gilt der Ausgang, der mit dem empfangenen Teil schon feststeht. Sonst ist ein schreibender Aufruf
     `UNKNOWN`, sobald etwas davon gesendet sein kann, sonst `NOT_SENT`; ein lesender ist nicht lesbar, `check` meldet
     `UNDETERMINED`. Bei `change` und `invalidate` gilt zusätzlich `deadline`.
+  - **Senden nur innerhalb der Grenze:** Ein schreibender Zielaufruf des Connectors beginnt und endet, bevor seit dem
+    `beforeWrite` davor `connect` und `request` zusammen vergangen sind. Jedes erneute Senden braucht ein eigenes
+    `beforeWrite`; eine selbsttätige Wiederholung im Zielclient ist abgeschaltet, und nach dem Ende von `apply` geht
+    nichts mehr hinaus (`open-iam:SPEC-678` Nr. 1). Auf dem Weg `PAM` gilt dafür `deadline`; der Adapter misst die Zeit
+    bis dahin ab dem Beginn des Aufrufs mit einer Uhr, die weder verstellt wird noch mit dem Prozess stehen bleibt; auch
+    dort wiederholt der Zielclient nicht selbsttätig, und nach der Rückkehr des Aufrufs sendet der Adapter nichts mehr.
   - **Adapter kehrt nicht zurück:** Weder die BLF noch PAM bricht ihn ab. In der BLF warten jüngere Aufträge der
     Ressource, auch Entzüge, bis die Lease abläuft (`open-iam:SPEC-678` Nr. 1); PAM führt sie so lange als verbleibende
     Exposition. Ein eigener Schreibaufruf gilt nach `deadline` zuzüglich `connect` und `request` als `UNKNOWN`; für
     `check` gilt dieselbe Zeit, danach ist es `UNDETERMINED`. Jeder andere Leseaufruf liefert kein Ergebnis mehr, sobald
     seit seinem Beginn `maxEnvironmentAge` (`SPEC-018`) verstrichen ist, und eine späte Antwort wertet PAM nicht.
-    **Grenze:** Sendet ein Adapter vertragswidrig noch nach `deadline`, hält ihn keine Sperre auf.
+    **Grenze:** Sendet ein Adapter vertragswidrig noch nach dem Ende seiner Frist, hält ihn keine Sperre auf; ebenso,
+    wenn Prozess oder Maschine zwischen Prüfung und Senden stillstehen. Stellt er so einen schon entzogenen Zugang
+    wieder her, bleibt der Entzug in der BLF `VERIFIED`; das zeigt erst ein Bestandslauf oder ein erneutes Lesen. Einen
+    Hinweis gibt die BLF mit jeder verlorenen Lease (`blf.provisioning.lease.lost`, `open-iam:SPEC-1008`): Der Betreiber
+    überwacht den Zähler. Nennt der Logeintrag zur Rückkehr des Aufrufs `SENT_POSSIBLE` oder fehlt er
+    (`open-iam:SPEC-119` Nr. 3), veranlasst er sofort einen Bestandslauf für die Bindung, zu der PAM den genannten
+    Auftrag führt; wer ihn starten darf, ändert sich dadurch nicht.
   - **Prüfung beim Start:** Jeder Wert ist größer als null, und beide zusammen sind kleiner als die Lease der BLF
     (`open-iam:SPEC-164`); sonst startet die Anwendung nicht (`INSTALLATION_CONFIGURATION_INVALID`). Zwei Einträge
     derselben Bindung mit verschiedenen Werten sind `CONNECTOR_CONFIGURATION_INVALID`. Für einen Adapter ohne Connector
     prüft PAM dasselbe mit denselben Codes. Die Werte eines abgewiesenen Adapters (LH-FA-18.a, Schritt 2) prüft es
     ebenso, meldet einen Fehler aber nur; die Installation startet.
-  - **Nachweis:** Der Connector besteht `PTC-CT-28`, auch mit zwei Sessions und verschiedenen Werten. Für die
-    Umgebungsabfrage, die Vorschauabfrage und die Verträge des Wegs `PAM` prüft das Testkit von PAM dieselben Fälle.
+  - **Nachweis:** Der Connector besteht `PTC-CT-28`, auch mit zwei Sessions und verschiedenen Werten. Fehlt der Nachweis
+    für eine Operation, gilt sie in der BLF als nicht nachgewiesen, fehlt er für `read`, jede Operation der Klasse, auch
+    jeder Entzug (`unprovenOperations`). Ein Teil, den es am Ziel nicht gibt, zählt nur mit angegebenem Grund als
+    bestanden. Verlangt eine neue BLF-Version mehr Teile, übergibt der Betreiber die neuen Nachweise mit ihr; sonst
+    laufen auch Entzüge nicht. Für die Umgebungsabfrage, die Vorschauabfrage und die Verträge des Wegs `PAM` prüft das
+    Testkit von PAM dieselben Fälle.
+- **Transportabsicherung:** Jede Verbindung eines Adapters zum Ziel ist über TLS (`open-iam:SPEC-267`) oder SSH
+  (`open-iam:SPEC-1005`) gesichert, oder es entsteht keine (LH-QA-03). `BindingTransport`, `TransportSecurity`,
+  `SshSecurity` und `SshEndpoint` sind Typen der BLF. Verfahren, Zertifikats- und Schlüsselprüfung legt sie fest; PAM
+  bietet dafür keine eigene Einstellung an.
+  - **Eine Quelle:** Der Betreiber nennt in `AdapterConnection` Vertrauensanker und je Bindung Anker und Abweichungen.
+    PAM gibt sie unverändert an die BLF weiter (`ConnectorBinding`) und erzeugt aus denselben über
+    `TransportSecurityFactory` `transport` und `ssh` für seine eigenen Aufrufe. Je Wert gilt der Eintrag der Bindung,
+    sonst der globale, sonst die Voreinstellung; Anker sind die der Bindung, sonst die des Adapters, sonst die der
+    Plattform. Die globalen Werte nimmt PAM aus dem Bericht der Initialisierung der BLF (`tlsDeviations` mit dem
+    Geltungsbereich `global`), den die Komposition ihm nach jedem Start übergibt. Ein Wert, der darin fehlt, ist die
+    Voreinstellung der eingebundenen BLF-Version (`open-iam:SPEC-276`, `open-iam:SPEC-277`, `open-iam:SPEC-293`). Vor
+    der Übergabe beginnt PAM keinen eigenen Aufruf an ein Ziel und meldet, dass der Bericht fehlt.
+  - **Adapter:** Er baut jede Verbindung allein mit der Einstellung des laufenden Aufrufs auf, der Connector mit der aus
+    `TargetSession`, der übrige Adapter mit der aus `InstanceView`. Er lockert sie nicht, nutzt keine andere Quelle für
+    Schlüssel und verwendet eine Verbindung nie für eine andere Bindung oder eine andere Einstellung. Zugangsdaten
+    sendet er erst nach bestandener Prüfung.
+  - **Eigene Aufrufe von PAM:** Jeder Aufruf für eine Bindung erhält deren Einstellung. Die Umgebungsabfrage läuft je
+    verschiedener Einstellung der nicht stillgelegten Bindungen einer Adapterinstanz einmal, ohne eine solche Bindung
+    mit den Werten des Adapters; Gelingen, Scheitern und Zeitpunkt gelten allein für die Bindungen mit dieser
+    Einstellung (`bindingReadings`). Ein abweichendes Merkmal wirkt dagegen nach seiner Reichweite, und die Ursache
+    `TARGET` für die ganze Zielinstanz.
+  - **Scheitert die Absicherung,** gilt der Ausgang, der schon feststeht. Sonst ist ein lesender Aufruf nicht lesbar,
+    `check` meldet `UNDETERMINED`, und ein schreibender ist `NOT_SENT`, je mit `TRANSPORT_NOT_SECURED`, außer etwas vom
+    Schreibaufruf kann schon gesendet sein: Dann ist er `UNKNOWN`, etwa wenn die Prüfung erst beim erneuten
+    Schlüsselaustausch über SSH scheitert. Lässt sich eine Referenz oder der Stand der hinterlegten Schlüssel nicht
+    lesen, ist das ein vorübergehender Fehler mit eigenem Code, nie `TRANSPORT_NOT_SECURED`.
+  - **SSH:** Der Betreiber hinterlegt je Gegenstelle Schlüssel oder ausstellende Stellen, für die BLF in der Zuordnung
+    `DOMAIN_TARGET` (`endpoints[].ssh`), für PAM gleichlautend in `sshEndpoints`. Eine Gegenstelle ohne Eintrag ist über
+    SSH nicht erreichbar. PAM liest den Stand bei jeder Frage neu; eine Änderung wirkt auf jede danach aufgebaute
+    Verbindung, ohne neue Freigabe, und erhöht `revision` nicht. Keinen erhaltenen Schlüssel hinterlegt PAM selbst.
+    - **Prüfung der Übergabe** wie in `open-iam:SPEC-357` Nr. 2 b): Ein leerer oder nicht lesbarer Eintrag, eine
+      unzulässige Art, ein privater Schlüssel und widersprechende Einträge derselben Gegenstelle machen die ganze
+      Übergabe ungültig (`OPERATOR_BINDING_INVALID`). Die vorige gilt weiter, PAM speichert nichts davon, und der Fehler
+      nennt keinen Teil des Eintrags. Jede Änderung auditiert PAM mit Gegenstelle und Fingerabdruck der Schlüssel.
+    - **Nach einem Restore** entfallen die Einträge in jedem wiederhergestellten Mandanten je `restoreId` einmal, damit
+      kein entfernter Schlüssel zurückkehrt. Sie gelten erst, wenn der Betreiber sie wieder übergibt.
+    - **Verschiedene Angaben:** Wartet ein Auftrag der BLF auf die Transportabsicherung, während die eigene Lesung
+      derselben Bindung gelingt, oder umgekehrt, meldet PAM dem Betreiber, dass beide Angaben voneinander abweichen
+      können. **Grenze:** Hat er einen Schlüssel nur auf einer Seite entfernt, erkennt PAM das nicht; die andere nimmt
+      ihn weiter an.
+  - **Prüfung beim Start:** Ungültige Werte, eine leere Ankerliste, eine Abweichung ohne gültige Begründung und
+    verschiedene Einträge derselben Bindung sind `TRANSPORT_CONFIGURATION_INVALID`; die Anwendung startet nicht, auch
+    wenn die Bindung noch nicht besteht. Für einen Adapter ohne Connector prüft PAM dasselbe mit demselben Code; für
+    einen abgewiesenen Adapter gilt dasselbe wie bei den Zeitgrenzen.
+  - **Abweichungen** entscheidet allein der Betreiber in der Komposition, nie eine Person zur Laufzeit. Die BLF
+    auditiert und berichtet sie (`SECURITY_POLICY_RELAXED`, `tlsDeviations`, `sshDeviations`); für einen Adapter ohne
+    Connector schreibt PAM das Ereignis je Bindung, bevor es dessen Einstellung verwendet. PAM zeigt sie beiden Personen
+    eines Freigabeantrags. Zum Inhalt des Antrags gehören sie nicht und gehen in keinen Prüfwert ein.
+  - **Nachweis:** Ein Connector mit TLS besteht `PTC-CT-29`, einer mit SSH `PTC-CT-30`. Fehlt der bestandene Fall für
+    eine Art der Verbindung, die der Adapter nutzt, besteht die Bindung die Eignungsprüfung nicht
+    (`CAPABILITY_NOT_EVIDENCED`). Für die Umgebungsabfrage, die Vorschauabfrage und die Verträge des Wegs `PAM` prüft
+    das Testkit von PAM dieselben Fälle.
 - `probeSecrets` bezeichnet rein lesende Zugangsdaten für die Umgebungs- und die Vorschauabfrage und für `identify`
   (`SPEC-043`). PAM löst sie selbst auf; die BLF kennt sie nicht. Alle Bindungen einer Adapterinstanz teilen sich deren
   Zugangsdaten. Keine zwei Adapterinstanzen verwenden dieselbe `SecretRef`, auch nicht in der BLF, und `secrets` und
@@ -2469,7 +2589,7 @@ Noch keine Festlegungen.
 
 | ID | System | Version | Vertrag |
 |---|---|---|---|
-| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `b883ad207` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-164`, `open-iam:SPEC-202`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
+| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `2764a9fac` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-119`, `open-iam:SPEC-164`, `open-iam:SPEC-202`, `open-iam:SPEC-267`, `open-iam:SPEC-276`, `open-iam:SPEC-277`, `open-iam:SPEC-293`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446`, `open-iam:SPEC-1005`, `open-iam:SPEC-1008` |
 
 Der Stand ist der open-iam-Commit, gegen den diese Spezifikation geschrieben ist; Nummern und Abschnitte der zitierten
 Kennungen gelten für ihn. Ein neuerer Stand wird vor Übernahme gegen alle `open-iam:`-Zitate dieser Datei gehalten. Ohne
@@ -2503,3 +2623,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Wechsel eines Credentials (LH-FA-07.a) |
 | 2026-12-24 | Zeitgrenzen je Bindung und wiederhergestellte Mandanten nach open-iam `b883ad207` |
 | 2026-12-24 | Angabe eines Restores und Vergleich der Stände vor der Zuordnung der Zugänge |
+| 2026-12-24 | Transportabsicherung je Bindung und Senden nur innerhalb der Zeitgrenze nach open-iam `2764a9fac` |
