@@ -107,7 +107,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind; Ablage für Ersatznachweise und Benachrichtigung im Notfall |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, und der Mitgliedschaft in Gruppen; Ablage für Ersatznachweise und Benachrichtigung im Notfall |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
@@ -218,6 +218,36 @@ sequenceDiagram
         BLF-->>Prov: ACTIVE
     end
     Bind-->>App: Bindung ACTIVE
+```
+
+### Use-Case: LH-FA-03 — Zugriff beantragen und genehmigen
+
+```mermaid
+sequenceDiagram
+    participant App as Anwendung
+    participant Access as Zugriffssteuerung
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Life as Bereitstellung und Entzug
+    App->>Access: Antrag für einen Empfänger
+    Access->>Access: zutreffende Vorgaben und Abbildung bestimmen
+    Access->>App: Mitgliedschaft in Gruppen lesen
+    App-->>Access: Mitglied
+    Access->>Bind: Bedingungen durchsetzbar?
+    Bind-->>Access: ja
+    Access-->>App: Antrag offen
+    loop bis alle nötigen Genehmigungen vorliegen
+        App->>Access: andere, nicht begünstigte Person genehmigt genau diesen Inhalt
+    end
+    Access->>Access: alles erneut prüfen, Grant und Audit-Ereignis unteilbar festhalten
+    Access->>Life: Grant ist gültig (interne Schnittstelle)
+    opt Vorgabe, Abbildung oder Mitgliedschaft ändert sich
+        Access->>Access: Grant neu bewerten
+        Access->>Life: nicht mehr zulässig, entziehen
+    end
+    opt Person widerruft
+        App->>Access: Widerruf
+        Access->>Life: entziehen
+    end
 ```
 
 ### Use-Case: LH-FA-04 — Befristeten Zugriff bereitstellen
@@ -446,6 +476,8 @@ sequenceDiagram
 | Audit fällt während oder vor einem Notfall aus | `ARC-007` schreibt in die vorab freigegebene Ersatzablage und überträgt später; ohne sie beginnt oder bleibt kein Notfallzugang | Nachweislücke, Eskalation |
 | Zugang nach einem Notfall nicht nachweislich beendet | `ARC-003` hält jeden Notfallweg zu diesem Ziel gesperrt, `ARC-004` und `ARC-006` führen Entzug und Wechsel weiter | Weg nicht bereit, Exposition, Eskalation |
 | Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
+| Zugriffsvorgaben widersprechen sich | `ARC-003` meldet, nimmt keinen betroffenen Antrag an und gibt keinen betroffenen Grant neu frei; Schutzmaßnahmen laufen weiter | Konflikt, Code |
+| Mitgliedschaft in einer Gruppe nicht lesbar | `ARC-003` lässt keinen neuen Grant entstehen; bestehende laufen bis zu ihrem Ende | Eskalation, Code |
 | Neustart | `ARC-004` und `ARC-006` nehmen offene Vorgänge kontrolliert auf | Vorgangsstatus |
 | Restore | `ARC-005` gleicht Bindungen und Sperren, `ARC-004` Grants und Entzüge, `ARC-006` Übergaben, Generationen und Sitzungen mit äußeren Nachweisen ab; Unbelegtes endet oder bleibt gesperrt; Erweiterungen warten auf die Freigabe durch eine weitere Person | Freigabesperre, gesperrte Vorgänge |
 
@@ -461,7 +493,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
-| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger, bei einem Notfall Benachrichtigungen und, wenn das Audit ausfällt, der Ersatznachweis |
+| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen, Mitgliedschaften in Gruppen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger, bei einem Notfall Benachrichtigungen und, wenn das Audit ausfällt, der Ersatznachweis |
 | `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials; nach innen der Wert eines dynamisch erzeugten Credentials |
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen, Zeitgrenzen und Transporteinstellungen bei jedem Start, nach einem Restore dessen Angabe, bei Bedarf erneut, und die Zuordnung der Zugänge nach dem Vergleich der Stände; im Betrieb hinterlegte SSH-Schlüssel der Ziele, Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
