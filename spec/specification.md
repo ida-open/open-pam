@@ -50,14 +50,15 @@ Zugang braucht, fordert mit gültigem Grant eine neue an.
 
 **Herausgaberegel:** Jede Herausgabe verlangt eine freigegebene Regel (`SPEC-053`), die das Konto oder die Rolle
 erfasst. Freigeben verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die freigebende ist an
-keinem Konto und keiner Rolle der Regel begünstigt; sonst ist das `FOUR_EYES_VIOLATION`. „Begünstigt“ gilt im ganzen
-Verfahren wie unter „Fehlen im Ziel feststellen“ (LH-FA-18.a). Das schließt Personen ein, die einem Workload zugeordnet
-sind. Ist einem Workload niemand zugeordnet, ist er unbekannt oder ist seine Zuordnung nicht lesbar (`SPEC-063`), gibt
-PAM ihm nichts heraus (`CREDENTIAL_RELEASE_DENIED`). Beide sehen, wer den Wert zugleich kennen kann und wie lange ein
-bekannter Wert nach dem Ende eines Grants gelten kann. Zurückziehen darf eine Person allein, auch eine begünstigte, denn
-es beendet nur neue Herausgaben. Bis zum Verbrauchen muss die Fassung, unter der eine Übergabe begann, die geltende
-sein. Danach gelten ihre Fristen für die Übergabe und ihre Lease weiter, auch für eine Lease ohne Verbrauch; ist die
-Fassung nicht bekannt, tritt `maxEnvironmentAge` an die Stelle von `retryInterval`.
+keinem Konto und keiner Rolle der Regel begünstigt und von keiner Notfallregel dafür als auslösende Person genannt
+(LH-FA-09.a, „Andere Regeln“); sonst ist das `FOUR_EYES_VIOLATION`. „Begünstigt“ gilt im ganzen Verfahren wie unter
+„Fehlen im Ziel feststellen“ (LH-FA-18.a). Das schließt Personen ein, die einem Workload zugeordnet sind. Ist einem
+Workload niemand zugeordnet, ist er unbekannt oder ist seine Zuordnung nicht lesbar (`SPEC-063`), gibt PAM ihm nichts
+heraus (`CREDENTIAL_RELEASE_DENIED`). Beide sehen, wer den Wert zugleich kennen kann und wie lange ein bekannter Wert
+nach dem Ende eines Grants gelten kann. Zurückziehen darf eine Person allein, auch eine begünstigte, denn es beendet nur
+neue Herausgaben. Bis zum Verbrauchen muss die Fassung, unter der eine Übergabe begann, die geltende sein. Danach gelten
+ihre Fristen für die Übergabe und ihre Lease weiter, auch für eine Lease ohne Verbrauch; ist die Fassung nicht bekannt,
+tritt `maxEnvironmentAge` an die Stelle von `retryInterval`.
 
 **Schritte:**
 
@@ -215,7 +216,7 @@ Aktualisierung des Adapters auch mit den jetzt freigegebenen Nachweisen (`SPEC-0
 
 | Handlung | Personen | Begünstigte |
 |---|---|---|
-| Herausgaberegel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben |
+| Herausgaberegel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso auslösende Personen einer Notfallregel dafür |
 | Herausgaberegel zurückziehen | eine | zulässig |
 | Credential anfordern | der Empfänger selbst, Person oder Workload | – |
 | Ersatz genehmigen, auch für einen Workload | eine, nicht der Empfänger | ausgeschlossen |
@@ -224,7 +225,7 @@ Aktualisierung des Adapters auch mit den jetzt freigegebenen Nachweisen (`SPEC-0
 
 **Audit:** PAM hält Empfänger, Grant, Zweck, Konto oder Rolle, Generation oder Lease-Kennung, Ausgang und jede Abweisung
 fest, nie einen Wert und nie eine `SecretRef`. Lässt sich das Ereignis nicht dauerhaft sichern, gibt PAM nichts heraus
-(LH-FA-16).
+(LH-FA-16). In einem Notfall genügt der Ersatznachweis (LH-FA-09.a).
 
 ### LH-FA-07.a — Wechsel eines Credentials
 
@@ -262,9 +263,9 @@ Speicher, Alter, Verbraucher und Überlappung fest. Ohne sie wechselt PAM nicht;
 soll, ist dann verbleibende Exposition und wird eskaliert.
 
 - **Freigeben** verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die freigebende ist an keinem
-  erfassten Konto begünstigt („Fehlen im Ziel feststellen“, LH-FA-18.a) und keinem Verbraucher zugeordnet; sonst ist das
-  `FOUR_EYES_VIOLATION`. Beide sehen, welche Verbraucher unterbrochen werden können und wie lange die alte Generation
-  gelten darf.
+  erfassten Konto begünstigt („Fehlen im Ziel feststellen“, LH-FA-18.a), keinem Verbraucher zugeordnet und von keiner
+  Notfallregel dafür als auslösende Person genannt (LH-FA-09.a, „Andere Regeln“); sonst ist das `FOUR_EYES_VIOLATION`.
+  Beide sehen, welche Verbraucher unterbrochen werden können und wie lange die alte Generation gelten darf.
 - **Wer einem Verbraucher zugeordnet ist,** liest PAM beim Freigeben und Zurückziehen mit dessen `principal` über die
   Anwendung (`SPEC-063`). Ist die Zuordnung nicht lesbar, lehnt PAM beides ab (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Ist
   der Verbraucher unbekannt, lehnt es nur das Freigeben ab (`WORKLOAD_UNKNOWN`).
@@ -288,7 +289,7 @@ freigegebenen Fassung der Regel, die die neue Kennung zeigt.
 |---|---|---|
 | `INITIAL` | Das Konto ist verifiziert angelegt und braucht ein nutzbares Credential | sofort, ohne Freigabesperre |
 | `DUE` | Die Generation erreicht `maxAge` der Regel | wartet auf Grants, die den Wert verwenden, höchstens bis `latestAge`; ohne Freigabesperre |
-| `GRANT_END` | Ein Grant endet, dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants, die den Wert verwenden oder deren Empfänger ihn kennen kann, höchstens `maxGrantWait` |
+| `GRANT_END` | Ein Grant endet, dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants, die den Wert verwenden oder deren Empfänger ihn kennen kann, höchstens `maxGrantWait`; nach einem Notfall sofort (LH-FA-09.a) |
 | `TAKEOVER` | Ein vorhandenes Konto ist übernommen oder aufgenommen | sofort |
 | `COMPROMISE` | Eine berechtigte Person meldet einen Verdacht | sofort |
 | `ORDERED` | Eine berechtigte Person ordnet nach einem gescheiterten oder aufgegebenen Vorgang oder bei unbekanntem Stand einen neuen an | sofort; ohne offenen schützenden Anlass nur ohne Freigabesperre |
@@ -537,7 +538,7 @@ ab dessen Entstehen, falls das früher ist. PAM meldet `CREDENTIAL_ROTATION_OVER
 
 | Handlung | Personen | Begünstigte |
 |---|---|---|
-| Wechselregel freigeben, auch mit Aufnahme eines vorhandenen Kontos ohne BLF-Anteil | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso, wer einem Verbraucher zugeordnet ist |
+| Wechselregel freigeben, auch mit Aufnahme eines vorhandenen Kontos ohne BLF-Anteil | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso, wer einem Verbraucher zugeordnet ist, und auslösende Personen einer Notfallregel dafür |
 | Wechselregel zurückziehen | zwei verschiedene | wie beim Freigeben |
 | Verdacht melden | eine | zulässig |
 | Vorgang vor dem ersten `change` abbrechen | eine | ausgeschlossen, denn der alte Wert gilt weiter |
@@ -585,11 +586,12 @@ gestartet hat, kann ihr Ende überleben.
 
 **Sitzungsregel:** Jede Zulassung verlangt eine freigegebene Regel (`SPEC-065`), die Ressource, Zielkonto und
 Operationen erfasst. Freigeben verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die
-freigebende ist an keiner erfassten Ressource und keinem Zielkonto begünstigt („Fehlen im Ziel feststellen“,
-LH-FA-18.a); sonst ist das `FOUR_EYES_VIOLATION`. Beide sehen, was bei einem Ausfall der Aufzeichnung geschieht.
-Zurückziehen darf eine Person allein, auch eine begünstigte, denn es beendet nur neue Zulassungen. Bis `authorize` muss
-die Fassung, unter der eine Zulassung begann, die geltende sein; danach gelten ihre Vorgaben für die Zulassung und ihre
-Sitzung bis zu deren Ende weiter.
+freigebende ist an keiner erfassten Ressource und keinem Zielkonto begünstigt („Fehlen im Ziel feststellen“, LH-FA-18.a)
+und von keiner Notfallregel dafür als auslösende Person genannt (LH-FA-09.a, „Andere Regeln“); sonst ist das
+`FOUR_EYES_VIOLATION`. Beide sehen, was bei einem Ausfall der Aufzeichnung geschieht. Zurückziehen darf eine Person
+allein, auch eine begünstigte, denn es beendet nur neue Zulassungen. Bis `authorize` muss die Fassung, unter der eine
+Zulassung begann, die geltende sein; danach gelten ihre Vorgaben für die Zulassung und ihre Sitzung bis zu deren Ende
+weiter.
 
 **Schritte:**
 
@@ -776,7 +778,7 @@ ermöglichen.
 
 | Handlung | Personen | Begünstigte |
 |---|---|---|
-| Sitzungsregel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben |
+| Sitzungsregel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso auslösende Personen einer Notfallregel dafür |
 | Sitzungsregel zurückziehen | eine | zulässig |
 | Sitzung anfordern | der Empfänger selbst, Person oder Workload | – |
 | Zulassung zurückziehen oder Sitzung beenden, auch alle vor einer Nachfolge oder Aktualisierung | eine | zulässig |
@@ -785,7 +787,181 @@ ermöglichen.
 
 **Audit:** PAM hält Empfänger, Grant, Zweck, Ressource, Zielkonto, Operationen, Zulassung, Beginn und Ende der Sitzung,
 jeden Ausfall der Aufzeichnung und jede Abweisung fest, nie Sitzungsinhalte. Lässt sich das Ereignis nicht dauerhaft
-sichern, lässt PAM nichts zu (LH-FA-16).
+sichern, lässt PAM nichts zu (LH-FA-16). In einem Notfall genügt der Ersatznachweis (LH-FA-09.a).
+
+### LH-FA-09.a — Notfallzugriff
+
+Das Verfahren, mit dem eine vorab bestimmte Person ohne Genehmigung im Einzelfall einen befristeten Zugang erhält. Ein
+**Notfallweg** ist eine freigegebene Notfallregel (`SPEC-077`) mit genau einem Zugang: einer Herausgabe (LH-FA-06.a),
+einer vermittelten Sitzung (LH-FA-08.a) oder einem Recht, das PAM über die BLF bereitstellt. Eine **Auslösung** ist eine
+einzelne Nutzung (`SPEC-078`). Das **Notfallziel** ist das Konto, die Rolle oder die Ressource, zu der der Weg führt,
+bei einer Sitzung deren Zielkonto. Mehrere Wege können dasselbe Ziel haben, etwa mit verschiedenem Umfang.
+
+**Grundsätze:**
+
+- **Es entfällt allein die Genehmigung im Einzelfall.** An ihre Stelle tritt die Notfallregel. Jede andere Prüfung
+  bleibt: Mandant, Ziel, Umfang, Anmeldung, Nachweise, Bedingungen, Betriebsgrenzen und Freigabesperren.
+- **Kein Weg außerhalb der Regel.** Was keine Notfallregel nennt, lehnt PAM ab. Einen allgemeinen Notfallzugang gibt es
+  nicht.
+- **Kein Notfall ohne Nachweis.** Lässt sich die Auslösung weder im Audit noch im Ersatznachweis dauerhaft festhalten,
+  beginnt sie nicht.
+- **Nach jeder Nutzung wird aufgeräumt.** Bis das bestätigt ist, ist der Weg nicht wieder bereit.
+
+**Notfallregel:** Freigeben verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die freigebende
+ist weder in der Regel als auslösende Person genannt noch an der Ressource begünstigt („Fehlen im Ziel feststellen“,
+LH-FA-18.a); sonst ist das `FOUR_EYES_VIOLATION`. Beide sehen, wovon der Weg abhängt und welche anderen Regeln für
+denselben Zugang gelten. Zurückziehen darf eine Person allein, denn es beendet nur neue Auslösungen; PAM meldet es
+sofort allen, die die Regel als zu benachrichtigen nennt. Solange an einem Notfallziel eine Auslösung offen ist, gibt
+PAM für dieses Ziel keine Notfallregel frei, außer bei einer gemeldeten externen Nutzung. Die auslösende Person darf bis
+zur Prüfung der Auslösung für das Ziel keine vorlegen oder freigeben.
+
+Freigeben setzt voraus, dass der Zugang selbst möglich ist: Die Herausgabe-, Sitzungs- und Wechselregel, die er braucht,
+gilt, oder das bereitzustellende Recht ist nach LH-FA-18.a freigebbar. Entfällt das später, meldet und eskaliert PAM es
+(`EMERGENCY_TEST_FAILED`).
+
+**Andere Regeln:** Wen eine geltende Notfallregel als auslösende Person nennt, gibt für dasselbe Notfallziel keine
+Herausgabe-, Sitzungs- oder Wechselregel frei, auch nicht das Zurückziehen einer Wechselregel; vorlegen darf die Person
+sie. Dasselbe gilt, solange eine Auslösung der Person an diesem Ziel nicht geprüft ist, auch wenn die Regel
+zurückgezogen ist oder eine neue Fassung die Person nicht mehr nennt. Eine Sitzungsregel ist betroffen, wenn das
+Notfallziel zu ihren Zielkonten gehört. Erfasst eine Regel mehrere Konten, Rollen oder eine ganze Klasse, genügt ein
+betroffenes Ziel. Hat eine auslösende Person eine solche Regel schon früher freigegeben, zeigt PAM das beim Freigeben
+der Notfallregel an.
+
+**Abhängigkeiten:** Die Regel nennt jedes System, ohne das der Weg nicht funktioniert, etwa Anmeldung,
+Credential-Dienst, Vermittler, BLF oder Ziel, und was bei dessen Ausfall gilt. Ein Weg, dessen Recht die BLF erst
+bereitstellt (`PROVISIONED`), ist bei deren Ausfall und bei Ausfall des Audits nicht nutzbar, denn die BLF schreibt ihr
+Audit in derselben Transaktion wie jeden Übergang eines Auftrags (`open-iam:SPEC-679` Nr. 2). PAM lehnt ihn dann vor dem
+Festhalten ab. Fällt das Audit während der Nutzung aus, wartet auch der Entzug über die BLF und ist eskalierte
+Exposition. PAM zeigt das beim Freigeben an. Ist PAM selbst ausgefallen, gibt es über PAM keinen Zugang. Die Regel kann
+dafür auf einen Weg außerhalb von PAM verweisen; diesen setzt PAM nicht durch.
+
+**Externe Nutzung:** Meldet eine Person die Nutzung eines Wegs außerhalb von PAM, hält PAM die meldende Person fest,
+benachrichtigt alle in der Regel genannten Empfänger, behandelt das genannte Konto wie bei einem Verdacht (`COMPROMISE`,
+LH-FA-07.a) und verlangt die Prüfung wie bei einer Auslösung. Auf die Bereitschaft wirkt die Meldung nur, wenn das Konto
+das Notfallziel ist. Kann PAM nichts wechseln, etwa weil kein Konto genannt ist, eskaliert es, und die Nutzung ist
+`CLEARED`, sobald zwei nicht begünstigte Personen `EXPOSURE_END` feststellen (`SPEC-039`).
+
+**Auslösen:**
+
+1. **Anfordern.** Die Person löst für sich selbst aus, mit eigener `requestId`, Notfallweg und Begründung. Für eine
+   andere Person oder einen Workload löst niemand aus. Eine schon bekannte `requestId` liefert nur den Stand.
+2. **Prüfen.** Schlägt eine Prüfung fehl, entsteht kein Zugang, und PAM hält die Abweisung fest:
+   - Die Regel gilt, nennt die Person, und keine Sperre schließt sie aus; Mandant und Anmeldung stimmen mit ihr überein
+     (`EMERGENCY_DENIED`).
+   - Die Anmeldung erfüllt die in der Regel verlangte Stärke und Aktualität. Ein Notfall senkt sie nicht; soll bei
+     Ausfall eines Anmeldeverfahrens ein anderes genügen, nennt die Regel es vorab.
+   - Der Weg ist bereit („Bereitschaft“; `EMERGENCY_PATH_NOT_READY`).
+   - Die Voraussetzungen des Zugangs nach LH-FA-06.a, Schritt 2 und 3, oder LH-FA-08.a, Schritt 2, sind erfüllt, soweit
+     PAM sie ohne den Grant prüfen kann. Sonst nennt PAM deren Code.
+   - Die Bindung ist nutzbar wie für einen genehmigten Grant (LH-FA-18.a, Schritt 7).
+3. **Festhalten.** PAM hält die Auslösung, den Notfall-Grant und das Audit-Ereignis in einer unteilbaren Einheit fest;
+   das Notfallziel ist damit `IN_USE`. Zwei gleichzeitige Auslösungen am selben Ziel sind so ausgeschlossen. Der Grant
+   erfasst höchstens Ressource und Operationen der Regel und endet spätestens nach `maxDuration`. Statt einer
+   Genehmigung nennt er Regel und Fassung.
+4. **Benachrichtigen.** PAM benachrichtigt sofort alle in der Regel genannten Empfänger (`SPEC-085`) mit Person, Weg,
+   Grund und Ende. Scheitert das, wiederholt PAM es und eskaliert; der Zugang bleibt bestehen.
+5. **Zugang.** Er entsteht nach LH-FA-06.a, LH-FA-08.a oder über die BLF, mit jeder dort verlangten Regel und Prüfung.
+   Bei Fristen und Anmeldung gilt der engere Wert aus Notfallregel und jener Regel. Kennt etwa ein anderer das Passwort
+   eines Kontos mit `EXCLUSIVE`, scheitert die Herausgabe auch im Notfall. PAM weist beim Freigeben der Notfallregel
+   darauf hin, wenn andere Regeln dasselbe Konto erfassen; ein eigenes Notfallkonto vermeidet das.
+
+**Keine Verlängerung:** Ein Notfall-Grant wird nie verlängert. Wer länger Zugang braucht, beantragt einen genehmigten
+Grant oder nutzt einen anderen Notfallweg, dessen Regel die Person nennt.
+
+**Ersatznachweis:** Er tritt ein, wenn das Audit das Ereignis nicht dauerhaft annimmt. Er liegt in einer geschützten
+Ablage des Betreibers (`SPEC-079`), die die Regel vorab nennt.
+
+- PAM schreibt den Nachweis, bevor der Grant gilt, und hält seinen eigenen Stand danach ohne Audit-Ereignis fest.
+  Bestätigt die Ablage ihn nicht dauerhaft, beginnt der Notfall nicht (`EMERGENCY_EVIDENCE_LOST`). Entsteht danach kein
+  Grant, schreibt PAM auch das dorthin.
+- Solange das Audit ausfällt, gehen alle Ereignisse dieser Auslösung in die Ablage, auch die der Herausgabe oder
+  Sitzung. Nur für sie genügt dort der Ersatznachweis. Nimmt die Ablage ein späteres Ereignis nicht an, beendet PAM den
+  Notfall und eskaliert.
+- Ist das Audit wieder verfügbar, überträgt PAM die Einträge, vergleicht Anzahl und Reihenfolge und eskaliert jede
+  Lücke. Bis dahin ist die Prüfung der Auslösung nicht abschließbar.
+- Beim Start und beim Übertragen liest PAM die Ablage auch nach Einträgen ohne eigene Auslösung, etwa nach einem
+  Absturz. PAM hält die `useId` zuerst dauerhaft als `FAILED` fest. Danach kann kein anderer Prozess dafür noch einen
+  Grant festhalten; hat einer es inzwischen getan, gilt dessen Auslösung. Erst dann überträgt PAM den Eintrag als
+  gescheiterten Versuch. Nach einem Restore gilt stattdessen „Restore“.
+- Was außer dem Audit ausfällt, ersetzt die Ablage nicht. Kann PAM seinen eigenen Stand nicht festhalten, beginnt
+  nichts.
+
+**Beenden:** Der Notfall endet mit `maxDuration`, wenn die auslösende Person ihn beendet, wenn eine berechtigte Person
+das anordnet oder die Person ihre Berechtigung verliert. Das Zurückziehen der Regel beendet ihn nicht. PAM entzieht den
+Zugang wie bei jedem Grant (LH-FA-10).
+
+**Aufräumen:** Mit dem Ende ist das Notfallziel `RESTORING`. Es wird erst `FREE` und die Auslösung `CLEARED`, wenn alles
+davon belegt ist:
+
+- Jede Sitzung aus der Auslösung ist beendet, jede Lease widerrufen und jedes bereitgestellte Recht entzogen, soweit
+  kein anderer gültiger Bedarf es verlangt. Braucht ein anderer Grant oder ein Grundbedarf dasselbe Recht, genügt der
+  Beleg, dass der Bedarf aus der Auslösung entfallen ist (LH-FA-11).
+- Hat PAM ein verwaltetes Credential herausgegeben, ist es gewechselt und das alte nachweislich ungültig. Der Wechsel
+  wartet nicht auf andere Grants; `maxGrantWait` gilt hier nicht. Nach einer Sitzung wechselt PAM es, wenn die Regel das
+  mit `rotateAfterSession` verlangt. Entstand nachweislich kein Zugang, entfällt der Wechsel.
+- Es besteht keine verbleibende oder unbekannte Exposition aus der Auslösung.
+
+Bis dahin meldet PAM die Exposition und dass das Ziel nicht bereit ist und eskaliert spätestens nach `maxRevocationTime`
+(`SPEC-018`). Die nachträgliche Prüfung hält die Bereitschaft nicht auf.
+
+**Bereitschaft:** Stand und Sperren hängen am Notfallziel (`SPEC-086`), nicht an einer Regel; eine andere Regel, Fassung
+oder Art des Zugangs umgeht sie nicht. Ein Weg ist bereit, wenn sein Ziel `FREE` ist und seine geltende Fassung einmal
+eine Prüfung bestanden hat, die begann, nachdem das Ziel zuletzt `FREE` wurde (`freeSince`). PAM beginnt diese Prüfung
+von selbst und wiederholt sie bis zum Bestehen mindestens einmal je `maxEnvironmentAge` (`SPEC-018`). Testeintrag und
+Testnachricht wiederholt es dabei nur, soweit sie noch nicht gelungen sind. Eine vorgelegte Fassung prüft es einmal vor
+der Freigabe, danach nur auf Verlangen, und zeigt das Ergebnis; besteht sie, zählt das für die Bereitschaft.
+
+**Regelmäßige Prüfung des Wegs:** PAM prüft jeden Weg mindestens einmal je `testInterval`, ohne einen Zugang
+herzustellen: Bindung und Nachweise, die Voraussetzungen des Zugangs wie beim Auslösen, `check` des Credentials,
+vollständiges `observe` des Vermittlers, Annahme eines Testeintrags durch den Ersatznachweis und Zustellung einer
+Testnachricht. Schlägt sie fehl oder ist sie überfällig, meldet und eskaliert PAM das (`EMERGENCY_TEST_FAILED`).
+Auslösen bleibt nach einer früher bestandenen möglich, denn dabei prüft PAM ohnehin alles neu. Eine Übung mit Zugang ist
+eine gewöhnliche Auslösung mit `drill`, mit allen Folgen.
+
+**Nachträgliche Prüfung:** Jede Auslösung außer einer mit `FAILED` prüft eine Person mit eigener Berechtigung, die weder
+ausgelöst noch eine externe Nutzung selbst gemeldet hat und weder in der Regel als auslösende Person genannt noch
+begünstigt ist; sonst ist das `FOUR_EYES_VIOLATION`. Wer die Notfallregel vorgelegt oder freigegeben hat, darf prüfen.
+Sie sieht Begründung, Umfang, Ablauf, Nachweise mit Lücken und das Ergebnis des Aufräumens und entscheidet mit
+Begründung:
+
+- `JUSTIFIED`: Die Auslösung ist abgeschlossen.
+- `NOT_JUSTIFIED`: PAM eskaliert und sperrt die Person am Notfallziel für alle Wege. Über einen Weg darf sie erst wieder
+  auslösen, wenn zwei Personen eine nach der Entscheidung vorgelegte Fassung freigegeben haben, die sie nennt. Wer
+  freigibt, sieht die Sperre. Eine vorher vorgelegte Fassung hebt sie nicht auf.
+
+Bleibt die Entscheidung länger als `reviewWithin` nach dem Ende aus, eskaliert PAM (`EMERGENCY_REVIEW_OVERDUE`). Eine
+ausbleibende Entscheidung gilt nie als `JUSTIFIED`.
+
+**Ausfall und Neustart:** Jeder Prozess der Installation führt eine offene Auslösung nach ihrem festgehaltenen Stand
+weiter, auch Benachrichtigung, Entzug und Aufräumen. Ob ein Zugang ohne PAM endet, richtet sich nach den Nachweisen
+seines Wegs (`ABSOLUTE_EXPIRY`).
+
+**Restore:** Für jeden wiederhergestellten Mandanten (LH-FA-18.a, „Restore“) ist zunächst kein Notfallweg bereit. PAM
+gleicht jedes Notfallziel ab:
+
+1. **Regeln und Sperren.** Hier öffnet die Regel allein den Zugang. Deshalb belegen äußere Nachweise, dass die Regel in
+   dieser Fassung noch gilt und wen Sperren am Ziel ausschließen. Fehlt der Beleg, ist sie erst nach einer neuen
+   Freigabe durch zwei Personen nutzbar; PAM zeigt ihnen, dass Sperren fehlen können.
+2. **Auslösungen.** PAM bildet solche der verlorenen Zeit aus dem Audit außerhalb des Restore-Bereichs und dem
+   Ersatznachweis nach und schließt sie wie oben ab, auch mit der nachträglichen Prüfung.
+3. **Bereitschaft.** Belegen die Nachweise lückenlos, dass das Ziel nicht genutzt wurde, ist es `FREE`. Sonst gilt es
+   als genutzt, und PAM räumt auf, auch mit dem Wechsel eines verwalteten Credentials. Danach folgt die Prüfung des
+   Wegs.
+
+**Personen:** Jede Handlung verlangt eine eigene Berechtigung. Für nicht lesbare Zuordnungen gilt „Zuordnung nicht
+lesbar“ (LH-FA-18.a); das Freigeben einer Notfallregel kann Zugang ermöglichen.
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Notfallregel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso die in ihr genannten auslösenden Personen |
+| Notfallregel zurückziehen | eine | zulässig |
+| Notfall auslösen | eine in der Regel genannte, für sich selbst | – |
+| Notfall vorzeitig beenden | eine | zulässig |
+| Nutzung eines Wegs außerhalb von PAM melden | eine | zulässig |
+| Auslösung nachträglich prüfen | eine | ausgeschlossen, ebenso die auslösende, jede in der Regel genannte auslösende und bei externer Nutzung die meldende Person |
+
+**Audit:** PAM hält Regel und Fassung, Person, Begründung, Umfang, Beginn und Ende, Benachrichtigungen, Aufräumen,
+Prüfungen des Wegs, die nachträgliche Entscheidung und jede Abweisung fest, nie ein Credential.
 
 ### LH-FA-18.a — Einbindung eines Adapters
 
@@ -1243,9 +1419,10 @@ Fehlen zwei Personen, die nicht begünstigt sind, bleibt sie bestehen.
 Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
 
 - **Sie kann Zugang ermöglichen:** PAM nimmt sie nicht an (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Das sind das Freigeben
-  einer Herausgabe-, Sitzungs- oder Wechselregel, eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE` und
-  das Anzeigen einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines Credential-Wechsels und das
-  Zurückziehen einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger gelten kann.
+  einer Herausgabe-, Sitzungs-, Notfall- oder Wechselregel, eines Ersatzes und einer Übernahme, `RESET_VALUE` und
+  `RECREATE` und das Anzeigen einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines
+  Credential-Wechsels und das Zurückziehen einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger
+  gelten kann.
 - **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben und Zulassungen festgehaltenen
   Zuordnungen. PAM weist auf die fehlende Angabe hin, und jede handelnde Person erklärt ausdrücklich, nicht begünstigt
   zu sein. PAM hält die Erklärung an der Handlung und im Audit fest. Die Zahl der Personen bleibt gleich. So laufen
@@ -1562,10 +1739,11 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
    (`SPEC-005`). Auf den Vergleich wartet das nicht, weil PAM damit allein liest und Vorgänge des Wegs `PAM` ausführt.
    Die Einträge der BLF stehen in den Zuordnungen und kommen mit ihnen zurück.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
-   Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Übernahmen, aufgegebene Zuordnungen,
-   Stilllegungen mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche früherer Restores samt
-   `hiddenObjectsPossible` (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise
-   außerhalb des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
+   Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Notfallregeln samt Auslösungen und
+   Sperren, Übernahmen, aufgegebene Zuordnungen, Stilllegungen mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und
+   Vergleiche früherer Restores samt `hiddenObjectsPossible` (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands
+   vor. Sie gleichen sie gegen Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt
+   nicht.
 3. Eine verlorene Sperre wird wieder gesetzt, außer sie diente allein einer verlorenen Stilllegung mit Rest; eine
    Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht belegt ist, behält `RESTORE_UNVERIFIED`, bis eine
    andere Person einen nachgereichten Beleg bestätigt. Jeder offene Freigabeantrag des wiederhergestellten Stands ist
@@ -2753,7 +2931,8 @@ AbsenceStatement {
   `open-iam:SPEC-679` Nr. 2) oder PAM bei `EXPOSURE_END` den Zugang wieder beobachtet, bei `EFFECT_CONFIRMED` ein Fehlen
   der Wirkung. Bei `PROCESS_ENDED` setzt PAM es, wenn es eine spätere Wirkung des Vorgangs beobachtet; seine Aufrufe
   gelten dann wieder als solche, die noch wirken können. Einen beendeten Vorgang öffnet das nicht wieder (LH-FA-07.a,
-  „Aufgeben“). Eine eigene Neuanlage oder neu freigegebene Änderung widerlegt sie nicht.
+  „Aufgeben“). Eine eigene Neuanlage oder neu freigegebene Änderung widerlegt sie nicht. Liegt erst eine Feststellung
+  vor, setzt PAM `REFUTED` an dieser.
 
 ### SPEC-041 — Bestätigung einer Stilllegung mit Rest
 
@@ -3340,7 +3519,7 @@ RecordingOutage { tenantId: TenantId, bindingId: Text, class: Text, from: Instan
 
 - Der Eintrag gibt wieder, was PAM beobachtet hat. Er ist kein Sollzustand, und PAM stellt aus ihm nie eine Sitzung her.
 - `operationId` nennt die Zulassung; ohne sie ist die Sitzung nicht von PAM zugelassen. `sessionId` fehlt nur bei einer
-  Sitzung `MISSING`, die PAM allein aus ihrer Zulassung schließt.
+  Sitzung, die PAM allein aus ihrer Zulassung schließt; sie ist `MISSING` oder nach festgestelltem Ende `ENDED`.
 - `principal` ist die Identität, die der Vermittler authentisiert hat, `accountName` das Konto, mit dem er am Ziel
   angemeldet ist.
 - `RecordingOutage` hält einen Ausfall der Aufzeichnung fest; ohne `to` ist er offen. `from` ist dort und in
@@ -3431,6 +3610,129 @@ SessionDecl { class: Text, lateEffectBound: Duration?, retention: Duration }
   eine Sitzung, die zwischen zwei Abfragen beginnt und endet, `withdraw` während des Beginns, wiederholtes `withdraw`
   und `terminate` und eine fehlende Sitzung ohne neue Zulassung.
 
+### SPEC-077 — Notfallregel
+
+```text
+EmergencyPolicy {
+  tenantId: TenantId, policyId: UUID, version: Long, bindingId: Text, class: Text, access: EmergencyAccess,
+  operations: Set<Text>, triggerPersons: Set<Text>, authentication: List<AuthenticationRequirement>,
+  conditions: Set<Text>, maxDuration: Duration, notify: List<NotifyRecipient>, reviewWithin: Duration,
+  testInterval: Duration, evidenceStoreId: Text, dependencies: List<EmergencyDependency>, externalPath: ExternalPath?,
+  state: PROPOSED | ACTIVE | RETIRED, proposedBy: ActingPerson, proposedAt: Instant, approvedBy: ActingPerson?,
+  approvedAt: Instant?, retiredBy: ActingPerson?
+}
+EmergencyAccess = RELEASE { resourceKey: Text } | RELEASE_DYNAMIC { role: Text }
+                | SESSION { resourceKey: Text, accountName: Text?, rotateAfterSession: Boolean }
+                | PROVISIONED { resourceKey: Text, mappingId: Text, mappingVersion: Long }
+AuthenticationRequirement { method: Text, maxAge: Duration }
+NotifyRecipient { principal: PrincipalRef, personId: Text? }
+EmergencyDependency { system: Text, onFailure: Text }
+ExternalPath { location: Text, account: ResourceRef? }
+```
+
+- `triggerPersons` nennt einzelne Personen, keine Gruppen und keine Workloads, und ist nicht leer.
+- `authentication` nennt die zulässigen Verfahren; eines davon genügt. Die Liste ist nicht leer. `conditions` nennt die
+  Bedingungen des Grants (LH-FA-02).
+- `mappingId` und `mappingVersion` nennen die freigegebene Abbildung, nach der das Recht entsteht (LH-FA-18.a, Schritt
+  7). Wer freigibt, sieht das Recht. Ändert sich die Abbildung, verlangt das eine neue Fassung.
+- `rotateAfterSession` ist nur zulässig, wenn für das Zielkonto eine Wechselregel gilt; sonst weist PAM die Regel ab.
+- `notify` enthält mindestens einen Empfänger mit `personId`, der nicht in `triggerPersons` steht. Ohne `personId` ist
+  er keine Person, etwa eine Leitstelle.
+- `location` beschreibt, wo der Weg außerhalb von PAM beschrieben ist, und enthält kein Geheimnis. Fehlt `account`,
+  bekommt das angezeigt, wer freigibt.
+- Mehrere Regeln für dasselbe Notfallziel sind zulässig; Stand und Sperren gelten für alle (`SPEC-086`). Wer freigibt,
+  sieht die anderen. Jede Dauer ist positiv.
+- Eine Änderung ist eine neue `version` und verlangt eine neue Freigabe; bis dahin gilt die bisherige. Das Framework
+  setzt keine Vorgabewerte ein.
+
+### SPEC-078 — Notfallauslösung
+
+```text
+EmergencyUse {
+  tenantId: TenantId, useId: UUID, requestId: UUID?, policyId: UUID, policyVersion: Long, grantId: UUID?,
+  person: ActingPerson?, reason: Text?, drill: Boolean, external: Boolean, startedAt: Instant, notAfter: Instant?,
+  state: ACTIVE | ENDING | CLEARED | FAILED, endedAt: Instant?, clearedAt: Instant?, notifications: List<NotificationState>,
+  evidence: AUDIT | SUBSTITUTE | TRANSFERRED | INCOMPLETE,
+  reportedBy: ActingPerson?, review: PENDING | JUSTIFIED | NOT_JUSTIFIED | NOT_REQUIRED, reviewedBy: ActingPerson?, reviewedAt: Instant?, reviewReason: Text?,
+  lastSequence: Long?, reconstructed: Boolean
+}
+NotificationState { recipient: PrincipalRef, state: PENDING | DELIVERED | FAILED, at: Instant? }
+```
+
+- Sie ist offen, bis sie `CLEARED` oder `FAILED` ist. `FAILED` heißt, dass nur ein Ersatznachweis, aber kein Grant
+  entstand; eine nachträgliche Prüfung entfällt, und nur dann ist `review` `NOT_REQUIRED`. `CLEARED` heißt, dass jeder
+  Zugang aus ihr nachweislich beendet und jedes geforderte Credential gewechselt ist, bei externer Nutzung ohne
+  möglichen Wechsel, dass zwei Personen das Ende festgestellt haben.
+- `external` ist wahr, wenn eine Person die Nutzung eines Wegs außerhalb von PAM gemeldet hat; sie ist dann sofort
+  `ENDING`, und `reportedBy` nennt diese Person. Nur bei `external`, `reconstructed` oder `FAILED` dürfen `requestId`,
+  `grantId`, `person`, `reason` und `notAfter` fehlen.
+- `INCOMPLETE` heißt, dass Nachweise fehlen. Die nachträgliche Prüfung ist dann möglich, zeigt die Lücke aber an.
+
+### SPEC-079 — Ersatznachweis
+
+```text
+PamEmergencyEvidence {
+  append(storeId: Text, entry: EvidenceEntry): STORED | NOT_STORED
+  read(storeId: Text, tenantId: TenantId, useId: UUID?, since: Instant?): EvidenceResult
+}
+EvidenceEntry {
+  tenantId: TenantId, entryId: UUID, kind: USE | REFUSAL | TEST, useId: UUID?, sequence: Long?, at: Instant,
+  event: Text, previousDigest: Text?
+}
+EvidenceResult { entries: List<EvidenceEntry>, complete: Boolean }
+```
+
+- Den Vertrag setzt die Anwendung um. Ohne ihn bleibt die Komposition betriebsbereit, PAM gibt aber keine Notfallregel
+  frei.
+- `STORED` heißt dauerhaft gespeichert. Jede Ausnahme und jede Zeitüberschreitung zählt als `NOT_STORED`. Ein zweites
+  `append` mit gleicher `entryId` ändert nichts. `useId` und `sequence` sind bei `USE` Pflicht und fehlen sonst;
+  `sequence` zählt je Auslösung lückenlos ab 1. PAM hält jeden weiteren Eintrag samt `entryId` mit `lastSequence` fest,
+  bevor es ihn sendet, und wiederholt nach einem Absturz denselben. So vergeben zwei Prozesse nie dieselbe Nummer.
+- Die Ablage hängt nicht vom Audit ab, wird nicht zusammen mit der Datenhaltung zurückgesetzt und schützt Einträge gegen
+  unbemerkte Änderung und Löschung. Das sichert der Betreiber zu; PAM erkennt an `sequence` und `previousDigest` nur
+  Lücken und Änderungen.
+- `event` enthält dieselben Angaben wie das Audit-Ereignis, nie ein Credential und keine `SecretRef`.
+
+### SPEC-085 — Benachrichtigung im Notfall
+
+```text
+PamEmergencyNotifier { notify(message: EmergencyMessage): DELIVERED | FAILED }
+EmergencyMessage {
+  tenantId: TenantId, messageId: UUID, kind: STARTED | ENDED | POLICY_RETIRED | EXTERNAL_USE | TEST,
+  recipient: PrincipalRef, policyId: UUID, useId: UUID?, person: PrincipalRef?, reason: Text?, notAfter: Instant?
+}
+```
+
+- Den Vertrag setzt die Anwendung um. Ohne ihn bleibt die Komposition betriebsbereit, PAM gibt aber keine Notfallregel
+  frei.
+- `DELIVERED` heißt, dass der Kanal die Nachricht für diesen Empfänger angenommen hat, nicht dass er sie gelesen hat.
+  Jede Ausnahme und jede Zeitüberschreitung zählt als `FAILED`.
+- Eine Wiederholung trägt dieselbe `messageId`; mehrfache Zustellung ist zulässig. Die Nachricht enthält kein Geheimnis
+  und keine `SecretRef`.
+
+### SPEC-086 — Notfallziel
+
+```text
+EmergencyTargetState {
+  tenantId: TenantId, target: EmergencyTarget, state: FREE | IN_USE | RESTORING, freeSince: Instant?,
+  openUses: Set<UUID>,
+  tests: List<PathTest>, suspensions: List<Suspension>
+}
+EmergencyTarget = RESOURCE { resource: ResourceRef } | ROLE { bindingId: Text, class: Text, role: Text }
+                | UNMANAGED_ACCOUNT { resource: ResourceRef, accountName: Text }
+PathTest { policyId: UUID, policyVersion: Long, at: Instant, passed: Boolean, code: ErrorCode? }
+Suspension { personId: Text, useId: UUID, since: Instant }
+```
+
+- Ist das Zielkonto einer Sitzung eine Ressource von PAM, auch an einer anderen Bindung, ist es das Ziel (`SPEC-065`).
+  `UNMANAGED_ACCOUNT` gilt nur für andere.
+- `openUses` nennt jede offene Auslösung, die auf das Ziel wirkt (`SPEC-078`); mehr als eine entsteht nur durch
+  gemeldete externe Nutzungen oder einen Restore. `FREE` verlangt, dass die Liste leer ist. `freeSince` ist der
+  Zeitpunkt, zu dem das Ziel zuletzt `FREE` wurde, beim ersten Anlegen der des Datensatzes.
+- `suspensions` setzt allein PAM nach `NOT_JUSTIFIED`, mit dem Zeitpunkt der Entscheidung als `since`. Eine Sperre
+  schließt die Person bei jeder Regel aus, deren `proposedAt` nicht nach `since` liegt. Einträge werden nie entfernt.
+- Der Datensatz bleibt bestehen, auch wenn keine Regel mehr für das Ziel gilt.
+
 ## 3. Defaults und Konstanten
 
 Regeln dieser Sektion: Die ADR, die einen Wert festlegt, deklariert das
@@ -3501,6 +3803,11 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-074` | `SESSION_MISSING` | Laufende Sitzung ist nicht mehr beobachtbar, ihr Ende nicht belegt | Keine neue Sitzung; Exposition bleibt, Eskalation |
 | `SPEC-075` | `WORKLOAD_UNKNOWN` | Verbraucher einer vorgelegten Wechselregel ist der Anwendung nicht bekannt (`SPEC-063`) | Freigabe abgewiesen |
 | `SPEC-076` | `SESSION_OBSERVATION_LOST` | Letztes vollständiges `observe` ist zu alt (LH-FA-08.a) | Keine neue Zulassung; laufende Sitzungen sind unbekannte Exposition; Eskalation |
+| `SPEC-080` | `EMERGENCY_DENIED` | Keine geltende Notfallregel für Person, Weg oder Anmeldung (LH-FA-09.a) | Kein Zugang; Abweisung wird festgehalten |
+| `SPEC-081` | `EMERGENCY_PATH_NOT_READY` | Notfallweg in Nutzung oder noch nicht wiederhergestellt | Kein Zugang über diesen Weg; Meldung |
+| `SPEC-082` | `EMERGENCY_EVIDENCE_LOST` | Weder Audit noch Ersatznachweis nehmen ein Ereignis an | Notfall beginnt nicht oder endet; Eskalation |
+| `SPEC-083` | `EMERGENCY_REVIEW_OVERDUE` | Nachträgliche Prüfung fehlt nach Ablauf der Frist | Eskalation; gilt nicht als gerechtfertigt |
+| `SPEC-084` | `EMERGENCY_TEST_FAILED` | Prüfung eines Notfallwegs gescheitert oder überfällig | Meldung und Eskalation |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -3551,3 +3858,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Stilllegung mit Rest bei Begrenzungsfeldern und Prüfwert der SSH-Einträge nach open-iam `061dc64fe` |
 | 2026-12-24 | Herausgabe eines Credentials (LH-FA-06.a) |
 | 2026-12-24 | Vermittelte Sitzung (LH-FA-08.a) |
+| 2026-12-24 | Notfallzugriff (LH-FA-09.a) |
