@@ -1062,8 +1062,15 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
      seit dem ersten Start mit der Angabe dieses Restores bestätigt wurde, wieder als verbleibende Exposition, bis
      „Fehlen im Ziel feststellen“ erfüllt ist. Wann zugeordnet wurde, kennt PAM nicht. Kein späterer Vergleich beendet
      eine solche Exposition; er gilt nur für Entzüge, die danach bestätigt werden.
-   - **Grenze:** Ist jede berechtigte Person begünstigt, kann niemand vergleichen. Dann wartet die Zuordnung, und PAM
-     eskaliert, bis eine andere Person berechtigt ist.
+   - **Kann niemand vergleichen,** weil jede berechtigte Person nach den Daten von PAM begünstigt ist oder selbst
+     erklärt hat, es zu sein, hält PAM das als `NO_COMPARER` fest (`SPEC-052`), und der Betreiber ordnet trotzdem zu,
+     damit die Entzüge laufen. Solange zu diesem Restore kein Vergleich vorliegt oder der geltende `STATES_MISSING` ist,
+     fragt PAM jede berechtigte Person, deren Begünstigung es nicht selbst erkennt, etwa weil ihr Grant mit dem Restore
+     verloren ist. Fehlt eine Antwort, wartet die Zuordnung ohne Frist, und PAM eskaliert. Mit `NO_COMPARER` gilt
+     dasselbe wie ohne Aufzeichnung, auch für schon bestätigte Entzüge. PAM eskaliert, bis eine nicht begünstigte Person
+     berechtigt ist und den Vergleich nachholt; die Zuordnung bleibt dabei bestehen, gleich mit welchem Ergebnis.
+     `NO_COMPARER` zählt für die Zuordnung als festgehaltener Vergleich, für die Freigabe der Restore-Sperre nicht;
+     dafür gilt Nr. 5.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
    Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Übernahmen, aufgegebene Zuordnungen,
    Stilllegungen mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche früherer Restores samt
@@ -1113,11 +1120,11 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
 5. Bei Bindungen ohne BLF-Anteil prüfen die Personen auch, ob die Bindung und jeder Teil ihres Bereichs noch gelten;
    eine nicht mehr geltende legt PAM vorher still. Gilt nur ein Teil nicht mehr, legt PAM die ganze Bindung still und
    baut sie mit dem geltenden Bereich neu auf. Ist alles entschieden, gibt eine andere Person frei. Vorher ist für jede
-   Bindung nach „Erst vergleichen, dann Zugänge zuordnen“ ein Vergleich festgehalten, dessen geltendes Ergebnis nicht
-   `STATES_MISSING` ist, denn danach ergänzt kein Nachweis mehr einen Stand. Wer einen dieser Vergleiche gemacht hat,
-   gibt nicht frei (`FOUR_EYES_VIOLATION`). PAM beendet `RESTORE_UNVERIFIED` an den belegten Bindungen nach Prüfung
-   jedes Grants (Schritt 7), und die Person gibt die Restore-Sperre der BLF mit `RESTORE_RELEASE` frei. Vorher lehnt
-   `ProvisioningAuthority` das ab.
+   Bindung nach „Erst vergleichen, dann Zugänge zuordnen“ ein Vergleich festgehalten, dessen geltendes Ergebnis weder
+   `STATES_MISSING` noch `NO_COMPARER` ist, denn danach ergänzt kein Nachweis mehr einen Stand. Wer einen dieser
+   Vergleiche gemacht hat, gibt nicht frei (`FOUR_EYES_VIOLATION`). PAM beendet `RESTORE_UNVERIFIED` an den belegten
+   Bindungen nach Prüfung jedes Grants (Schritt 7), und die Person gibt die Restore-Sperre der BLF mit `RESTORE_RELEASE`
+   frei. Vorher lehnt `ProvisioningAuthority` das ab.
 
 **Grenze:** Einen Restore, den der Betreiber nicht angibt, erkennt PAM nicht zuverlässig; widerrufene Zugänge können
 dann wieder entstehen. Form und Ablage der äußeren Nachweise sind noch nicht festgelegt.
@@ -1782,11 +1789,12 @@ BlockReason {
 
   Bei einer Nachfolge übernimmt die neue Bindung `restoreMark` der alten.
 - `hiddenObjectsPossible` sagt, dass im Ziel Objekte bestehen können, die der geltende Stand nicht findet. PAM setzt es
-  mit einem Vergleich `EVIDENCE_LOST` oder `RECORD_LOST` (`SPEC-052`) auf dessen `restoreId`; steht es schon, bleibt der
-  frühere Wert. Ging es mit einem Restore verloren, setzt der Vergleich es mit `restoredHidden` wieder; dieser Wert gilt
-  dann als der frühere. Leer heißt, es steht nicht. Eine Nachfolge übernimmt es, ein weiterer Restore beendet es nicht.
-  Es endet mit einem freigegebenen Antrag, der `NO_HIDDEN_OBJECTS` oder `INVENTORY_CLEARED` bestätigt, oder mit einem
-  späteren Vergleich `COMPLETE` zu dem Restore, den es nennt. Bestehende Expositionen beendet das nicht.
+  mit einem Eintrag `EVIDENCE_LOST`, `RECORD_LOST` oder `NO_COMPARER` (`SPEC-052`) auf dessen `restoreId`; steht es
+  schon, bleibt der frühere Wert. Ging es mit einem Restore verloren, setzt der Vergleich es mit `restoredHidden`
+  wieder; dieser Wert gilt dann als der frühere und ersetzt einen, den `NO_COMPARER` gesetzt hat. Leer heißt, es steht
+  nicht. Eine Nachfolge übernimmt es, ein weiterer Restore beendet es nicht. Es endet mit einem freigegebenen Antrag,
+  der `NO_HIDDEN_OBJECTS` oder `INVENTORY_CLEARED` bestätigt, oder mit einem späteren Vergleich `COMPLETE` zu dem
+  Restore, den es nennt. Bestehende Expositionen beendet das nicht.
 - `blockReason` hält den Grund für `BLOCKED` samt Behebung; mit `resolvedAt` sind `resolvedBy` und `resolutionEvidence`
   Pflicht. Eine Adaptersperre steht nicht darin; sie sperrt über `holds`.
 - `NoAccessEffect` weist je Klasse und Element nach, dass eine Änderung keinen Zugang herstellt oder erweitert:
@@ -2035,7 +2043,9 @@ AbsenceStatement {
   Principals desselben Menschen erkennt sie nur bei eingebundener Identitätsverwaltung und Zuordnung beider
   (`open-iam:SPEC-675` Nr. 5).
 - `declaredNotBenefiting` ist wahr, wenn die Person nach einem Restore ohne Angabe der Begünstigten erklärt hat, nicht
-  begünstigt zu sein; sonst prüft PAM es selbst.
+  begünstigt zu sein; sonst prüft PAM es selbst. Hat die Person sich nach einem Restore an derselben Bindung für
+  begünstigt erklärt (`ComparisonDecline`, `SPEC-052`), zeigt PAM das beiden Personen und verlangt die Erklärung
+  ausdrücklich für den Zugang, um den es geht.
 - **`BLF_CONFIRMATION`** steht für `confirmAbsence`. Ressource, Versionen, Zugangskennung und `commandId` sind Pflicht.
   Nennt `binding` keine Zugangskennung, nimmt PAM keine Feststellung an und nennt das als Hindernis. PAM hält sie mit
   `PENDING` fest, bevor es die BLF aufruft; bleibt die Antwort aus, wiederholt es den Aufruf mit derselben `commandId`
@@ -2172,10 +2182,13 @@ FieldChange { field: Text, current: TypedValue?, desired: TypedValue?, secret: B
 ```text
 RestoreComparison {
   tenantId: TenantId, bindingId: Text, restoreId: Text,
-  result: COMPLETE | STATES_MISSING | EVIDENCE_LOST | RECORD_LOST | MARK_UNDETERMINED,
-  missing: List<BindingStateRef>, successionMissing: Boolean, restoredHidden: Text?, comparedBy: ActingPerson, comparedAt: Instant, declaredNotBenefiting: Boolean
+  result: COMPLETE | STATES_MISSING | EVIDENCE_LOST | RECORD_LOST | MARK_UNDETERMINED | NO_COMPARER,
+  missing: List<BindingStateRef>, successionMissing: Boolean, restoredHidden: Text?, comparedBy: ActingPerson?, comparedAt: Instant, declaredNotBenefiting: Boolean
 }
 BindingStateRef { connectorId: Text, configDigest: Text }
+ComparisonDecline {
+  tenantId: TenantId, bindingId: Text, restoreId: Text, declaredBy: ActingPerson, declaredAt: Instant, withdrawnAt: Instant?
+}
 ```
 
 - Jeder Vergleich ist ein eigener Eintrag (LH-FA-18.a, „Restore“, Nr. 1); ein erneuter ersetzt keinen früheren. Es gilt
@@ -2186,6 +2199,16 @@ BindingStateRef { connectorId: Text, configDigest: Text }
   Betreiber nicht zu. `EVIDENCE_LOST` sagt, dass es für mindestens einen Stand in `missing` oder für eine solche
   Nachfolge keinen Nachweis gibt, `RECORD_LOST`, dass die Aufzeichnung fehlt; `missing` ist dann leer.
   `MARK_UNDETERMINED` sagt, dass der Logeintrag das Kennzeichen als unbestimmt nennt.
+- `ComparisonDecline` ist die Erklärung einer berechtigten Person, an dieser Bindung begünstigt zu sein und deshalb
+  nicht vergleichen zu dürfen. Jede gibt sie nur für sich ab, nicht in Vertretung, und sie gilt allein für diesen
+  Restore. Solange sie steht, nimmt PAM von dieser Person keinen Vergleich dieser Bindung an, auch keinen, den eine
+  andere in ihrer Vertretung macht. War sie falsch, nimmt die Person sie zurück (`withdrawnAt`); ein schon geschriebenes
+  `NO_COMPARER` bleibt.
+- `NO_COMPARER` schreibt PAM selbst, sobald jede Person, die dann berechtigt ist, nach den Daten von PAM begünstigt ist
+  oder eine geltende `ComparisonDecline` abgegeben hat, auch wenn niemand berechtigt ist, und nur, solange es zu diesem
+  Restore keinen Vergleich gibt oder der geltende `STATES_MISSING` ist. Solange es gilt, schreibt PAM kein weiteres.
+  Allein bei `NO_COMPARER` ist `comparedBy` leer, ebenso `missing` und `restoredHidden`. Der nachgeholte Vergleich ist
+  ein weiterer Eintrag und setzt auch ein verlorenes `hiddenObjectsPossible` wieder.
 - `restoredHidden` ist die `restoreId` eines nach der Aufzeichnung wieder gesetzten `hiddenObjectsPossible`, sonst leer.
 - `declaredNotBenefiting` hat dieselbe Bedeutung wie in `SPEC-039`. Ein Vergleich durch eine begünstigte Person ist
   `FOUR_EYES_VIOLATION`.
