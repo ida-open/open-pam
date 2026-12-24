@@ -107,7 +107,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
@@ -287,18 +287,33 @@ sequenceDiagram
     participant Inter as Credentials und Sitzungen
     participant Access as Zugriffssteuerung
     participant Bind as Adapter- und Bindungsverwaltung
+    participant Store as Zugangsdaten des Betreibers
     participant Adapter
-    App->>Inter: Herausgabe anfordern
+    App->>Inter: Empfänger fordert Herausgabe an
     Inter->>Access: Grant, Empfänger und Zweck gültig?
     Access-->>Inter: ja
     Inter->>Bind: Bindung nutzbar, Bedingungen durchgesetzt?
     Bind->>Adapter: Zielumgebung unmittelbar vorher lesen
     Adapter-->>Bind: Merkmale
     Bind-->>Inter: ja
-    Inter->>Inter: Vorgang dauerhaft festhalten, ohne Secret
-    Inter->>Adapter: einmalige Herausgabe
-    Note over App,Adapter: Übergabe des Klartexts über einen geschützten Pfad, dessen Vertrag noch nicht festgelegt ist
-    Adapter-->>Inter: Lease-Referenz und Gültigkeit
+    alt verwaltetes Credential
+        Inter->>Store: Referenz auflösen
+        Store-->>Inter: Wert
+    else dynamisches Credential
+        Inter->>Inter: Beginn der Ausgabe dauerhaft festhalten
+        Inter->>Adapter: ausgeben, einmal
+        Adapter-->>Inter: Lease und Wert
+    end
+    Inter->>Inter: erneut prüfen und zugleich als verbraucht festhalten, ohne Wert
+    Inter->>App: Wert übergeben, einmal
+    alt zugestellt
+        App-->>Inter: bestätigt
+    else unbekannter Ausgang
+        Note over Inter: Wert gilt als bekannt, keine Wiederholung
+        opt dynamisches Credential
+            Inter->>Adapter: Lease widerrufen
+        end
+    end
 ```
 
 ### Use-Case: LH-FA-07 — Credential wechseln
@@ -372,12 +387,12 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
-| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz |
-| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials |
+| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger |
+| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials; nach innen der Wert eines dynamisch erzeugten Credentials |
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen, Zeitgrenzen und Transporteinstellungen bei jedem Start, nach einem Restore dessen Angabe, bei Bedarf erneut, und die Zuordnung der Zugänge nach dem Vergleich der Stände; im Betrieb hinterlegte SSH-Schlüssel der Ziele, Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
-| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage für den laufenden Aufruf des Adapters auf, der Adapter im Auftrag der BLF die schreibenden dauerhafter Sollzustände, `ARC-006` die eines Credential-Wechsels für den laufenden Aufruf des Adapters; Werte nur zum Aufruf |
+| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage für den laufenden Aufruf des Adapters auf, der Adapter im Auftrag der BLF die schreibenden dauerhafter Sollzustände, `ARC-006` die eines Credential-Wechsels für den laufenden Aufruf des Adapters und die eines herausgegebenen Credentials für die laufende Übergabe; Werte nur zum Aufruf |
 | `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
 
 **Mandantengrenze:** Sie verläuft durch alle Komponenten. Jeder Vorgang trägt seinen Mandanten vom authentisierten
@@ -388,6 +403,7 @@ Kontext an `ARC-001` bis zur Adapterinstanz. Eine Adapterversion bedient mehrere
 zum Ziel. Der Kern löst die Referenz für den Adapter auf und reicht den Wert dabei nur an den laufenden Aufruf durch; er
 speichert, verwendet und protokolliert ihn nicht. Ebenso reicht er die Zugänge durch, mit denen der Adapter Aufrufe von
 PAM ausführt. Die Zugänge für Aufträge der BLF löst der Adapter selbst beim Credential-Dienst auf, über den Anschluss,
-den ihm der Betreiber gibt; sie kreuzen den Kern nicht. Bei einer Herausgabe kreuzt der Klartext die Grenze zwischen
-Adapter und Empfänger. Vertrag und Ort des geschützten Übergabepfads bei einer Herausgabe sind noch nicht festgelegt
-(`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs steht er nie (`LH-QA-03`).
+den ihm der Betreiber gibt; sie kreuzen den Kern nicht. Bei einer Herausgabe kommt der Klartext vom Credential-Dienst
+oder, bei einem dynamischen Credential, vom Adapter in den Kern. Der Kern reicht ihn ebenso nur durch, einmal über
+`ARC-001` an die Anwendung; sie stellt ihn dem Empfänger zu (`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs
+steht er nie (`LH-QA-03`).
