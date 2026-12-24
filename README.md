@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-Open PAM is an open-source, embeddable framework for privileged access governance, currently in its requirements
+Open PAM is an open-source, embeddable framework for privileged access governance, currently in its specification
 phase. It is meant to control privileged access by people and workloads to external resources: rights limited in time
 and scope, the lifecycle of credentials, sessions and emergency access. The focus is on who may have privileged
 access, for what purpose and for how long, not on storing secrets or brokering sessions itself. It is planned as a
@@ -10,9 +10,9 @@ library for Kotlin/JVM applications; the domain core needs no separate server.
 
 Open PAM is part of IDA (Identity Driven Architecture).
 
-> **Status: requirements phase. There is no code and no release yet.** The requirements specification exists as a
-> draft; the technical specification and the architecture have not been worked out. All capabilities below describe the
-> goal. Project documents are written in German.
+> **Status: specification phase. There is no code and no release yet.** The requirements specification exists as a
+> draft. The technical specification covers how adapters are integrated, updated and replaced, but not yet the other
+> requirements. All capabilities below describe the goal. Project documents are written in German.
 
 ## Why Open PAM?
 
@@ -58,8 +58,8 @@ defined in the [requirements specification](spec/lastenheft.md).
 ## How it fits in
 
 - **BLF (Business Logic Framework):** the domain-neutral foundation. Open PAM relies on its generic provisioning and
-  does not build its own. That provisioning is an external prerequisite whose availability has not been demonstrated
-  yet.
+  does not build its own. Its contract is defined; a published artifact that fully implements it is still pending. Until
+  then, Open PAM approves no target binding.
 - **[Open IAM](https://github.com/ida-open/open-iam) and [Open NET](https://github.com/ida-open/open-net):** not
   dependencies. An application should be able to combine them with Open PAM, or use Open PAM on its own.
 - **Target adapters:** developed in separate projects against public port contracts. Open PAM is meant to provide a
@@ -70,9 +70,12 @@ defined in the [requirements specification](spec/lastenheft.md).
 
 - The [requirements specification](spec/lastenheft.md) is a draft (version 0.1.0) and has not been accepted. Open
   points include the reference values for load tests and the retention periods.
-- The [technical specification](spec/specification.md), the [architecture view](spec/architecture.md) and the
-  [roadmap](docs/plan/planning/in-progress/roadmap.md) are still templates to be filled in.
-- No architecture decisions have been made yet.
+- The [technical specification](spec/specification.md) works out `LH-FA-18`: how adapters are integrated, updated and
+  replaced. The other requirements are still missing there.
+- The [architecture view](spec/architecture.md) describes components, layers, sequences and failure behaviour.
+- The module structure exists as a [proposal](docs/plan/adr/0001-modulschnitt.md); no architecture decision has been
+  accepted yet.
+- The [roadmap](docs/plan/planning/in-progress/roadmap.md) is still a template to be filled in.
 - `make gates` checks the required tools, the documents and the integrity of the bundled rules and templates for the
   development process (`.harness/baseline/`). There are no code gates yet.
 
