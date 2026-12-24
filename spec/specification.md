@@ -52,11 +52,12 @@ Zugang braucht, fordert mit gültigem Grant eine neue an.
 erfasst. Freigeben verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die freigebende ist an
 keinem Konto und keiner Rolle der Regel begünstigt; sonst ist das `FOUR_EYES_VIOLATION`. „Begünstigt“ gilt im ganzen
 Verfahren wie unter „Fehlen im Ziel feststellen“ (LH-FA-18.a). Das schließt Personen ein, die einem Workload zugeordnet
-sind. Fehlt für einen Workload diese Zuordnung, gibt PAM ihm nichts heraus. Beide sehen, wer den Wert zugleich kennen
-kann und wie lange ein bekannter Wert nach dem Ende eines Grants gelten kann. Zurückziehen darf eine Person allein, auch
-eine begünstigte, denn es beendet nur neue Herausgaben. Bis zum Verbrauchen muss die Fassung, unter der eine Übergabe
-begann, die geltende sein. Danach gelten ihre Fristen für die Übergabe und ihre Lease weiter, auch für eine Lease ohne
-Verbrauch; ist die Fassung nicht bekannt, tritt `maxEnvironmentAge` an die Stelle von `retryInterval`.
+sind. Ist einem Workload niemand zugeordnet, ist er unbekannt oder ist seine Zuordnung nicht lesbar (`SPEC-063`), gibt
+PAM ihm nichts heraus (`CREDENTIAL_RELEASE_DENIED`). Beide sehen, wer den Wert zugleich kennen kann und wie lange ein
+bekannter Wert nach dem Ende eines Grants gelten kann. Zurückziehen darf eine Person allein, auch eine begünstigte, denn
+es beendet nur neue Herausgaben. Bis zum Verbrauchen muss die Fassung, unter der eine Übergabe begann, die geltende
+sein. Danach gelten ihre Fristen für die Übergabe und ihre Lease weiter, auch für eine Lease ohne Verbrauch; ist die
+Fassung nicht bekannt, tritt `maxEnvironmentAge` an die Stelle von `retryInterval`.
 
 **Schritte:**
 
@@ -261,6 +262,9 @@ soll, ist dann verbleibende Exposition und wird eskaliert.
   erfassten Konto begünstigt („Fehlen im Ziel feststellen“, LH-FA-18.a) und keinem Verbraucher zugeordnet; sonst ist das
   `FOUR_EYES_VIOLATION`. Beide sehen, welche Verbraucher unterbrochen werden können und wie lange die alte Generation
   gelten darf.
+- **Wer einem Verbraucher zugeordnet ist,** liest PAM beim Freigeben und Zurückziehen mit dessen `principal` über die
+  Anwendung (`SPEC-063`). Ist die Zuordnung nicht lesbar, lehnt PAM beides ab (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Ist
+  der Verbraucher unbekannt, lehnt es nur das Freigeben ab.
 - **Zurückziehen** verlangt ebenfalls zwei verschiedene Personen mit derselben Abgrenzung, denn danach wechselt PAM auch
   bei Verdacht nicht mehr. Beide sehen das, jeden offenen Anlass und wer den geltenden Wert kennen kann. Solange ein
   Vorgang offen ist, ist es unzulässig.
@@ -977,12 +981,12 @@ einen gültigen oder beantragten Grant an der Ressource oder an dem Zugang, den 
 oder durch einen beendeten, dessen Entzug dort nicht bestätigt ist, ebenso die Person einer offenen Sitzung oder
 Übergabe. Begünstigt ein Grant einen technischen Dienst (Workload), begünstigt er an jeder Stelle dieser Spezifikation
 auch die ihm zugeordneten Personen. Dabei zählt, wer ihm jetzt zugeordnet ist oder es bei einer festgehaltenen Übergabe
-war, deren Wert noch gelten kann. Die jetzige Zuordnung liest PAM bei jeder solchen Prüfung über die Anwendung; für
-einen Workload, den es nicht mehr gibt, ist sie leer. Was gilt, wenn sie nicht lesbar ist, sagt „Zuordnung nicht
-lesbar“. Sind Grants durch einen Restore verloren, nennt der äußere Nachweis die Begünstigten; fehlt die Angabe, weist
-PAM darauf hin, und beide Personen erklären ausdrücklich, nicht begünstigt zu sein. PAM prüft das bei jeder Feststellung
-und bei der zweiten für beide. Solange ein Aufruf mit ungeklärtem Ausgang den Zugang noch herstellen kann, zählt keine
-Feststellung des Fehlens; eine frühere wird danach neu getroffen. Wann das endet, hängt vom Weg ab:
+war, deren Wert noch gelten kann. Die jetzige Zuordnung liest PAM bei jeder solchen Prüfung über die Anwendung
+(`SPEC-063`); für einen Workload, den es nicht mehr gibt, ist sie leer. Was gilt, wenn sie nicht lesbar ist, sagt
+„Zuordnung nicht lesbar“. Sind Grants durch einen Restore verloren, nennt der äußere Nachweis die Begünstigten; fehlt
+die Angabe, weist PAM darauf hin, und beide Personen erklären ausdrücklich, nicht begünstigt zu sein. PAM prüft das bei
+jeder Feststellung und bei der zweiten für beide. Solange ein Aufruf mit ungeklärtem Ausgang den Zugang noch herstellen
+kann, zählt keine Feststellung des Fehlens; eine frühere wird danach neu getroffen. Wann das endet, hängt vom Weg ab:
 
 - Bei einem Aufruf der BLF endet es, sobald die BLF ihn geklärt hat, nach „Mit Rest stilllegen“ (LH-FA-18.b), sobald
   `bindingRemainder` den Bereich nicht mehr als belegt nennt (`areaHeld`). **Grenze:** An einer Bindung in Betrieb kann
@@ -1000,9 +1004,10 @@ Fehlen zwei Personen, die nicht begünstigt sind, bleibt sie bestehen.
 **Zuordnung nicht lesbar:** Kann PAM die jetzige Zuordnung eines Workloads nicht lesen, der an der betroffenen
 Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
 
-- **Sie kann Zugang ermöglichen:** PAM nimmt sie nicht an. Das sind das Freigeben einer Herausgabe- oder Wechselregel,
-  eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE` und das Anzeigen einer verlorenen oder erwarteten
-  Kennung.
+- **Sie kann Zugang ermöglichen:** PAM nimmt sie nicht an (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Das sind das Freigeben
+  einer Herausgabe- oder Wechselregel, eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE` und das Anzeigen
+  einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines Credential-Wechsels und das Zurückziehen
+  einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger gelten kann.
 - **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben festgehaltenen Zuordnungen. PAM
   weist auf die fehlende Angabe hin, und jede handelnde Person erklärt ausdrücklich, nicht begünstigt zu sein. PAM hält
   die Erklärung an der Handlung und im Audit fest. Die Zahl der Personen bleibt gleich. So laufen Vergleich, Stilllegung
@@ -1010,7 +1015,8 @@ Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
 
 **Grenze:** Eine falsche Erklärung erkennt PAM in diesem Moment nicht. Hängt ein Entzug an einer Handlung der ersten
 Gruppe, etwa an der Freigabe einer passenden Wechselregel oder am Wiedereintragen einer verlorenen Kennung, wartet er,
-bis die Zuordnung lesbar ist; bis dahin bleibt er eskalierte Exposition.
+bis die Zuordnung lesbar ist; bis dahin bleibt er eskalierte Exposition. Auch eine Nachfolge kann warten, wenn sich ein
+Credential-Wechsel vor dem ersten `change` nicht abbrechen lässt.
 
 **Eingetretene Schutzwirkung feststellen:** Ist an einer stillgelegten Bindung eine Schutzwirkung nicht bestätigt
 (LH-FA-18.b, „Mit Rest stilllegen“ Nr. 2 und „Neuaufbau“, Schritt 3), endet diese Exposition auch, wenn zwei Personen
@@ -2945,7 +2951,7 @@ IssueCall {
 LeaseCall {
   operationId: UUID, instance: InstanceView, secrets: SecretRef, class: Text, leaseId: Text, account: Text?, deadline: Instant
 }
-LeaseQuery = BY_OPERATION { operationId: UUID } 
+LeaseQuery = BY_OPERATION { operationId: UUID }
            | BY_LEASE { leaseId: Text, operationId: UUID, class: Text, account: Text? } | ALL
 IssueResult = ISSUED { leaseId: Text, account: Text?, expiresAt: Instant, value: SecretValue }
             | NOT_SENT { code: ErrorCode } | REJECTED { code: ErrorCode } | UNKNOWN { code: ErrorCode }
@@ -2981,6 +2987,29 @@ IssueDecl { class: Text, lateEffectBound: Duration? }
 - Das Testkit prüft mindestens: Absturz nach dem Absenden und Wiederfinden über `operationId`, kein zweites `issue`, ein
   Ende nicht nach `notAfter`, Ungültigkeit im Ziel bei `ENDED`, wiederholtes `revoke`, fehlende Lease ohne neue Ausgabe
   und ein markiertes Testsecret, das in keiner Ausgabe erscheint.
+
+### SPEC-063 — Zuordnung eines Workloads
+
+Setzt die einbettende Anwendung um. Der Vertrag gehört zur Schnittstelle für Anwendungen und liest allein.
+
+```text
+PamWorkloadAssignments { assignedPersons(tenantId: TenantId, workload: PrincipalRef): AssignmentResult }
+AssignmentResult = ASSIGNED { personIds: Set<Text> } | NOT_FOUND | UNREADABLE { code: ErrorCode }
+```
+
+- `ASSIGNED` nennt jede Person, die den Workload jetzt betreibt oder verändern kann oder an seine Zugangsdaten gelangt.
+  `personIds` sind Kennungen derselben Art wie `personId` in `ActingPerson` (`SPEC-034`).
+- `NOT_FOUND` heißt, dass die maßgebliche Quelle erreichbar ist und den Workload in diesem Mandanten sicher nicht mehr
+  führt. PAM behandelt die jetzige Zuordnung dann als leer; die an Übergaben festgehaltenen zählen weiter.
+- Jeder Zweifel ist `UNREADABLE`: eine nicht erreichbare oder unvollständige Quelle, ein Fehler, eine Zeitüberschreitung
+  oder eine veraltete Kopie. Dasselbe gilt, wenn der Vertrag eine Ausnahme wirft oder nicht eingebunden ist. Es gilt
+  dann „Zuordnung nicht lesbar“ (LH-FA-18.a).
+- PAM fragt bei jeder Prüfung neu und verwendet keine frühere Antwort. Ohne eingebundenen Vertrag bleibt die Komposition
+  betriebsbereit, gibt aber keinem Workload etwas heraus. Die Zuordnung gilt dann auf Dauer als nicht lesbar: Auch die
+  übrigen Handlungen, die PAM dabei ablehnt, sind an Ressourcen mit begünstigten Workloads nicht möglich, ebenso
+  Wechselregeln mit Verbrauchern. PAM meldet das bei jedem Start.
+
+**Grenze:** Ob die Anwendung alle Personen nennt, kann PAM nicht prüfen.
 
 ## 3. Defaults und Konstanten
 
@@ -3043,6 +3072,7 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-060` | `CREDENTIAL_ISSUE_UNRESOLVED` | Ausgang einer dynamischen Ausgabe ungeklärt (LH-FA-06.a) | Keine erneute Ausgabe; Klärung und Eskalation |
 | `SPEC-061` | `CREDENTIAL_IN_USE` | Ein anderer kann den Wert kennen (`EXCLUSIVE`) | Keine Herausgabe bis zum abgeschlossenen Wechsel |
 | `SPEC-062` | `CREDENTIAL_LEASE_MISSING` | Lease ist nicht mehr beobachtbar | Keine neue Ausgabe; Exposition bleibt, Eskalation |
+| `SPEC-064` | `WORKLOAD_ASSIGNMENT_UNREADABLE` | Zuordnung eines Workloads nicht lesbar (`SPEC-063`) und die Handlung kann Zugang ermöglichen oder verlängern (LH-FA-18.a) | Handlung abgewiesen; Meldung |
 
 ## 5. Metriken und Tracing-Felder
 
