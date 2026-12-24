@@ -107,7 +107,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind; Ablage für Ersatznachweise und Benachrichtigung im Notfall |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
@@ -173,7 +173,7 @@ System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Kla
 
 | ID | System | Rolle | Substituierbarkeit |
 |---|---|---|---|
-| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen; bindet Transportabsicherung, Zugangsdaten, Adapterquelle und Credential-Speicher ein; liefert den authentisierten Kontext | jede JVM-Anwendung |
+| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen; bindet Transportabsicherung, Zugangsdaten, Adapterquelle, Credential-Speicher, Ersatznachweis und Benachrichtigung ein; liefert den authentisierten Kontext | jede JVM-Anwendung |
 | `ARC-011` | BLF-Kern | Datenhaltung, Transaktion, Autorisierung, Audit, deklarative Regeln | nein, Voraussetzung |
 | `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand; Überschneidung aller Bindungen | nein, Voraussetzung jeder Bindung |
 | `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
@@ -389,6 +389,39 @@ sequenceDiagram
     end
 ```
 
+### Use-Case: LH-FA-09 — Notfallzugriff
+
+```mermaid
+sequenceDiagram
+    participant App as Anwendung
+    participant Access as Zugriffssteuerung
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Audit as Audit und Betriebssteuerung
+    participant Path as Bereitstellung, Credentials, Sitzungen
+    App->>Access: berechtigte Person löst für sich selbst aus, mit Begründung
+    Access->>Access: Notfallregel gilt, Weg bereit, Anmeldung genügt?
+    Access->>Bind: Bindung nutzbar, Bedingungen durchgesetzt?
+    Bind-->>Access: ja
+    Access->>Path: Voraussetzungen des Zugangs erfüllt?
+    Path-->>Access: ja
+    alt Audit nimmt an
+        Access->>Access: Auslösung, befristeten Grant und Audit-Ereignis unteilbar festhalten
+    else Audit fällt aus
+        Access->>Audit: Ersatznachweis verlangen
+        Audit->>App: Ersatznachweis ablegen
+        App-->>Audit: dauerhaft gespeichert
+        Audit-->>Access: gesichert
+        Access->>Access: Auslösung und befristeten Grant festhalten
+    end
+    Access->>App: Empfänger der Regel benachrichtigen
+    Access->>Path: Zugang auf dem gewöhnlichen Weg herstellen
+    Note over Access,Path: Ende durch Frist, Person oder Anordnung
+    Access->>Path: entziehen, herausgegebenes Credential wechseln
+    Path-->>Access: Ende belegt
+    Access->>Access: Weg prüfen, erst danach wieder bereit
+    App->>Access: unabhängige Person prüft die Auslösung nachträglich
+```
+
 ## 5. Fehlermodelle und Resilienz
 
 | Fehlerquelle | Behandlung | Sichtbar als |
@@ -410,6 +443,8 @@ sequenceDiagram
 | Adapter nicht erzeugbar oder anders als beschrieben | `ARC-005` und `ARC-012` rufen ihn nicht auf | Freigabesperre, Exposition |
 | Adapterquelle nicht lesbar | Lesen und Entzüge laufen bis zur Frist des Betreibers weiter, alles andere schreibt nicht | Freigabesperre, danach Exposition |
 | Zwingender Auditnachweis nicht speicherbar | `ARC-007` meldet; `ARC-003`, `ARC-004` und `ARC-006` beginnen nichts Neues, Entzüge laufen weiter | Nachweislücke, Eskalation |
+| Audit fällt während oder vor einem Notfall aus | `ARC-007` schreibt in die vorab freigegebene Ersatzablage und überträgt später; ohne sie beginnt oder bleibt kein Notfallzugang | Nachweislücke, Eskalation |
+| Zugang nach einem Notfall nicht nachweislich beendet | `ARC-003` hält jeden Notfallweg zu diesem Ziel gesperrt, `ARC-004` und `ARC-006` führen Entzug und Wechsel weiter | Weg nicht bereit, Exposition, Eskalation |
 | Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
 | Neustart | `ARC-004` und `ARC-006` nehmen offene Vorgänge kontrolliert auf | Vorgangsstatus |
 | Restore | `ARC-005` gleicht Bindungen und Sperren, `ARC-004` Grants und Entzüge, `ARC-006` Übergaben, Generationen und Sitzungen mit äußeren Nachweisen ab; Unbelegtes endet oder bleibt gesperrt; Erweiterungen warten auf die Freigabe durch eine weitere Person | Freigabesperre, gesperrte Vorgänge |
@@ -426,7 +461,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
-| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger |
+| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger, bei einem Notfall Benachrichtigungen und, wenn das Audit ausfällt, der Ersatznachweis |
 | `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials; nach innen der Wert eines dynamisch erzeugten Credentials |
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen, Zeitgrenzen und Transporteinstellungen bei jedem Start, nach einem Restore dessen Angabe, bei Bedarf erneut, und die Zuordnung der Zugänge nach dem Vergleich der Stände; im Betrieb hinterlegte SSH-Schlüssel der Ziele, Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
