@@ -369,7 +369,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 |---|---|---|---|
 | `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz |
 | `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen |
-| `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen und Angabe eines Restores bei jedem Start; im Betrieb Adapterfreigaben und Adaptersperren aus der Adapterquelle |
+| `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen, Zeitgrenzen und Angabe eines Restores bei jedem Start; im Betrieb Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
 | `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage auf, die BLF die schreibenden dauerhafter Sollzustände, der Adapter die eines Credential-Wechsels; Werte nur zum Aufruf |
