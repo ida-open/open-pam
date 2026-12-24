@@ -12,8 +12,9 @@ für den fachlichen Kern nicht nötig.
 Open PAM gehört zu IDA (Identity Driven Architecture).
 
 > **Stand: Spezifikationsphase. Es gibt noch keinen Code und kein Release.** Das Lastenheft liegt als Entwurf vor. Die
-> Spezifikation ist für die Einbindung, Aktualisierung und Ablösung von Adaptern ausgearbeitet, für die übrigen
-> Anforderungen noch nicht. Alle Fähigkeiten unten beschreiben das Ziel. Die Projektdokumente sind auf Deutsch verfasst.
+> Spezifikation ist für die Einbindung, Aktualisierung und Ablösung von Adaptern und für den Wechsel von Passwörtern und
+> Schlüsseln ausgearbeitet, für die übrigen Anforderungen noch nicht. Alle Fähigkeiten unten beschreiben das Ziel. Die
+> Projektdokumente sind auf Deutsch verfasst.
 
 ## Warum Open PAM?
 
@@ -72,8 +73,9 @@ Open PAM nicht zurückholen. Umfang und Grenzen legt das [Lastenheft](spec/laste
 
 - Das [Lastenheft](spec/lastenheft.md) ist ein Entwurf (Version 0.1.0) und nicht abgenommen. Offen sind unter anderem
   die Referenzwerte für Lasttests und die Aufbewahrungsfristen.
-- Die [Spezifikation](spec/specification.md) arbeitet `LH-FA-18` aus: wie Adapter eingebunden, aktualisiert und
-  abgelöst werden. Die übrigen Anforderungen fehlen dort noch.
+- Die [Spezifikation](spec/specification.md) arbeitet zwei Themen aus: wie Adapter eingebunden, aktualisiert und
+  abgelöst werden (`LH-FA-18`), und wie Passwörter und Schlüssel verwalteter Konten gewechselt werden (`LH-FA-07`). Die
+  übrigen Anforderungen fehlen dort noch.
 - Die [Architektur](spec/architecture.md) beschreibt Komponenten, Schichten, Abläufe und Fehlerverhalten.
 - Der Modulschnitt liegt als [Vorschlag](docs/plan/adr/0001-modulschnitt.md) vor; angenommen ist noch keine
   Architekturentscheidung.

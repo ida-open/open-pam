@@ -11,8 +11,9 @@ library for Kotlin/JVM applications; the domain core needs no separate server.
 Open PAM is part of IDA (Identity Driven Architecture).
 
 > **Status: specification phase. There is no code and no release yet.** The requirements specification exists as a
-> draft. The technical specification covers how adapters are integrated, updated and replaced, but not yet the other
-> requirements. All capabilities below describe the goal. Project documents are written in German.
+> draft. The technical specification covers how adapters are integrated, updated and replaced and how passwords and
+> keys are rotated, but not yet the other requirements. All capabilities below describe the goal. Project documents are
+> written in German.
 
 ## Why Open PAM?
 
@@ -70,8 +71,9 @@ defined in the [requirements specification](spec/lastenheft.md).
 
 - The [requirements specification](spec/lastenheft.md) is a draft (version 0.1.0) and has not been accepted. Open
   points include the reference values for load tests and the retention periods.
-- The [technical specification](spec/specification.md) works out `LH-FA-18`: how adapters are integrated, updated and
-  replaced. The other requirements are still missing there.
+- The [technical specification](spec/specification.md) works out two topics: how adapters are integrated, updated
+  and replaced (`LH-FA-18`), and how passwords and keys of managed accounts are rotated (`LH-FA-07`). The other
+  requirements are still missing there.
 - The [architecture view](spec/architecture.md) describes components, layers, sequences and failure behaviour.
 - The module structure exists as a [proposal](docs/plan/adr/0001-modulschnitt.md); no architecture decision has been
   accepted yet.
