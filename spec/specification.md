@@ -269,9 +269,10 @@ soll, ist dann verbleibende Exposition und wird eskaliert.
 - **Wer einem Verbraucher zugeordnet ist,** liest PAM beim Freigeben und Zurückziehen mit dessen `principal` über die
   Anwendung (`SPEC-063`). Ist die Zuordnung nicht lesbar, lehnt PAM beides ab (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Ist
   der Verbraucher unbekannt, lehnt es nur das Freigeben ab (`WORKLOAD_UNKNOWN`).
-- **Zurückziehen** verlangt ebenfalls zwei verschiedene Personen mit derselben Abgrenzung, denn danach wechselt PAM auch
-  bei Verdacht nicht mehr. Beide sehen das, jeden offenen Anlass und wer den geltenden Wert kennen kann. Solange ein
-  Vorgang offen ist, ist es unzulässig.
+- **Zurückziehen** verlangt ebenfalls zwei verschiedene Personen mit derselben Abgrenzung; auslösende Personen einer
+  Notfallregel dafür dürfen es auch nicht vorlegen (LH-FA-09.a, „Andere Regeln“). Zwei sind nötig, denn danach wechselt
+  PAM auch bei Verdacht nicht mehr. Beide sehen das, jeden offenen Anlass und wer den geltenden Wert kennen kann.
+  Solange ein Vorgang offen ist, ist es unzulässig.
 
 **Aufnahme eines Kontos:** PAM liest die stabile Kennung des Kontos über den Adapter (`identify`) und hält sie fest. Für
 ein Konto mit BLF-Anteil geschieht das nach verifizierter Anlage oder abgeschlossener Übernahme. Ein vorhandenes Konto
@@ -539,7 +540,7 @@ ab dessen Entstehen, falls das früher ist. PAM meldet `CREDENTIAL_ROTATION_OVER
 | Handlung | Personen | Begünstigte |
 |---|---|---|
 | Wechselregel freigeben, auch mit Aufnahme eines vorhandenen Kontos ohne BLF-Anteil | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso, wer einem Verbraucher zugeordnet ist, und auslösende Personen einer Notfallregel dafür |
-| Wechselregel zurückziehen | zwei verschiedene | wie beim Freigeben |
+| Wechselregel zurückziehen | zwei verschiedene | wie beim Freigeben; auslösende Personen einer Notfallregel dafür dürfen es auch nicht vorlegen |
 | Verdacht melden | eine | zulässig |
 | Vorgang vor dem ersten `change` abbrechen | eine | ausgeschlossen, denn der alte Wert gilt weiter |
 | `change` mit derselben Generation fortsetzen | eine | zulässig |
@@ -808,24 +809,27 @@ bei einer Sitzung deren Zielkonto. Mehrere Wege können dasselbe Ziel haben, etw
 - **Nach jeder Nutzung wird aufgeräumt.** Bis das bestätigt ist, ist der Weg nicht wieder bereit.
 
 **Notfallregel:** Freigeben verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die freigebende
-ist weder in der Regel als auslösende Person genannt noch an der Ressource begünstigt („Fehlen im Ziel feststellen“,
-LH-FA-18.a); sonst ist das `FOUR_EYES_VIOLATION`. Beide sehen, wovon der Weg abhängt und welche anderen Regeln für
-denselben Zugang gelten. Zurückziehen darf eine Person allein, denn es beendet nur neue Auslösungen; PAM meldet es
-sofort allen, die die Regel als zu benachrichtigen nennt. Solange an einem Notfallziel eine Auslösung offen ist, gibt
-PAM für dieses Ziel keine Notfallregel frei, außer bei einer gemeldeten externen Nutzung. Die auslösende Person darf bis
-zur Prüfung der Auslösung für das Ziel keine vorlegen oder freigeben.
+ist weder in der vorgelegten Fassung noch in einer geltenden Notfallregel für dasselbe Notfallziel als auslösende Person
+genannt, auch nicht in der bisherigen Fassung derselben Regel, und an der Ressource nicht begünstigt („Fehlen im Ziel
+feststellen“, LH-FA-18.a); sonst ist das `FOUR_EYES_VIOLATION`. Prüfung und Freigabe sind je Notfallziel eine unteilbare
+Einheit, auch gegenüber den Regeln unter „Andere Regeln“; von zwei gleichzeitigen Freigaben sieht die zweite die erste.
+Beide Personen sehen, wovon der Weg abhängt und welche anderen Regeln für denselben Zugang gelten. Zurückziehen darf
+eine Person allein, denn es beendet nur neue Auslösungen; PAM meldet es sofort allen, die die Regel als zu
+benachrichtigen nennt. Solange an einem Notfallziel eine Auslösung offen ist, gibt PAM für dieses Ziel keine
+Notfallregel frei, außer bei einer gemeldeten externen Nutzung. Die auslösende Person darf bis zur Prüfung der Auslösung
+für das Ziel keine vorlegen oder freigeben.
 
 Freigeben setzt voraus, dass der Zugang selbst möglich ist: Die Herausgabe-, Sitzungs- und Wechselregel, die er braucht,
 gilt, oder das bereitzustellende Recht ist nach LH-FA-18.a freigebbar. Entfällt das später, meldet und eskaliert PAM es
 (`EMERGENCY_TEST_FAILED`).
 
 **Andere Regeln:** Wen eine geltende Notfallregel als auslösende Person nennt, gibt für dasselbe Notfallziel keine
-Herausgabe-, Sitzungs- oder Wechselregel frei, auch nicht das Zurückziehen einer Wechselregel; vorlegen darf die Person
-sie. Dasselbe gilt, solange eine Auslösung der Person an diesem Ziel nicht geprüft ist, auch wenn die Regel
-zurückgezogen ist oder eine neue Fassung die Person nicht mehr nennt. Eine Sitzungsregel ist betroffen, wenn das
-Notfallziel zu ihren Zielkonten gehört. Erfasst eine Regel mehrere Konten, Rollen oder eine ganze Klasse, genügt ein
-betroffenes Ziel. Hat eine auslösende Person eine solche Regel schon früher freigegeben, zeigt PAM das beim Freigeben
-der Notfallregel an.
+Herausgabe-, Sitzungs- oder Wechselregel frei; vorlegen darf die Person sie. Am Zurückziehen einer Wechselregel wirkt
+sie nicht mit, auch nicht als vorlegende. Dasselbe gilt, solange eine Auslösung der Person an diesem Ziel nicht geprüft
+ist, auch wenn die Regel zurückgezogen ist oder eine neue Fassung die Person nicht mehr nennt. Eine Sitzungsregel ist
+betroffen, wenn das Notfallziel zu ihren Zielkonten gehört. Erfasst eine Regel mehrere Konten, Rollen oder eine ganze
+Klasse, genügt ein betroffenes Ziel. Hat eine auslösende Person eine solche Regel schon früher freigegeben, zeigt PAM
+das beim Freigeben der Notfallregel an.
 
 **Abhängigkeiten:** Die Regel nennt jedes System, ohne das der Weg nicht funktioniert, etwa Anmeldung,
 Credential-Dienst, Vermittler, BLF oder Ziel, und was bei dessen Ausfall gilt. Ein Weg, dessen Recht die BLF erst
@@ -945,15 +949,15 @@ gleicht jedes Notfallziel ab:
 2. **Auslösungen.** PAM bildet solche der verlorenen Zeit aus dem Audit außerhalb des Restore-Bereichs und dem
    Ersatznachweis nach und schließt sie wie oben ab, auch mit der nachträglichen Prüfung.
 3. **Bereitschaft.** Belegen die Nachweise lückenlos, dass das Ziel nicht genutzt wurde, ist es `FREE`. Sonst gilt es
-   als genutzt, und PAM räumt auf, auch mit dem Wechsel eines verwalteten Credentials. Danach folgt die Prüfung des
-   Wegs.
+   als genutzt, und PAM räumt auf, auch mit dem Wechsel eines verwalteten Credentials. In beiden Fällen setzt der
+   Abschluss des Abgleichs `freeSince` neu, und danach folgt die Prüfung des Wegs.
 
 **Personen:** Jede Handlung verlangt eine eigene Berechtigung. Für nicht lesbare Zuordnungen gilt „Zuordnung nicht
 lesbar“ (LH-FA-18.a); das Freigeben einer Notfallregel kann Zugang ermöglichen.
 
 | Handlung | Personen | Begünstigte |
 |---|---|---|
-| Notfallregel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso die in ihr genannten auslösenden Personen |
+| Notfallregel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso die auslösenden Personen der vorgelegten Fassung und jeder geltenden Notfallregel für dasselbe Ziel, auch der bisherigen Fassung |
 | Notfallregel zurückziehen | eine | zulässig |
 | Notfall auslösen | eine in der Regel genannte, für sich selbst | – |
 | Notfall vorzeitig beenden | eine | zulässig |
@@ -3728,7 +3732,8 @@ Suspension { personId: Text, useId: UUID, since: Instant }
   `UNMANAGED_ACCOUNT` gilt nur für andere.
 - `openUses` nennt jede offene Auslösung, die auf das Ziel wirkt (`SPEC-078`); mehr als eine entsteht nur durch
   gemeldete externe Nutzungen oder einen Restore. `FREE` verlangt, dass die Liste leer ist. `freeSince` ist der
-  Zeitpunkt, zu dem das Ziel zuletzt `FREE` wurde, beim ersten Anlegen der des Datensatzes.
+  Zeitpunkt, zu dem das Ziel zuletzt `FREE` wurde, beim ersten Anlegen der des Datensatzes. `at` in `PathTest` ist der
+  Beginn der Prüfung.
 - `suspensions` setzt allein PAM nach `NOT_JUSTIFIED`, mit dem Zeitpunkt der Entscheidung als `since`. Eine Sperre
   schließt die Person bei jeder Regel aus, deren `proposedAt` nicht nach `since` liegt. Einträge werden nie entfernt.
 - Der Datensatz bleibt bestehen, auch wenn keine Regel mehr für das Ziel gilt.
