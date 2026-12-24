@@ -142,7 +142,8 @@ Für alle Schichten gilt (`LH-QA-06`):
   einen geprüften Adapter bindet es in die BLF ein, erzeugt wird er erst nach der Zulassung. Den Auftragszustand liest
   `ARC-008` selbst, weil die BLF ihn nicht meldet.
 - Eine Übernahme gibt `ARC-016` frei. `ARC-008` ruft sie auf und nimmt ihre Aufträge nur an, soweit
-  die Freigabe von `ARC-016` sie deckt; ein anderer Weg zur Übernahme besteht nicht.
+  die Freigabe von `ARC-016` sie deckt; ein anderer Weg zur Übernahme besteht nicht. Welche Aufträge zu ihr
+  gehören, sagt die BLF; jeden anderen prüft `ARC-008` wie ohne Übernahme.
 - Fähigkeiten und ihre Verwendung (`SPEC-003`, `SPEC-006`) sind Datentypen von `ARC-002`; `ARC-001` nutzt dieselben.
 - Eigene Datensätze eines Mandanten hält der Kern allein über den Arbeitsbereich für externe Module aus `blf-api`
   (`open-iam:SPEC-446` Nr. 7); dieselbe Transaktion trägt die Aufzeichnung des Sollzustands. Daten der ganzen
@@ -309,6 +310,7 @@ sequenceDiagram
 | Kennung einer Ressource im Ziel verloren | `ARC-012` schreibt nicht; `ARC-016` meldet und zeigt einer berechtigten Person den erwarteten Wert | Exposition, Eskalation |
 | Adapter unverträglich | `ARC-005` bindet ihn nicht ein; die Installation startet | Code der Adapterprüfung, Freigabesperre, offene Entzüge als Exposition |
 | Adapter gesperrt oder nicht freigegeben | `ARC-005` und `ARC-012` rufen ihn nicht auf, auch nicht für Entzüge; nach dem Aufheben läuft die Arbeit weiter | Freigabesperre, Kennung der Sperre, Exposition |
+| Adapter kehrt nicht zurück, Nachfolge hilft nicht oder ist nicht gewollt | `ARC-005` legt die Bindung mit offenem Rest still, wenn zwei nicht begünstigte Personen ihn bestätigen; `ARC-004` führt aufgegebene Entzüge weiter | Exposition, Eskalation, belegter Bereich |
 | Adapter nicht erzeugbar oder anders als beschrieben | `ARC-005` und `ARC-012` rufen ihn nicht auf | Freigabesperre, Exposition |
 | Adapterquelle nicht lesbar | Lesen und Entzüge laufen bis zur Frist des Betreibers weiter, alles andere schreibt nicht | Freigabesperre, danach Exposition |
 | Zwingender Auditnachweis nicht speicherbar | `ARC-007` meldet; `ARC-003`, `ARC-004` und `ARC-006` beginnen nichts Neues, Entzüge laufen weiter | Nachweislücke, Eskalation |
