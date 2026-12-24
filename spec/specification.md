@@ -1349,8 +1349,9 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    Revisionsstand und die Zuordnung der Klassen, Felder und Schlüssel. Wer freigibt, bekommt sie vollständig angezeigt.
    Eigene Zeitgrenzen und Transporteinstellungen der alten Bindung gelten für die neue nicht: Der Betreiber trägt sie
    vorher unter der neuen `bindingId` ein und startet neu, sonst gelten die allgemeinen Werte (`SPEC-005`). PAM meldet
-   beim Vorlegen, wenn die Werte beider Bindungen verschieden sind. Die alte Bindung führt Entzüge bis zur Freigabe
-   weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
+   beim Vorlegen, wenn die Werte beider Bindungen verschieden sind. Eine Lockerung meldet PAM dabei allein nach
+   „Lockerung melden“ (`SPEC-005`), jeden anderen Unterschied weiter hier. Die alte Bindung führt Entzüge bis zur
+   Freigabe weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
 3. **Prüfen und freigeben** nach LH-FA-18.a, Schritte 5 und 6. Die BLF verlangt zusätzlich den bestandenen Fall
    `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
    PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
@@ -1406,10 +1407,13 @@ Entzüge werden dabei aufgegeben, und Rechte können im Ziel stehen bleiben. Des
         der BLF auf Dauer als ausführbar gilt. War der nicht bestätigte Wert enger, hält PAM das wie eine nicht
         bestätigte Schutzwirkung fest.
      3. PAM beendet jeden Grant, jeden Grundbedarf und jede Schutzmaßnahme der Bindung. Neue Entzüge, die dabei
-        entstehen, laufen noch. Wird eine vorher nicht gesicherte Verbindung vor der Sperre wieder gesichert, erfasst
-        PAM Grundbedarf und Schutzmaßnahmen neu und beginnt Nr. 2 von vorn. Wieder gesichert ist sie, wenn kein Auftrag
-        der Bindung mehr mit `TRANSPORT_NOT_SECURED` wartet. Was PAM als nicht bestätigt festgehalten hat, bleibt dabei
-        stehen, bis es bestätigt ist.
+        entstehen, laufen noch. Steht danach und vor der Sperre an einer Ressource ein Auftrag, der ein Begrenzungsfeld
+        entfernt, in `HELD` (`kind` ist `EXTENDING`, `demands` ist leer), etwa weil die Verbindung wieder gesichert ist,
+        und hatte sie einen Grundbedarf, erfasst PAM ihn mit dem zuletzt verlangten Wert neu. PAM wartet, bis dieser
+        Wert bestätigt ist oder sein Auftrag in `QUARANTINED` oder `HELD` steht oder auf die Transportabsicherung
+        wartet, und führt dann für diese Ressource Schritt 2 und diesen Schritt noch einmal aus, je Stilllegung und
+        Ressource höchstens einmal. Ohne Grundbedarf gilt die Grenze unten. Schutzmaßnahmen erfasst PAM dabei nicht neu.
+        Was PAM als nicht bestätigt festgehalten hat, bleibt dabei stehen, bis es bestätigt ist.
      4. PAM sperrt erst, wenn jeder Entzug verifiziert oder nicht mehr ausführbar ist, denn unter der Sperre scheitert
         ein neuer Auftrag nicht mehr an seinem Hindernis und gälte auf Dauer als ausführbar. Ist nichts mehr offen und
         jede festgehaltene Wirkung bestätigt, gilt statt der Sperre „Neuaufbau“, Schritt 3.
@@ -1424,7 +1428,9 @@ Entzüge werden dabei aufgegeben, und Rechte können im Ziel stehen bleiben. Des
    Begünstigten, jede offene Abweichung (`SPEC-030`), jeden ungeklärten Aufruf und wie viele davon keine Frist haben
    (`unboundedCalls`), die offenen Vorgänge des Wegs `PAM`, die endenden Schutzmaßnahmen samt ihren nicht bestätigten
    Wirkungen und den Grund, warum der Adapter nicht arbeiten kann oder ein Entzug nicht ausführbar ist, bei
-   `TRANSPORT_NOT_SECURED` aus den Aufträgen. Kann PAM das nicht vollständig zeigen, nimmt es keine Bestätigung an.
+   `TRANSPORT_NOT_SECURED` aus den Aufträgen. Gelingt die Lesung der Umgebung, obwohl eine Schutzwirkung nicht bestätigt
+   ist, weist PAM darauf hin, dass sie nach einem Abbruch noch durchgesetzt werden kann. Kann PAM den Rest nicht
+   vollständig zeigen, nimmt es keine Bestätigung an.
 4. **Bestätigen.** Zwei verschiedene Personen mit der Berechtigung `BINDING_ABANDON` bestätigen nacheinander denselben
    Rest (`SPEC-041`). Wer nach „Fehlen im Ziel feststellen“ (LH-FA-18.a) an einer Ressource oder einem Vorgang des Rests
    begünstigt ist, darf es nicht, denn der eigene Zugang kann dabei bestehen bleiben; auch die dortige Regel für einen
@@ -1675,7 +1681,8 @@ PamTargetSystem { targetSystemId: Text, endpoint: Text, environment: Map<Text, E
 AdapterInstance {
   tenantId: TenantId, adapterInstanceId: Text, connectorId: Text, targetSystemId: Text, endpoint: Text,
   configurations: Map<Text, Bytes>, currentDigest: Text, suspended: Boolean,
-  environment: Map<Text, EnvironmentReading>, bindingReadings: List<BindingReading>
+  environment: Map<Text, EnvironmentReading>, bindingReadings: List<BindingReading>,
+  transportViews: List<TransportView>
 }
 SecretAssignment {
   tenantId: TenantId, adapterInstanceId: Text, secrets: SecretRef, probeSecrets: SecretRef, revision: Long,
@@ -1683,6 +1690,10 @@ SecretAssignment {
 }
 EnvironmentReading { values: Map<Text, Text>, readAt: Instant }
 BindingReading { bindingId: Text, readable: Boolean, code: ErrorCode?, readAt: Instant }
+TransportView {
+  bindingId: Text, rsaMinBits: Int, certPkcs1: ALLOW | DENY, revocationCheck: REQUIRE | OFF, trustAnchors: Set<Text>?,
+  sshAlgorithms: Set<Text>, sshPasswordLogin: Boolean, sshKeys: Set<Text>, recordedAt: Instant
+}
 InstanceView {
   tenantId: TenantId, adapterInstanceId: Text, endpoint: Text, configuration: Map<Text, TypedValue>,
   timeouts: ConnectorTimeouts, transport: TransportSecurity, ssh: SshSecurity
@@ -1798,7 +1809,8 @@ AdapterInstanceLookup {
     Plattform. Die globalen Werte nimmt PAM aus dem Bericht der Initialisierung der BLF (`tlsDeviations` mit dem
     Geltungsbereich `global`), den die Komposition ihm nach jedem Start übergibt. Ein Wert, der darin fehlt, ist die
     Voreinstellung der eingebundenen BLF-Version (`open-iam:SPEC-276`, `open-iam:SPEC-277`, `open-iam:SPEC-293`). Vor
-    der Übergabe beginnt PAM keinen eigenen Aufruf an ein Ziel und meldet, dass der Bericht fehlt.
+    der Übergabe legt PAM keine Bindung an, beginnt keinen eigenen Aufruf an ein Ziel und meldet, dass der Bericht
+    fehlt.
   - **Adapter:** Er baut jede Verbindung allein mit der Einstellung des laufenden Aufrufs auf, der Connector mit der aus
     `TargetSession`, der übrige Adapter mit der aus `InstanceView`. Er lockert sie nicht, nutzt keine andere Quelle für
     Schlüssel und verwendet eine Verbindung nie für eine andere Bindung oder eine andere Einstellung. Zugangsdaten
@@ -1835,6 +1847,32 @@ AdapterInstanceLookup {
     auditiert und berichtet sie (`SECURITY_POLICY_RELAXED`, `tlsDeviations`, `sshDeviations`); für einen Adapter ohne
     Connector schreibt PAM das Ereignis je Bindung, bevor es dessen Einstellung verwendet. PAM zeigt sie beiden Personen
     eines Freigabeantrags. Zum Inhalt des Antrags gehören sie nicht und gehen in keinen Prüfwert ein.
+  - **Lockerung melden:** `transportViews` hält je nicht stillgelegter Bindung die zuletzt wirksame Einstellung, Anker
+    und SSH-Schlüssel als Fingerabdruck, diese mit Gegenstelle und der Angabe, ob Schlüssel oder ausstellende Stelle.
+    PAM vergleicht sie nach jedem Start, sobald der Bericht der Initialisierung vorliegt, und bei jeder Übergabe von
+    `sshEndpoints` mit den neuen Werten. Ist eine Bindung dadurch lockerer abgesichert, meldet PAM es sofort jeder
+    Person, die sie freigeben darf (`BINDING_APPROVE`), und auditiert es. Der Betrieb läuft weiter, und eine Bestätigung
+    ist nicht nötig.
+    - **Lockerer** ist: eine kleinere `rsaMinBits`, `ALLOW` statt `DENY`, `OFF` statt `REQUIRE`, ein neuer Anker, der
+      Trust Store der Plattform statt eigener Anker (`trustAnchors` leer), ein neues Verfahren oder die Anmeldung mit
+      Passwort über SSH und ein neuer SSH-Schlüssel oder eine neue ausstellende Stelle. Das gilt auch, wenn sich ein
+      globaler Wert oder eine Voreinstellung der BLF geändert hat.
+    - **Inhalt:** Bindung, alter und neuer Wert, bei Ankern der Fingerabdruck, bei SSH-Einträgen Fingerabdruck,
+      Gegenstelle und Art (Schlüssel oder ausstellende Stelle), bei einer Abweichung ihre Begründung. Neue Werte, die
+      nicht lockern, hält PAM ohne Meldung fest.
+    - **Reihenfolge:** PAM hält den neuen Stand in derselben Transaktion fest, in der es die Meldung dauerhaft vormerkt;
+      ein Absturz verliert sie deshalb nicht. Diese Transaktion sperrt den Stand der Bindung und liest ihn erst dann,
+      damit mehrere Instanzen dieselbe Lockerung nur einmal melden. Den ersten Stand hält PAM in der Transaktion fest,
+      in der es die Bindung anlegt; ihn zeigt der Freigabeantrag. Eine Nachfolgerin wird mit der abgelösten Bindung
+      verglichen, sobald sie vorgelegt ist.
+    - **Adapter nicht eingebunden oder abgewiesen:** Der Stand seiner Bindungen bleibt stehen. PAM vergleicht erst, wenn
+      er wieder eingebunden ist.
+    - **Nach einem Restore** entfallen die SSH-Schlüssel auch in `transportViews`. Bei der erneuten Übergabe gelten
+      deshalb alle als neu; PAM meldet sie je Adapterinstanz zusammengefasst und nennt den Restore als Anlass. So fällt
+      auch ein Schlüssel auf, der vorher schon entfernt war.
+    - **Grenze:** SSH-Schlüssel, die der Betreiber allein in der Zuordnung der BLF ändert, sieht PAM nicht; die BLF
+      auditiert die Übergabe (`OPERATOR_BINDING_CHANGE`), nennt darin aber keinen Schlüssel. Auch ein geänderter Inhalt
+      des Trust Store der Plattform bleibt unbemerkt.
   - **Nachweis:** Ein Connector mit TLS besteht `PTC-CT-29`, einer mit SSH `PTC-CT-30`. Fehlt der bestandene Fall für
     eine Art der Verbindung, die der Adapter nutzt, besteht die Bindung die Eignungsprüfung nicht
     (`CAPABILITY_NOT_EVIDENCED`). Für die Umgebungsabfrage, die Vorschauabfrage und die Verträge des Wegs `PAM` prüft
