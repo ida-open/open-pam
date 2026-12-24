@@ -991,8 +991,8 @@ der Betreiber es im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfü
 unterscheidet und Namen neu vergibt, lässt keine Übernahme zu.
 
 **Restore:** Der Betreiber gibt jeden Restore bei der Initialisierung an (`RestoreNotice`, `open-iam:SPEC-428`). Die BLF
-hält dann erweiternde Aufträge zurück; einschränkende laufen (`open-iam:SPEC-680`). PAM setzt `RESTORE_UNVERIFIED` an
-jeder Bindung und beginnt auf dem Weg `PAM` nichts außer Entzügen.
+hält dann erweiternde Aufträge zurück; einschränkende laufen (`open-iam:SPEC-680`), sobald die Zugänge wieder zugeordnet
+sind (Nr. 1). PAM setzt `RESTORE_UNVERIFIED` an jeder Bindung und beginnt auf dem Weg `PAM` nichts außer Entzügen.
 
 **Welche Mandanten:** Die BLF nennt PAM die wiederhergestellten Mandanten (`restoredTenants` in `applyRestore`,
 `open-iam:SPEC-428` Nr. 1); PAM leitet die Menge nicht selbst ab. Allein bei ihnen macht PAM Anträge hinfällig, beendet
@@ -1007,17 +1007,68 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
    gelten deshalb nach dem Restore unverändert. Ist sie doch zurückgesetzt oder ist das unklar, gibt der Betreiber sie
    erst wieder zum Lesen frei, wenn eine berechtigte Person sie gegen andere Nachweise abgeglichen und eine andere das
    bestätigt hat; bis dahin gilt sie als nicht lesbar. Der Betreiber bindet keine ältere Version eines Adapters ein, als
-   zuvor lief (`open-iam:SPEC-675` Nr. 3 c)). Jeder Start bis zur Freigabe der Restore-Sperre (Nr. 5) gibt denselben
-   Restore mit derselben `restoreId` an; nur dann berücksichtigt die BLF nachgelieferte Nachweise (dort Nr. 3 b)). Der
-   laufende Abgleich und schon beendete Sperren bleiben dabei bestehen. Der Betreiber entfernt die Angabe erst, wenn die
-   Restore-Sperre jedes Mandanten freigegeben ist, jede Instanz `READY` ist und kein Prüfpunkt des Audits mehr aussteht
-   (`open-iam:SPEC-428` Nr. 6). Solange sie besteht, signiert die BLF einen gelöschten Prüfpunkt dieses Restores erneut;
-   danach entfernt der Betreiber sie deshalb ohne Verzug. Der Betreiber übergibt alle vorhandenen Nachweise `PTC-CT-08`
-   möglichst schon beim ersten Start.
+   zuvor lief (`open-iam:SPEC-675` Nr. 3 c)).
+
+   **Angabe des Restores.** Der Betreiber gibt den Restore beim ersten Start an und übergibt dabei möglichst alle
+   vorhandenen Nachweise `PTC-CT-08`. Er entfernt die Angabe, sobald jede Instanz `READY` ist und kein Prüfpunkt des
+   Audits mehr aussteht (`open-iam:SPEC-428` Nr. 6). Auf die Freigabe der Restore-Sperre wartet er nicht: Jeder Start
+   mit der Angabe setzt in seither angelegten Mandanten einmal die Sperren und signiert einen gelöschten Prüfpunkt
+   dieses Restores erneut. Fehlte ein Nachweis, startet er mit der unveränderten Angabe des letzten Restores und dem
+   Nachweis noch einmal, auch nach Starts ohne sie, und entfernt sie danach wieder. Vorher prüft er die Audit-Kette mit
+   der letzten bekannten Nummer, weil der Start einen gelöschten Prüfpunkt verdeckt. Der erneute Start ergänzt die
+   festgehaltenen Stände, solange die Restore-Sperre des Mandanten für PAM nicht freigegeben ist (`open-iam:SPEC-675`
+   Nr. 3 b)); der laufende Abgleich und schon beendete Sperren bleiben bestehen.
+
+   **Erst vergleichen, dann Zugänge zuordnen.** Das gilt für jede Bindung mit BLF-Anteil in einem wiederhergestellten
+   Mandanten, die der wiederhergestellte Stand als nicht stillgelegt führt. Nach einem Restore gilt in der BLF keine
+   Zuordnung von Zugangsdaten, bis die Anwendung sie wieder übergibt (`open-iam:SPEC-357` Nr. 3); so lange ruft sie das
+   Ziel nicht auf.
+   - **Zurückhalten:** Schon vor dem ersten Start mit der Angabe nimmt der Betreiber allein die Zuordnungen
+     `DOMAIN_TARGET` der Fachdomäne `pam` für diese Bindungen aus der Liste, die die Anwendung übergibt, auch bei Starts
+     dazwischen. Weiß er vorher nicht, welche das sind, hält er alle der Fachdomäne `pam` zurück und nimmt die übrigen
+     nach dem Start sofort wieder auf. Zuordnungen anderer Fachdomänen bleiben darin, damit deren Entzüge laufen.
+   - **Vergleichen:** Eine berechtigte, nicht begünstigte Person vergleicht je Bindung die Stände im Logeintrag der BLF
+     mit der Aufzeichnung außerhalb des Restore-Bereichs. Diese nennt je Freigabe Bindung, bei einer Nachfolge auch die
+     abgelöste und ob sich Klassennamen oder Schlüssel geändert haben, Adapterkennung, Adapterversion, `configDigest`
+     und Zeitpunkt, dazu Beginn, Ende und `restoreId` jedes `hiddenObjectsPossible` (`SPEC-006`). Reicht sie nicht bis
+     zur Sicherung zurück, gilt sie als fehlend. Ein Stand ist hier das Paar aus Adapterkennung und `configDigest`; eine
+     andere Adapterversion allein ist kein anderer. Zu vergleichen sind allein der Stand, den die Sicherung als
+     freigegeben führt, jeder danach für diese Bindung oder für eine, die sie unmittelbar oder über mehrere Nachfolgen
+     abgelöst hat, freigegebene und jeder aus einem früheren Restore, der noch offen war. Hat eine dieser Nachfolgen
+     Klassennamen oder Schlüssel geändert, muss der Logeintrag das Kennzeichen als unbestimmt nennen; sonst fehlt der
+     Nachweis dieser Ablösung, und es gilt dasselbe wie bei einem fehlenden Stand, auch wenn jedes Paar genannt ist.
+     Ältere nennt der Logeintrag nicht; sie sind durch den Nachweis bei ihrer Ablösung gedeckt. „Begünstigt“ gilt wie
+     unter „Fehlen im Ziel feststellen“, bezogen auf jede Ressource der Bindung. PAM hält den Vergleich fest
+     (`SPEC-052`) und setzt mit ihm, gleich mit welchem Ergebnis, ein verlorenes `hiddenObjectsPossible` wieder, das
+     nach der Aufzeichnung noch stand, auch von einer verlorenen Nachfolge an der wieder geltenden Bindung; dann nimmt
+     der Betreiber die Zuordnung der Bindung wieder auf.
+   - **Fehlt ein Stand,** liefert der Betreiber zuerst den Nachweis wie oben nach, und die Person vergleicht erneut.
+   - **Gibt es keinen Nachweis oder keine Aufzeichnung,** hält die Person das fest, und der Betreiber ordnet trotzdem
+     zu, damit die Entzüge laufen. PAM setzt an der Bindung `hiddenObjectsPossible` (`SPEC-006`). Solange es steht,
+     führt PAM jeden Entzug der BLF dort als verbleibende Exposition, auch wenn die BLF ihn bestätigt, bis „Fehlen im
+     Ziel feststellen“ erfüllt ist.
+   - **Ist das Kennzeichen der BLF unbestimmt,** hält die Person das fest, und es wird sofort zugeordnet: Die Bindung
+     wartet ohnehin (Nr. 4), und kein Entzug gilt vorher als bestätigt.
+   - **Grund:** Entzüge laufen trotz der Restore-Sperre. Fehlt ein Stand, kann einer als bestätigt gelten, obwohl das
+     Ziel noch ein Objekt trägt, das der geltende Stand nicht findet. Ein später gelieferter Nachweis öffnet ihn nicht
+     wieder, und der Bericht der Initialisierung zeigt den fehlenden Stand nicht.
+   - **Bis zur Zuordnung** warten auch die Entzüge der BLF an dieser Bindung; PAM führt sie als verbleibende Exposition
+     und eskaliert sie.
+   - **Zu früh zugeordnet:** Verhindern kann PAM das nicht. Sieht es an einer solchen Bindung ohne festgehaltenen
+     Vergleich eine Zugangskennung (`accessId`), meldet es das, und der Betreiber entfernt die Zuordnung über
+     `removedBindingIds` (`open-iam:SPEC-357` Nr. 2), bis verglichen ist; lässt er sie nur weg, weist die BLF die ganze
+     Liste ab. Zeigt ein Vergleich einen fehlenden Stand oder eine Nachfolge ohne Nachweis, setzt er
+     `hiddenObjectsPossible` wieder oder fehlt die Aufzeichnung, führt PAM jeden Entzug der BLF an dieser Bindung, der
+     seit dem ersten Start mit der Angabe dieses Restores bestätigt wurde, wieder als verbleibende Exposition, bis
+     „Fehlen im Ziel feststellen“ erfüllt ist. Wann zugeordnet wurde, kennt PAM nicht. Kein späterer Vergleich beendet
+     eine solche Exposition; er gilt nur für Entzüge, die danach bestätigt werden.
+   - **Grenze:** Ist jede berechtigte Person begünstigt, kann niemand vergleichen. Dann wartet die Zuordnung, und PAM
+     eskaliert, bis eine andere Person berechtigt ist.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
    Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Übernahmen, aufgegebene Zuordnungen,
-   Stilllegungen mit Rest und Feststellungen (`SPEC-039`, `SPEC-041`) des wiederhergestellten Stands vor. Sie gleichen
-   sie gegen Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
+   Stilllegungen mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche früherer Restores samt
+   `hiddenObjectsPossible` (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise
+   außerhalb des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
 3. Eine verlorene Sperre wird wieder gesetzt, außer sie diente allein einer verlorenen Stilllegung mit Rest; eine
    Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht belegt ist, behält `RESTORE_UNVERIFIED`, bis eine
    andere Person einen nachgereichten Beleg bestätigt. Jeder offene Freigabeantrag des wiederhergestellten Stands ist
@@ -1040,23 +1091,33 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
    Feststellung wird neu getroffen; bis dahin besteht die Exposition. Ein anderer Vorgang ohne Nachweis bleibt gesperrt.
 4. Kennt die BLF nach dem Restore andere Stände von Adapter und Konfiguration, auch solche, die erst nach der Sicherung
    galten, und ist nicht belegt, dass der geltende Stand deren Objekte liest, **wartet** die Bindung
-   (`open-iam:SPEC-675` Nr. 3 b)): Entzüge laufen, gelten aber erst danach als verifiziert und sind bis dahin
-   verbleibende Exposition; Erweiterungen und Bestandsläufe laufen nicht. Die Bindung trägt dann `CAPABILITY_MISSING`.
-   Das Warten endet mit dem fehlenden Nachweis oder mit einem Freigabeantrag der Art `APPROVAL`, dessen Inhalt für die
-   BLF unverändert ist und der `NO_HIDDEN_OBJECTS` bestätigt (`SPEC-034`).
+   (`open-iam:SPEC-675` Nr. 3 b)): Entzüge laufen nach der Zuordnung der Zugänge (Nr. 1), gelten aber erst nach dem
+   Warten als verifiziert und sind bis dahin verbleibende Exposition; Erweiterungen und Bestandsläufe laufen nicht. Die
+   Bindung trägt dann `CAPABILITY_MISSING`. Das Warten endet mit dem fehlenden Nachweis, auch bei einem Start ohne die
+   Angabe des Restores, oder mit einem Freigabeantrag der Art `APPROVAL`, dessen Inhalt für die BLF unverändert ist und
+   der `NO_HIDDEN_OBJECTS` bestätigt (`SPEC-034`). Ist das Kennzeichen der BLF unbestimmt, etwa weil die Bindung nie
+   freigegeben war, hilft kein Nachweis, sondern allein der Freigabeantrag.
 
    **Vor dem Wechsel auf einen anderen Stand** nach einem Restore, also vor einer anderen Fassung der Konfiguration oder
-   einem anderen Adapter, bestätigt der Antrag `INVENTORY_CLEARED` oder `STATES_COVERED` (`SPEC-034`). Das gilt für
-   „Geänderte Konfiguration“, Aktualisierung mit neuer Fassung und Nachfolge jeder Bindung, die beim Restore schon
-   bestand oder eine solche abgelöst hat, auch über mehrere Nachfolgen, bis ein freigegebener Antrag dieser Bindung nach
-   dem Restore `INVENTORY_CLEARED` bestätigt hat. Bei einer Nachfolge zählen Bestandslauf und Anträge der alten Bindung.
-   Die BLF prüft diese Pflicht nicht. Vor einem Austausch der Komposition liegt der Bestandslauf oder der Nachweis schon
-   vor, weil danach die Versionssperre keinen Lauf mehr zulässt.
+   einem anderen Adapter, bestätigt der Antrag `INVENTORY_CLEARED` oder `STATES_COVERED` (`SPEC-034`). Solange
+   `hiddenObjectsPossible` steht, genügt `STATES_COVERED` nicht; dann ist statt `INVENTORY_CLEARED` auch
+   `NO_HIDDEN_OBJECTS` zum freizugebenden Stand zulässig, etwa wenn die alte Bindung keinen Bestandslauf ausführen kann.
+   Beides gilt auch, nachdem `NO_HIDDEN_OBJECTS` dieses `hiddenObjectsPossible` beendet hat, und nach einem Vergleich
+   `MARK_UNDETERMINED` (`SPEC-052`), für jeden weiteren Wechsel, bis ein freigegebener Antrag `INVENTORY_CLEARED`
+   bestätigt; der unbekannte Stand kann im Logeintrag weiter fehlen. Die Pflicht vor dem Wechsel gilt für „Geänderte
+   Konfiguration“, Aktualisierung mit neuer Fassung und Nachfolge jeder Bindung, die beim Restore schon bestand oder
+   eine solche abgelöst hat, auch über mehrere Nachfolgen, bis ein freigegebener Antrag dieser Bindung nach dem Restore
+   `INVENTORY_CLEARED` bestätigt hat. Bei einer Nachfolge zählen Bestandslauf und Anträge der alten Bindung. Die BLF
+   prüft diese Pflicht nicht. Vor einem Austausch der Komposition liegt der Bestandslauf oder der Nachweis schon vor,
+   weil danach die Versionssperre keinen Lauf mehr zulässt.
 5. Bei Bindungen ohne BLF-Anteil prüfen die Personen auch, ob die Bindung und jeder Teil ihres Bereichs noch gelten;
    eine nicht mehr geltende legt PAM vorher still. Gilt nur ein Teil nicht mehr, legt PAM die ganze Bindung still und
-   baut sie mit dem geltenden Bereich neu auf. Ist alles entschieden, gibt eine andere Person frei. PAM beendet
-   `RESTORE_UNVERIFIED` an den belegten Bindungen nach Prüfung jedes Grants (Schritt 7), und die Person gibt die
-   Restore-Sperre der BLF mit `RESTORE_RELEASE` frei. Vorher lehnt `ProvisioningAuthority` das ab.
+   baut sie mit dem geltenden Bereich neu auf. Ist alles entschieden, gibt eine andere Person frei. Vorher ist für jede
+   Bindung nach „Erst vergleichen, dann Zugänge zuordnen“ ein Vergleich festgehalten, dessen geltendes Ergebnis nicht
+   `STATES_MISSING` ist, denn danach ergänzt kein Nachweis mehr einen Stand. Wer einen dieser Vergleiche gemacht hat,
+   gibt nicht frei (`FOUR_EYES_VIOLATION`). PAM beendet `RESTORE_UNVERIFIED` an den belegten Bindungen nach Prüfung
+   jedes Grants (Schritt 7), und die Person gibt die Restore-Sperre der BLF mit `RESTORE_RELEASE` frei. Vorher lehnt
+   `ProvisioningAuthority` das ab.
 
 **Grenze:** Einen Restore, den der Betreiber nicht angibt, erkennt PAM nicht zuverlässig; widerrufene Zugänge können
 dann wieder entstehen. Form und Ablage der äußeren Nachweise sind noch nicht festgelegt.
@@ -1673,7 +1734,7 @@ PamBinding {
   approvedArtifactDigest: Text?,
   approvedEnvironment: Map<Text, Text>?, approvedConfigDigest: Text?, approvedSecretRevision: Long?,
   approvedAccessId: UUID?, evidence: List<Evidence>, approvedEvidence: Set<Text>,
-  approvedRequestId: Text?, restoreMark: Boolean, blockReason: BlockReason?, holds: Set<Hold>, version: Long
+  approvedRequestId: Text?, restoreMark: Boolean, hiddenObjectsPossible: Text?, blockReason: BlockReason?, holds: Set<Hold>, version: Long
 }
 CapabilityUse { capability: Capability, class: Text, operation: Text }
 NoAccessEffect {
@@ -1720,6 +1781,12 @@ BlockReason {
     Kennzeichen nicht mehr.
 
   Bei einer Nachfolge übernimmt die neue Bindung `restoreMark` der alten.
+- `hiddenObjectsPossible` sagt, dass im Ziel Objekte bestehen können, die der geltende Stand nicht findet. PAM setzt es
+  mit einem Vergleich `EVIDENCE_LOST` oder `RECORD_LOST` (`SPEC-052`) auf dessen `restoreId`; steht es schon, bleibt der
+  frühere Wert. Ging es mit einem Restore verloren, setzt der Vergleich es mit `restoredHidden` wieder; dieser Wert gilt
+  dann als der frühere. Leer heißt, es steht nicht. Eine Nachfolge übernimmt es, ein weiterer Restore beendet es nicht.
+  Es endet mit einem freigegebenen Antrag, der `NO_HIDDEN_OBJECTS` oder `INVENTORY_CLEARED` bestätigt, oder mit einem
+  späteren Vergleich `COMPLETE` zu dem Restore, den es nennt. Bestehende Expositionen beendet das nicht.
 - `blockReason` hält den Grund für `BLOCKED` samt Behebung; mit `resolvedAt` sind `resolvedBy` und `resolutionEvidence`
   Pflicht. Eine Adaptersperre steht nicht darin; sie sperrt über `holds`.
 - `NoAccessEffect` weist je Klasse und Element nach, dass eine Änderung keinen Zugang herstellt oder erweitert:
@@ -1894,20 +1961,25 @@ Resolution {
     angelegt wurde und das der freizugebende nicht findet. Pflicht bei jedem Antrag der Art `APPROVAL` mit vorgelegter
     Fassung, solange `restoreMark` steht. Ausgenommen ist eine schon freigegebene Bindung oder eine Nachfolge, bei der
     Fassung der Konfiguration, Adapterkennung oder Adapterversion wechselt; ihre Freigabe beendet das Kennzeichen der
-    BLF nicht.
+    BLF nicht. Vor einem solchen Wechsel ist die Angabe in jeder Antragsart zulässig, wenn „Restore“ Nr. 4 (LH-FA-18.a)
+    sie zulässt. Solange `hiddenObjectsPossible` steht, sind sie und `INVENTORY_CLEARED` auch ohne vorgelegte Fassung
+    zulässig, unabhängig davon, ob `restoreMark` noch steht.
   - `INVENTORY_CLEARED`: Der Bestandslauf in `restoreInventory` begann nach dem Restore und ist vollständig, keine
     Abweichung und kein mehrdeutiger Befund aus ihm ist offen, und jedes gemeldete fremde Objekt gehört nicht zu PAM
     oder ist im Ziel bereinigt. PAM zeigt beiden Personen dazu das Ergebnis des Laufs, jedes Objekt mit eigenem
     Kennzeichen, das die BLF nicht führt (`unmanagedOwn`), und die Zahl der übrigen (`unmanagedHidden`); welche das
     sind, stellen sie im Ziel fest. Beide Angaben liest PAM unmittelbar nach dem Ende jedes vollständigen Bestandslaufs
-    aus `findings` (`open-iam:SPEC-679` Nr. 1) und hält sie mit der `runId` selbst fest, solange `restoreMark` steht
-    oder ein Wechsel nach dem Restore noch zu bestätigen ist; der Antrag übernimmt sie von dort. Die BLF löscht ihre
-    Liste nämlich mit jedem Start, der den Restore angibt. Fehlen die Angaben, ist ein neuer Lauf nötig. **Grenze:**
-    Weil jede Bindung eine `coordinationRef` trägt, kann ein genanntes Objekt zu einer anderen Bindung von PAM gehören,
-    und die BLF räumt es nicht auf; das geschieht im Ziel.
+    aus `findings` (`open-iam:SPEC-679` Nr. 1) und hält sie mit der `runId` selbst fest, solange `restoreMark` oder
+    `hiddenObjectsPossible` steht oder ein Wechsel nach dem Restore noch zu bestätigen ist; der Antrag übernimmt sie von
+    dort. Die BLF löscht ihre Liste nämlich mit jedem Start, der den Restore angibt. Fehlen die Angaben, ist ein neuer
+    Lauf nötig. **Grenze:** Weil jede Bindung eine `coordinationRef` trägt, kann ein genanntes Objekt zu einer anderen
+    Bindung von PAM gehören, und die BLF räumt es nicht auf; das geschieht im Ziel.
   - `STATES_COVERED`: Für jeden Stand, den die BLF nach dem Restore festhält, liegt der bestandene Fall `PTC-CT-08` zum
     freizugebenden Stand vor. Welche Stände das sind, nennt der Logeintrag der BLF bei der Initialisierung
-    (`open-iam:SPEC-675` Nr. 3 b)).
+    (`open-iam:SPEC-675` Nr. 3 b)). Solange `hiddenObjectsPossible` an der Bindung steht, sowie nach dessen Ende durch
+    `NO_HIDDEN_OBJECTS` und nach einem Vergleich `MARK_UNDETERMINED`, jeweils bis zu einem freigegebenen Antrag mit
+    `INVENTORY_CLEARED`, nimmt PAM diese Angabe nicht an, weil dort ein unbekannter Stand fehlen kann. Bei einer
+    Nachfolge zählen dafür auch die Anträge und Vergleiche der abgelösten Bindungen.
 - `changeInventory` und `openRemovals` füllt PAM, wenn `configDigest`, `secretRevision`, `accessId` oder
   `connectorVersion` vom freigegebenen Stand der Bindung abweicht, und bei jeder Nachfolge; sonst sind beide leer.
   `changeInventory` ist der letzte vollständige Bestandslauf unter dem freigegebenen Stand, bei einer Nachfolge dem der
@@ -2094,6 +2166,29 @@ FieldChange { field: Text, current: TypedValue?, desired: TypedValue?, secret: B
 - Mitglieder und Werte zeigt PAM allein den Personen, die stellen oder freigeben dürfen. Sie stehen in keinem
   Audit-Ereignis, Fehler, Log, Trace und Metrikwert. Wie lange PAM sie nach dem Ende des Antrags aufbewahrt, ist noch
   nicht festgelegt.
+
+### SPEC-052 — Vergleich der Stände nach einem Restore
+
+```text
+RestoreComparison {
+  tenantId: TenantId, bindingId: Text, restoreId: Text,
+  result: COMPLETE | STATES_MISSING | EVIDENCE_LOST | RECORD_LOST | MARK_UNDETERMINED,
+  missing: List<BindingStateRef>, successionMissing: Boolean, restoredHidden: Text?, comparedBy: ActingPerson, comparedAt: Instant, declaredNotBenefiting: Boolean
+}
+BindingStateRef { connectorId: Text, configDigest: Text }
+```
+
+- Jeder Vergleich ist ein eigener Eintrag (LH-FA-18.a, „Restore“, Nr. 1); ein erneuter ersetzt keinen früheren. Es gilt
+  der jüngste mit der `restoreId` des letzten Restores; einer zu einem früheren Restore zählt nicht.
+- `COMPLETE` heißt, der Logeintrag nennt jeden nach LH-FA-18.a zu vergleichenden Stand, und `successionMissing` ist
+  falsch. Wahr ist es, wenn eine Nachfolge Klassennamen oder Schlüssel geändert hat und der Logeintrag das Kennzeichen
+  nicht als unbestimmt nennt. `STATES_MISSING` verlangt den Nachweis und einen neuen Vergleich; allein damit ordnet der
+  Betreiber nicht zu. `EVIDENCE_LOST` sagt, dass es für mindestens einen Stand in `missing` oder für eine solche
+  Nachfolge keinen Nachweis gibt, `RECORD_LOST`, dass die Aufzeichnung fehlt; `missing` ist dann leer.
+  `MARK_UNDETERMINED` sagt, dass der Logeintrag das Kennzeichen als unbestimmt nennt.
+- `restoredHidden` ist die `restoreId` eines nach der Aufzeichnung wieder gesetzten `hiddenObjectsPossible`, sonst leer.
+- `declaredNotBenefiting` hat dieselbe Bedeutung wie in `SPEC-039`. Ein Vergleich durch eine begünstigte Person ist
+  `FOUR_EYES_VIOLATION`.
 
 ### SPEC-042 — Credential-Speicher
 
@@ -2384,3 +2479,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-23 | Einbindung, Aktualisierung und Ablösung von Adaptern auf der BLF-Provisionierung |
 | 2026-12-24 | Wechsel eines Credentials (LH-FA-07.a) |
 | 2026-12-24 | Zeitgrenzen je Bindung und wiederhergestellte Mandanten nach open-iam `b883ad207` |
+| 2026-12-24 | Angabe eines Restores und Vergleich der Stände vor der Zuordnung der Zugänge |
