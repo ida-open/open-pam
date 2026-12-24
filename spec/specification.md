@@ -21,6 +21,322 @@ Lastenheft-IDs (Baseline-Regelwerk `grundlagen-source-precedence.md`
 §ID-Schema als Klammer). Was **keine** einzelne Lastenheft-ID verfeinert,
 trägt eine `SPEC-<NNN>` — siehe §2 bis §7.
 
+### LH-FA-07.a — Wechsel eines Credentials
+
+Das Verfahren, mit dem PAM das Passwort oder den Schlüssel eines verwalteten Kontos wechselt. Es nutzt den Weg `PAM`
+(`SPEC-003`) und verlangt die Fähigkeit `CREDENTIAL_ROTATION`. Herausgabe, Widerruf einzelner Leases und Sitzungen
+regelt es nicht.
+
+**Begriffe:** Ein **Credential** gehört zu genau einem Konto einer Bindung; PAM führt seinen Stand in `SPEC-051`. Jeder
+Wechsel erzeugt eine neue **Generation**; ihre Nummer steigt. Der **Credential-Speicher** ist der externe
+Credential-Dienst des Betreibers (`SPEC-042`). Ein **Verbraucher** ist ein System, das sich mit dem Credential anmeldet,
+etwa ein Dienst.
+
+**Grundsätze:**
+
+- **Kein Klartext in PAM.** Der Speicher erzeugt den neuen Wert und bewahrt ihn auf. PAM führt nur Referenz, Generation
+  und Zustand. Der Adapter löst die Referenz unmittelbar vor dem Aufruf auf und behält den Wert nicht.
+- **Erst sichern, dann setzen.** Der neue Wert liegt im Speicher, bevor der Adapter ihn im Ziel setzt.
+- **Nichts Geltendes vernichten.** PAM lässt eine Generation erst vernichten, wenn feststeht, dass sie im Ziel nicht
+  gilt und kein Aufruf sie noch setzen kann. Bleibt das unklar, bleibt der Wert im Speicher.
+- **Ein Vorgang je Credential.** Zwei Wechsel desselben Credentials laufen nie zugleich.
+- **Kein Weg zurück.** PAM setzt nie eine frühere Generation wieder ein, auch nicht nach einem Fehler oder Restore.
+- **Erfolg nur durch Beobachtung.** Die Antwort auf einen Schreibaufruf genügt nicht. Maßgeblich ist, was das Ziel
+  danach annimmt.
+
+**Grenze:** Hält ein Ziel mehrere Werte nebeneinander (`PARALLEL`) und kann nicht zeigen, ob weitere gelten, lässt sich
+das Ende unbekannter Werte nie belegen; PAM weist die Freigabe einer Regel dafür ab (`CAPABILITY_NOT_EVIDENCED`,
+`SPEC-044`). Ein Credential, das das Ziel selbst erzeugt, etwa manche API-Schlüssel, lässt sich nicht vorher sichern;
+dafür gilt das Verfahren nicht. Den Zugang, mit dem der Adapter selbst arbeitet, wechselt PAM nie; ihn ordnet allein der
+Betreiber zu (`SPEC-005`).
+
+**Wechselregel:** Jeder Wechsel verlangt eine freigegebene Regel (`SPEC-044`), die das Konto erfasst. Sie legt vorab
+Speicher, Alter, Verbraucher und Überlappung fest. Ohne sie wechselt PAM nicht; ein Anlass, der einen Zugang beenden
+soll, ist dann verbleibende Exposition und wird eskaliert.
+
+- **Freigeben** verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die freigebende ist an keinem
+  erfassten Konto begünstigt („Fehlen im Ziel feststellen“, LH-FA-18.a) und keinem Verbraucher zugeordnet; sonst ist das
+  `FOUR_EYES_VIOLATION`. Beide sehen, welche Verbraucher unterbrochen werden können und wie lange die alte Generation
+  gelten darf.
+- **Zurückziehen** verlangt ebenfalls zwei verschiedene Personen mit derselben Abgrenzung, denn danach wechselt PAM auch
+  bei Verdacht nicht mehr. Beide sehen das und jeden offenen Anlass. Solange ein Vorgang offen ist, ist es unzulässig.
+
+**Aufnahme eines Kontos:** PAM liest die stabile Kennung des Kontos über den Adapter (`identify`) und hält sie fest. Für
+ein Konto mit BLF-Anteil geschieht das nach verifizierter Anlage oder abgeschlossener Übernahme. Ein vorhandenes Konto
+an einer Bindung ohne BLF-Anteil nennt die Regel einzeln; PAM liest seine Kennung beim Vorlegen, hält sie an der
+vorgelegten Fassung fest (`identities`), zeigt sie der freigebenden Person, liest sie unmittelbar vor der Freigabe
+erneut und nimmt das Konto mit der Freigabe auf. Weicht sie ab, ist die Vorlage hinfällig. Ist die vorlegende Person
+begünstigt, zeigt PAM ihr den Wert nicht. Weicht die Kennung später ab, schreibt der Adapter nicht
+(`CREDENTIAL_IDENTITY_MISMATCH`). Sobald kein Vorgang offen ist, endet das alte Credential (`RETIRED`), und das Konto
+wird nie von selbst neu aufgenommen: bei BLF-Anteil nach „Ersetzte Ressource“ (LH-FA-18.a), sonst mit einer neu
+freigegebenen Fassung der Regel, die die neue Kennung zeigt.
+
+**Anlässe:**
+
+| Anlass | Auslöser | Beginn |
+|---|---|---|
+| `INITIAL` | Das Konto ist verifiziert angelegt und braucht ein nutzbares Credential | sofort, ohne Freigabesperre |
+| `DUE` | Die Generation erreicht `maxAge` der Regel | wartet auf Grants, die den Wert verwenden, höchstens bis `latestAge`; ohne Freigabesperre |
+| `GRANT_END` | Ein Grant endet, dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants am selben Konto, höchstens `maxGrantWait` |
+| `TAKEOVER` | Ein vorhandenes Konto ist übernommen oder aufgenommen | sofort |
+| `COMPROMISE` | Eine berechtigte Person meldet einen Verdacht | sofort |
+| `ORDERED` | Eine berechtigte Person ordnet nach einem gescheiterten oder aufgegebenen Vorgang oder bei unbekanntem Stand einen neuen an | sofort; ohne offenen schützenden Anlass nur ohne Freigabesperre |
+
+`GRANT_END`, `TAKEOVER` und `COMPROMISE` sind **schützende** Anlässe: Sie laufen wie ein Entzug auch unter einer
+Freigabesperre. Bis zum Abschluss führt PAM die Kenntnis des alten Werts als verbleibende Exposition und eskaliert sie,
+auch während `GRANT_END` wartet. Einen Verdacht darf eine Person allein melden, auch eine begünstigte.
+
+**Offene Anlässe** hält PAM mit Zeitpunkt am Credential, unabhängig vom Vorgang. Ein abgeschlossener Wechsel erfüllt
+jeden, der bis dahin entstanden ist, mit zwei Ausnahmen: `COMPROMISE` nur, wenn der neue Wert nach der Meldung erzeugt
+wurde, und `GRANT_END` nur, wenn der Empfänger den neuen Wert nicht erhalten hat. Sind nach einem Abschluss noch Anlässe
+offen, beginnt PAM den nächsten Wechsel. Für jeden Anlass beginnt PAM höchstens einmal von selbst, damit sich dieselbe
+Abweisung nicht endlos wiederholt; Ausnahmen nennen allein „Planmäßig deaktiviertes Konto“ und „Restore“. Scheitert der
+Vorgang, mit dem es das tat, bleibt der Anlass offen, wird eskaliert, und eine berechtigte Person ordnet den nächsten an
+oder meldet einen neuen Verdacht.
+
+**Schritte:**
+
+1. **Prüfen.** Vor dem Beginn und unmittelbar vor jedem schreibenden Aufruf prüft PAM:
+   - Die Bindung ist in PAM und in der BLF `ACTIVE`, und der Adapter ist zugelassen (`SPEC-024`). Nennt die BLF den
+     Grund `RESTORE`, läuft nur ein Vorgang mit schützendem Anlass.
+   - Die Zielumgebung ist eben gelesen, und die Operation ist für die Klasse nachgewiesen („Nachweise eines begonnenen
+     Vorgangs“). Beim Beginn sind es alle, die der Wechsel braucht: `IDENTIFY`, `CHANGE` und `CHECK`, bei `PARALLEL`
+     auch `INVALIDATE`.
+   - Führt die BLF das Konto, ist es dort verifiziert, und weder eine Übernahme noch ein Auftrag, der es anlegt oder
+     löscht, noch `identityChanged` noch `identityUnproven` steht dagegen.
+   - Eine Freigabesperre hält ohne schützenden Anlass allein `change` an. `check`, `promote` und `invalidate` laufen
+     weiter, weil sie nichts erweitern.
+2. **Vorgang anlegen.** In einer Transaktion sperrt PAM das Credential und legt den Vorgang mit neuer Generation und der
+   geltenden Fassung der Regel an (`SPEC-045`). Ist schon einer offen oder kann ein früherer Aufruf noch wirken,
+   entsteht kein zweiter.
+3. **Neuen Wert sichern.** PAM ruft `prepare` am Speicher auf. Der Aufruf ändert das Ziel nicht und liefert für
+   denselben Vorgang immer dieselbe Generation; ist der Speicher nicht erreichbar, wiederholt PAM ihn. Weist der
+   Speicher ihn ab, etwa wegen eines unbekannten Profils, ist der Vorgang `FAILED` (beides
+   `CREDENTIAL_STORE_UNAVAILABLE`).
+4. **Im Ziel setzen.** PAM hält `CHANGING` mit `deadline` dauerhaft fest und ruft erst dann `change` auf. Der Adapter
+   prüft vorher die Kennung des Kontos und schreibt höchstens einmal.
+   - `APPLIED`: weiter mit Schritt 5.
+   - `NOT_SENT`: Es ging nichts an das Ziel. Ist vorher kein Aufruf des Vorgangs gesendet, steht er wieder in `READY`,
+     und PAM darf nach erneuter Prüfung aufrufen, höchstens einmal je `retryInterval` der Regel. Sonst bleibt er
+     `UNRESOLVED`, und ein weiterer Versuch braucht wieder die Anordnung. Bei `CREDENTIAL_IDENTITY_MISMATCH` gibt es
+     keinen weiteren Versuch: Ein Vorgang ohne gesendeten Aufruf ist `FAILED`.
+   - `REJECTED`: Das Ziel hat durch diesen Aufruf nachweislich nichts geändert, etwa wegen einer Passwortregel. Ist es
+     der einzige gesendete Aufruf des Vorgangs, ist er `FAILED`, und PAM lässt die neue Generation vernichten. Ist ein
+     früherer ungeklärt, gilt „Ungeklärter Ausgang“.
+   - `UNKNOWN`, Zeitüberschreitung, Ausnahme oder Absturz: Es gilt „Ungeklärter Ausgang“.
+5. **Neue Generation prüfen.** PAM ruft `check` auf. Ist sie `VALID`, macht PAM sie über `promote` im Speicher zur
+   geltenden; ist er nicht erreichbar, wiederholt PAM den Aufruf. Bis er gelingt, können Verbraucher noch die alte
+   lesen; PAM meldet den Teilzustand und beginnt Schritt 7 nur bei Verdacht. Weist der Speicher ihn ab, weicht sein
+   Stand ab: Das ist `CREDENTIAL_STATE_UNKNOWN`, und eine berechtigte Person klärt es mit dem Betreiber. Danach
+   wiederholt PAM `promote`; bleibt es bei der Abweisung, gilt „Aufgeben“. Bei jedem anderen Ergebnis von `check` gilt
+   „Ungeklärter Ausgang“.
+6. **Verbraucher.** PAM meldet jedem Verbraucher der Regel über die Anwendung die neue Generation, ohne Wert. Bestätigt
+   ist er, wenn er sie nach der Meldung nachweislich verwendet und das für genau diesen Vorgang bestätigt. Ein
+   Verbraucher, der ausbleibt oder scheitert, ist ein Teilzustand; PAM zeigt ihn je Verbraucher und eskaliert ihn.
+7. **Alte Generation beenden.** Bei `REPLACES` hat Schritt 4 sie beendet. Bei `PARALLEL` ruft PAM `invalidate` auf,
+   sobald alle Verbraucher bestätigt haben, spätestens `maxOverlap` nach gelungenem `promote`.
+   - Hat dann ein Verbraucher mit `KEEP_PREVIOUS` nicht bestätigt, bleibt die alte gültig, bis er bestätigt oder eine
+     berechtigte Person ihr Ende anordnet; PAM führt sie als verbleibende Exposition. Das gilt auch bei `GRANT_END` und
+     `TAKEOVER`.
+   - Bei Verdacht wartet PAM auf keinen Verbraucher und auf keine Überlappung.
+   - Der Aufruf beendet nur die alte Generation. **Jedes andere** Credential derselben Art außer der neuen beendet er,
+     wenn ein Verdacht besteht oder die alte nicht eindeutig ist: PAM kennt sie nicht, der Stand war beim Beginn
+     `CREDENTIAL_STATE_UNKNOWN`, seit einem aufgegebenen Vorgang ist keiner abgeschlossen oder mehrere alte können noch
+     gelten (`endsAll`). Bei `REPLACES` stellt sich die Frage nicht.
+   - Bei `NOT_SENT` wiederholt PAM den Aufruf von selbst, höchstens einmal je `retryInterval`; bei
+     `CREDENTIAL_IDENTITY_MISMATCH` bleibt nur das Aufgeben.
+   - Sonst entscheidet allein `check`. Gilt die alte noch, gleich ob der Aufruf `REJECTED`, `UNKNOWN` oder `APPLIED`
+     meldete, bleibt der Vorgang offen und die alte eskalierte Exposition. PAM prüft weiter; einen weiteren Aufruf
+     ordnet eine berechtigte Person an. Er ist sicher, weil er nur einschränkt und die neue Generation ausdrücklich
+     ausnimmt.
+8. **Abschließen.** Der Vorgang ist `COMPLETED`, wenn ein `check` nach dem letzten Schreibaufruf die neue Generation als
+   `VALID` und die alte als `INVALID` zeigt. Mit `endsAll` verlangt es außerdem `others = NONE`; kennt PAM keine alte,
+   genügt das an ihrer Stelle. Sonst ist ein weiteres Credential am Konto (`PRESENT`) kein Hindernis; PAM hält es am
+   Credential fest (`foreignSince`), eskaliert es und prüft es laufend nach, bis `check` es nicht mehr zeigt. Auch
+   `UNDETERMINED` hindert den Abschluss ohne `endsAll` nicht; PAM prüft es danach laufend nach. Mit dem Abschluss lässt
+   PAM frühere Generationen vernichten und wiederholt das bis zum Erfolg, auch nach einem Neustart. Offene Bestätigungen
+   der Verbraucher bleiben gemeldet.
+
+**Was ein Wechsel nicht beendet:** Laufende Sitzungen, ausgestellte Token und Schlüssel anderer Art können ihn
+überleben. PAM führt sie getrennt als Exposition, bis ihr Ende belegt ist (LH-FA-10). Ein Grant ist deshalb nicht allein
+durch den Wechsel vollständig entzogen.
+
+**Anlass während eines Vorgangs:** Ein schützender Anlass macht den offenen Vorgang sofort zu einem schützenden, mit
+seiner Frist. Ein Verdacht wirkt weiter:
+
+- Ist noch kein `change` gesendet, bricht PAM den Vorgang ab, lässt den vorab erzeugten Wert vernichten und beginnt
+  sofort einen neuen.
+- Sonst führt PAM den Vorgang ohne Warten auf Verbraucher zu Ende. Ist `invalidate` schon ohne `endsAll` gesendet, ruft
+  PAM es einmal von selbst mit `endsAll` auf. Weil sein Wert vor der Meldung entstand, folgt danach ein zweiter Wechsel
+  von selbst, auch wenn der erste gescheitert ist.
+
+**Abbruch:** Solange kein `change` gesendet ist, kann eine berechtigte, nicht begünstigte Person den Vorgang abbrechen.
+Er ist `FAILED`, PAM lässt die neue Generation vernichten, und der Anlass bleibt offen.
+
+**Ungeklärter Ausgang:** Der Vorgang ist `UNRESOLVED` (`CREDENTIAL_ROTATION_UNRESOLVED`). PAM sendet von selbst keinen
+Schreibaufruf und wiederholt nur `check`:
+
+| Neue Generation | Solange ein Aufruf noch wirken kann | Danach, mit einem neu begonnenen `check` |
+|---|---|---|
+| `VALID` | weiter mit Schritt 5 | weiter mit Schritt 5 |
+| `INVALID` | bleibt `UNRESOLVED` | `FAILED`; PAM lässt die neue Generation vernichten. Gilt auch die alte nicht oder ist sie unbekannt, ist das `CREDENTIAL_STATE_UNKNOWN` und wird sofort eskaliert |
+| `UNDETERMINED` | bleibt `UNRESOLVED` | bleibt `UNRESOLVED`, bis `check` ein Ergebnis zeigt oder der Vorgang aufgegeben wird |
+| Konto fehlt | bleibt `UNRESOLVED` | `FAILED`; ob damit der Zugang endet, folgt den Regeln zur verbleibenden Exposition |
+
+- **Wann ein Aufruf nicht mehr wirken kann:** Nach `deadline` sendet der Adapter nichts mehr. `lateUntil` ist `deadline`
+  zuzüglich der nachgewiesenen Frist `lateEffectBound` (`SPEC-043`). Fehlt sie, endet die Zeit erst, wenn zwei nicht
+  begünstigte Personen `PROCESS_ENDED` feststellen (`SPEC-039`, „Fehlen im Ziel feststellen“ in LH-FA-18.a). Das gilt
+  auch nach `APPLIED`, denn die Wirkung kann im Ziel verzögert sichtbar werden. Hat ein Vorgang nur einen `change`
+  gesendet und zeigt `check` seine Wirkung, wirkt dieser nicht noch einmal.
+- **Fortsetzen mit derselben Generation:** Eine berechtigte Person kann `change` für denselben Vorgang erneut anordnen,
+  wenn das Ziel den Wert ersetzt und `REPEAT` nachgewiesen ist. Das ist sicher, weil beide Aufrufe denselben Wert
+  setzen.
+- **Folgewechsel:** Eine andere Generation setzt PAM nie, solange ein früherer Aufruf dieses Credentials noch wirken
+  kann, auch nach `COMPLETED`; er könnte sie sonst überschreiben. Das gilt auch bei Verdacht; PAM eskaliert dann sofort.
+
+**Aufgeben:** Außer nach einem Restore (Nr. 3) gibt PAM keinen Vorgang von selbst auf. Einen Vorgang nach dem ersten
+`change`, der sich nicht abschließen lässt, beenden zwei verschiedene, nicht begünstigte Personen. Das gilt, wenn sich
+sein Ausgang nicht prüfen lässt, wenn Nachweise fehlen und auch, wenn `check` ein Ergebnis zeigt, das keinen Abschluss
+trägt: Das Ziel beendet die alte Generation nicht, der Speicher weist `promote` ab, oder die neue Generation gilt nicht
+mehr. Beide bestätigen das Aufgeben (`SPEC-039`, `PROCESS_ABANDONED`). Kann noch ein Aufruf wirken, stellen sie im
+selben Schritt auch `PROCESS_ENDED` fest. `PROCESS_ENDED` allein gibt nichts auf: Es beendet nur die Wartezeit, und
+danach entscheidet ein neu begonnener `check`.
+
+- PAM versucht vorher `check` und zeigt beiden das Ergebnis. Trägt es den Abschluss oder `FAILED`, gilt dieses, und ein
+  Aufgeben ist nicht nötig.
+- Danach ist der Vorgang `ABANDONED`. Das ist kein Erfolg: Jede Generation außer der zuletzt als `VALID` beobachteten
+  neuen bleibt eskalierte Exposition, der Stand ist `CREDENTIAL_STATE_UNKNOWN`, und alle Werte bleiben im Speicher, bis
+  ein späterer Wechsel abgeschlossen ist.
+- Einen neuen Wechsel ordnet danach eine berechtigte Person an. Ist ein Verdacht offen, für den PAM noch keinen begonnen
+  hat, beginnt es ihn von selbst.
+- PAM prüft laufend nach, ob die zuletzt geltende Generation noch gilt. Zeigt sich doch noch eine Wirkung des
+  aufgegebenen Vorgangs, ist `PROCESS_ENDED` widerlegt (`REFUTED`). Der Vorgang bleibt `ABANDONED`, seine Aufrufe gelten
+  aber wieder als solche, die noch wirken können: Der Stand ist `CREDENTIAL_STATE_UNKNOWN`, und PAM setzt keine weitere
+  Generation, bis zwei Personen neu festgestellt haben.
+
+**Neue Generation gilt nicht mehr:** Zeigt `check` sie nach dem ersten `VALID` nicht mehr als `VALID`, etwa weil jemand
+das Passwort im Ziel von Hand geändert hat, ist der Vorgang `UNRESOLVED`. PAM lässt sie nicht vernichten und setzt ihn
+nicht auf `FAILED`; die Tabelle gilt nur bis zum ersten `VALID`, außer „Konto fehlt“, das in jedem Zustand gilt. Zeigt
+`check` sie wieder als `VALID`, geht es im früheren Schritt weiter, sonst bleibt das Aufgeben. Nach dem Abschluss ist
+`INVALID` der Stand `CREDENTIAL_STATE_UNKNOWN`, und eine berechtigte Person ordnet einen neuen Wechsel an.
+`UNDETERMINED` ändert den Stand nicht: PAM gibt das Credential so lange nicht heraus, prüft mindestens einmal je
+`retryInterval` erneut und eskaliert, wenn es nach `completionTime` anhält. Ist die Regel zurückgezogen, gelten die
+Werte ihrer letzten Fassung.
+
+**Laufend nachprüfen:** PAM prüft jede geltende Generation mit `check` mindestens einmal je `maxEnvironmentAge`
+(`SPEC-018`) nach, auch nach einem gewöhnlichen Abschluss. Für ein deaktiviertes Konto gilt der nächste Absatz. Einen
+offenen Vorgang, der auf ein Prüfergebnis wartet, prüft es mindestens einmal je `retryInterval` (`SPEC-044`). Beides
+hängt an keinem Bestandslauf der BLF und gilt damit auch an Bindungen ohne BLF-Anteil.
+
+**Planmäßig deaktiviertes Konto:** Solange die BLF ein Konto verifiziert als deaktiviert führt, etwa nach dem letzten
+Grant (`onLastDemand = DISABLE`), kann sich niemand anmelden, und `check` zeigt dort `UNDETERMINED`.
+
+- **Schreiben nur mit Nachweis.** Ist nachgewiesen, dass `CHANGE`, bei `PARALLEL` auch `INVALIDATE`, ein deaktiviertes
+  Konto deaktiviert lässt (`SPEC-043`, `keepsDisabled`), läuft ein Vorgang wie sonst; bei `REPLACES` ist der alte Wert
+  beim nächsten Aktivieren dann möglichst schon ersetzt. Ohne den Nachweis sendet PAM keinen Schreibaufruf, sobald der
+  Sollzustand das Deaktivieren verlangt, auch wenn die BLF es noch nicht verifiziert hat, bis das Konto wieder
+  verifiziert aktiv ist. Das Deaktivieren hält PAM dafür nie auf. Kann dann noch ein früherer Aufruf wirken, beginnt PAM
+  einen Bestandslauf nach dessen Antwort, spätestens nach `deadline`, und bei bekannter `lateEffectBound` einen weiteren
+  nach `lateUntil`. Zeigt einer das Konto aktiv, eskaliert PAM, und es gilt „Abweichungen“ (LH-FA-18.a). Lehnt das Ziel
+  den Aufruf ab, gilt Schritt 4; nach dem Aktivieren darf PAM für den Anlass noch einmal von selbst beginnen.
+- **Prüfen wartet.** Ein Vorgang, dem nur das Ergebnis von `check` fehlt, wartet bis zum Aktivieren, ebenso Nr. 3 des
+  Restores. Aufgeben bleibt möglich, etwa um die Regel zurückzuziehen oder die Bindung stillzulegen. Eine Generation
+  ohne offenen Vorgang prüft PAM nicht nach.
+- **Eskalation.** Der alte Wert bleibt verbleibende Exposition. Ist ein schützender Anlass offen, eskaliert PAM ihn
+  einmal, spätestens `maxEscalationTime` nach der Frist des Anlasses (`SPEC-051`, `dueBy`), mit dem Hinweis, dass das
+  Konto deaktiviert ist und der Abschluss nach dem Aktivieren folgt; das gilt mit und ohne begonnenen Vorgang und für
+  jeden neuen Verdacht. Er bleibt danach sichtbar. Weitere Eskalationen und die Meldung als überfällig entfallen bis zum
+  Aktivieren; die Frist des Vorgangs verlängert sich um die Wartezeit, die des Anlasses nicht.
+- **Nach dem Aktivieren** prüft PAM sofort und gibt nichts heraus, bis `check` die Generation als `VALID` zeigt. Zeigt
+  der erste `check` die alte nicht als beendet, eskaliert PAM bei einem schützenden Anlass sofort. Bei `PARALLEL` gilt
+  die alte wie sonst weiter, bis Schritt 7 sie beendet.
+- **Ist das Konto entgegen dem Sollzustand aktiv,** wartet das Prüfen nicht mehr, und PAM eskaliert ohne Einschränkung,
+  sobald es das sieht. Das Schreibverbot ohne `keepsDisabled` gilt weiter.
+
+**Nachweise eines begonnenen Vorgangs:** Für `change` zählen die Nachweise und die Fassung der Konfiguration, unter
+denen der Vorgang begann. `check` und `invalidate` laufen auch mit den jetzt freigegebenen, auch nach einem Wechsel der
+Adapterversion oder einer Nachfolge, wenn der Adapter dieselbe Kennung am Konto liest. Sonst bleibt der Vorgang stehen,
+bis er aufgegeben wird.
+
+**Bezug zu Grants:** Braucht ein Grant ein nutzbares Credential, ist er erst bereit, wenn ein abgeschlossener Wechsel
+den Anlass `INITIAL` erfüllt hat, gleich mit welchem Anlass er begann. Während eines Vorgangs gibt PAM das Credential
+nicht heraus; ist die neue Generation im Speicher geltend und besteht kein Verdacht, darf es diese herausgeben. In jedem
+Fall muss der letzte `check` die herausgegebene als `VALID` zeigen. Bei `CREDENTIAL_STATE_UNKNOWN` und solange ein
+Verdacht offen ist, gibt es nichts heraus, auch ohne offenen Vorgang.
+
+**Neustart:** Einen Vorgang mit gesendetem Aufruf ohne festgehaltene Antwort behandelt PAM wie nach `UNKNOWN`. In jedem
+anderen Zustand setzt es nach erneuter Prüfung (Schritt 1) fort.
+
+**Restore:** Für jedes Credential der Bindung gilt in dieser Reihenfolge:
+
+1. **Anhalten.** PAM gibt es nicht heraus und sendet weder `change` noch `invalidate`, bis kein Aufruf aus der
+   verlorenen Zeit mehr wirken kann: `lateEffectBound` nach dem Restore, ohne diese Frist erst nach `PROCESS_ENDED` für
+   dieses Credential.
+2. **Vergleichen.** PAM liest die Generationen im Speicher (`find`). Ist er nicht lesbar, wartet es. Fehlt dort eine
+   Generation, die PAM als gesichert kennt (`preparedAt`), ist der Stand `CREDENTIAL_STATE_UNKNOWN`.
+3. **Maßgebliche Generation bestimmen.** PAM prüft jede nicht vernichtete Generation mit `check`, von der höchsten
+   abwärts, bis eine `VALID` ist. Sie ist die maßgebliche, jede niedrigere gilt als alte. Bis das feststeht, ruht jeder
+   offene Vorgang: PAM beendet keinen, bildet keinen nach und lässt nichts vernichten.
+   - **Eine höhere als die gültige ist `UNDETERMINED`, oder keine ist `VALID` und mindestens eine `UNDETERMINED`:** PAM
+     wiederholt Nr. 3 mindestens einmal je `retryInterval`, ohne Regel je `maxEnvironmentAge`, und eskaliert. Bleibt es
+     dabei, geben zwei nicht begünstigte Personen auf wie unter „Aufgeben“. Damit enden alle offenen Vorgänge des
+     Credentials als `ABANDONED`, der Stand ist `CREDENTIAL_STATE_UNKNOWN`, und es gilt Nr. 5. Bei `REPLACES` entfällt
+     das, sobald eine niedrigere `VALID` ist: Dann gilt jede höhere nicht.
+   - **Jede ist `INVALID`, der Speicher hat keine mehr oder die maßgebliche ist niedriger als die im Speicher geltende
+     (`CURRENT`):** Der Stand ist `CREDENTIAL_STATE_UNKNOWN`. PAM lässt nichts vernichten, jeder offene Vorgang endet
+     als `FAILED`, und es gilt Nr. 5.
+   - **Sonst** enden offene Vorgänge zu höheren Generationen als `FAILED`, auch einer, dessen Generation noch nicht
+     gesichert war, und PAM lässt die höheren vernichten. Offene Vorgänge zu niedrigeren enden als `ABANDONED`; eine
+     Person braucht es dafür nicht, weil PAM ihre Werte nicht vernichtet und der maßgebliche Vorgang sie beendet.
+   - **Hat weder der Speicher noch PAM je eine Generation gesichert,** ist nichts unbekannt: Ein offener Vorgang endet
+     als `FAILED`, und PAM beginnt für seinen Anlass neu.
+   - **Fehlt das Konto,** gilt die Zeile „Konto fehlt“.
+
+   Offene Anlässe bleiben am Credential. Für einen, dessen Vorgang hier endet, darf PAM noch einmal von selbst beginnen,
+   außer bei `CREDENTIAL_STATE_UNKNOWN`.
+4. **Vorgang fortsetzen.** Ist der Vorgang der maßgeblichen Generation offen, ist er `UNRESOLVED`. Kennt PAM ihn nicht,
+   bildet es ihn mit der `operationId` aus dem Speicher als `UNRESOLVED` nach, mit dem Anlass `TAKEOVER`, der jetzt
+   geltenden Regel und den jetzt freigegebenen Nachweisen. Fehlt eine geltende Regel, ist der Stand
+   `CREDENTIAL_STATE_UNKNOWN`, bis eine freigegeben ist; dann bildet PAM ihn nach. Danach gelten „Ungeklärter Ausgang“
+   und die Schritte 5 bis 8, also auch `promote` und das Beenden der alten. Ist er in PAM schon `COMPLETED`, bleibt er
+   es; ist er anders beendet, ist der Stand `CREDENTIAL_STATE_UNKNOWN`.
+5. **Ausweg.** Bei `CREDENTIAL_STATE_UNKNOWN` ordnet eine berechtigte Person einen neuen Wechsel an. Seine Nummer liegt
+   über jeder, die PAM oder der Speicher kennt; eindeutig ist eine Generation erst zusammen mit ihrer `operationId`.
+
+Eine Verdachtsmeldung, die mit dem Restore verloren ging, ist Teil der äußeren Nachweise (LH-FA-18.a, „Restore“).
+
+**Stilllegung und Nachfolge:** Offen ist ein Vorgang, solange er weder `COMPLETED` noch `FAILED` noch `ABANDONED` ist,
+und danach, solange einer seiner Aufrufe noch wirken kann. Für offene gelten die Regeln der LH-FA-18.b zu Vorgängen des
+Wegs `PAM`. Bei einer Nachfolge gehen die Credentials auf die neue Bindung über. Deren Regeln müssen dieselben Konten
+mit demselben Speicher erfassen und vor der Freigabe der Nachfolge vorliegen; sonst gilt „Neuaufbau“, bei einem
+dauerhaft gesperrten Adapter „Mit Rest stilllegen“ (LH-FA-18.b).
+
+**Frist:** Ein Vorgang ist überfällig nach `completionTime` der Regel, mit schützendem Anlass nach `maxRevocationTime`
+ab dessen Entstehen, falls das früher ist. PAM meldet `CREDENTIAL_ROTATION_OVERDUE` und eskaliert spätestens nach
+`maxEscalationTime` (`SPEC-018`). Das gilt auch für einen Anlass, zu dem kein Vorgang begonnen hat.
+
+**Personen:** Jede Handlung verlangt eine eigene Berechtigung. „Begünstigt“ gilt wie unter „Fehlen im Ziel feststellen“
+(LH-FA-18.a).
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Wechselregel freigeben, auch mit Aufnahme eines vorhandenen Kontos ohne BLF-Anteil | zwei verschiedene | dürfen vorlegen, nicht freigeben; ebenso, wer einem Verbraucher zugeordnet ist |
+| Wechselregel zurückziehen | zwei verschiedene | wie beim Freigeben |
+| Verdacht melden | eine | zulässig |
+| Vorgang vor dem ersten `change` abbrechen | eine | ausgeschlossen, denn der alte Wert gilt weiter |
+| `change` mit derselben Generation fortsetzen | eine | zulässig |
+| Ende der alten Generation anordnen, auch einen weiteren Versuch | eine | zulässig |
+| Neuen Wechsel anordnen | eine | zulässig |
+| Abweichenden Stand des Speichers mit dem Betreiber klären | eine | zulässig |
+| Vorgang aufgeben oder `PROCESS_ENDED` feststellen | zwei verschiedene | ausgeschlossen |
+
+Wo Begünstigte zulässig sind, erfährt niemand dadurch einen Wert, und kein alter gilt wieder. Allein das Fortsetzen kann
+den Folgewechsel verzögern, weil die Wartezeit neu beginnt; der alte Wert bleibt so lange eskalierte Exposition. Ein
+Verstoß ist `FOUR_EYES_VIOLATION`.
+
+**Audit:** PAM hält Anlass, Konto, Generationen, handelnde Person oder technische Identität, jeden Zustandswechsel und
+jedes Prüfergebnis fest, nie einen Wert und nie eine Referenz.
+
 ### LH-FA-18.a — Einbindung eines Adapters
 
 Das Verfahren, mit dem ein Consumer einen extern entwickelten Adapter einbindet und eine Zielbindung bis zur Freigabe
@@ -197,8 +513,8 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
    er niemandem mitteilt und nicht behält (`open-iam:SPEC-678` Nr. 2). Die BLF nennt die betroffenen Klassen in
    `initialSecretClasses`; beide Personen des Freigabeantrags bekommen sie mit dieser Bedeutung angezeigt. Das Konto ist
    nach der Anlage aktiv, aber mit diesem Passwort kann sich niemand anmelden. Ein nutzbares Passwort setzt PAM erst
-   nach verifizierter Anlage über den Weg `PAM`. Solange dessen Vertrag fehlt, gilt ein Grant, der ein solches Passwort
-   braucht, nicht als bereit.
+   nach verifizierter Anlage über den Weg `PAM`. Bis ein abgeschlossener Wechsel den Anlass `INITIAL` erfüllt hat
+   (LH-FA-07.a), gilt ein Grant, der ein solches Passwort braucht, nicht als bereit.
 5. **Eignungsprüfung.** PAM liest die Zielumgebung über die Umgebungsabfrage und prüft jede verlangte Fähigkeit je
    Ressourcenklasse und Operation gegen Profil und Nachweise (`SPEC-003`, `SPEC-006`). Für die Garantien des
    `ConnectorDescriptor` gelten zusätzlich die Nachweise nach `open-iam:SPEC-678` Nr. 2, je Fassung der Konfiguration;
@@ -611,7 +927,8 @@ Verwaltung kommt sie allein durch eine Übernahme, je Ressource einzeln und durc
      `RESUME` fort, solange der Antrag gilt, oder verwirft ihn. Auch das ist keine Entscheidung nach „Wiederaufnahme von
      Entzügen“; geschuldete Entzüge bleiben geschuldet.
 6. **Danach** gilt die Ressource als verwaltet wie eine selbst angelegte. Das bisherige Passwort bleibt gültig. Bis es
-   über den Weg `PAM` gewechselt ist, kann sich anmelden, wer es kennt; PAM führt das als verbleibende Exposition.
+   gewechselt ist (LH-FA-07.a, Anlass `TAKEOVER`), kann sich anmelden, wer es kennt; PAM führt das als verbleibende
+   Exposition.
 
 **Ersetzte Ressource:** Wurde eine verwaltete Ressource im Ziel gelöscht und unter demselben Namen neu angelegt, zeigt
 die BLF das mit `identityChanged`. Sie schreibt dann an keiner von beiden, auch keine Sperre und keinen Entzug
@@ -682,9 +999,9 @@ jeder Bindung und beginnt auf dem Weg `PAM` nichts außer Entzügen.
    laufende Abgleich und schon beendete Sperren bleiben dabei bestehen. Der Betreiber übergibt alle vorhandenen
    Nachweise `PTC-CT-08` möglichst schon beim ersten Start.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
-   Credential-Generationen, Sitzungen, Übernahmen, aufgegebene Zuordnungen, Stilllegungen mit Rest und Feststellungen
-   (`SPEC-039`, `SPEC-041`) des wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise außerhalb des
-   Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
+   Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Übernahmen, aufgegebene Zuordnungen,
+   Stilllegungen mit Rest und Feststellungen (`SPEC-039`, `SPEC-041`) des wiederhergestellten Stands vor. Sie gleichen
+   sie gegen Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
 3. Eine verlorene Sperre wird wieder gesetzt, außer sie diente allein einer verlorenen Stilllegung mit Rest; eine
    Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht belegt ist, behält `RESTORE_UNVERIFIED`, bis eine
    andere Person einen nachgereichten Beleg bestätigt. Jeder offene Freigabeantrag des wiederhergestellten Stands ist
@@ -864,9 +1181,9 @@ weiter lesen, entziehen und Zugangsdaten erhalten.
    `BINDING_REOPEN` nur, wenn die Behebung in `blockReason` festgehalten ist und die freigebende Person die gesonderte
    Berechtigung dafür hat.
 
-**Grenze:** Die Isolation zwischen Instanzen ist logisch; Adaptercode läuft im Prozess des Consumers. Die
-spezialisierten Verträge des Wegs `PAM` sind noch nicht festgelegt; bis dahin ist keine Bindung freigebbar, die eine
-solche Fähigkeit verlangt. Für jede Bindung gilt außerdem §6.
+**Grenze:** Die Isolation zwischen Instanzen ist logisch; Adaptercode läuft im Prozess des Consumers. Von den
+spezialisierten Verträgen des Wegs `PAM` ist der für `CREDENTIAL_ROTATION` festgelegt (`SPEC-043`). Die übrigen fehlen
+noch; bis dahin ist keine Bindung freigebbar, die eine dieser Fähigkeiten verlangt. Für jede Bindung gilt außerdem §6.
 
 ### LH-FA-18.b — Aktualisierung und Ablösung eines Adapters
 
@@ -897,7 +1214,9 @@ dabei.
    nicht. Weil sich die Durchsetzung geändert haben kann, gilt „Nach erneuter Freigabe“ aus LH-FA-18.a, Schritt 6.
 5. **Fortsetzung.** Für Aufträge der BLF gelten Vorab-Abgleich, `RESUME` und die Klärung unbekannter Ausgänge nach
    `open-iam:SPEC-677` Nr. 3 und 5. Ein offener Vorgang des Wegs `PAM`, etwa eine Rotation, wird nur fortgesetzt, wenn
-   seine Zuordnung und die Nachweise beider Versionen die Fortsetzung gemeinsam tragen; sonst bleibt er gesperrt.
+   seine Zuordnung und die Nachweise beider Versionen die Fortsetzung gemeinsam tragen; sonst bleibt er gesperrt. Bei
+   einem Credential-Wechsel sind Prüfen und Beenden der alten Generation auch mit den Nachweisen der neuen Version
+   zulässig (LH-FA-07.a).
 
 **Entzüge während der Versionssperre:** Auch Entzüge schreiben bis zur erneuten Freigabe nicht. Die BLF meldet sie als
 unerledigt, Schutzmaßnahmen zusätzlich mit `PROTECTIVE_MEASURE_BLOCKED`; PAM führt jeden davon betroffenen Zugriff als
@@ -930,7 +1249,8 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
 **Nachfolge. Schritte:**
 
 1. **Vorgänge des Wegs `PAM` abschließen.** Offene Credential- und Sitzungsvorgänge der alten Bindung sind beendet und
-   geklärt; sonst bleibt nur der Neuaufbau. Eine Ausnahme nennt „Dauerhaft gesperrter Adapter“.
+   geklärt; sonst bleibt nur der Neuaufbau. Hat sie verwaltete Credentials, liegen passende Wechselregeln der neuen vor
+   (LH-FA-07.a). Eine Ausnahme nennt „Dauerhaft gesperrter Adapter“.
 2. **Vorlegen** nach LH-FA-18.a, Schritt 4. `replaces` nennt die alte Bindung mit ihrem über `binding` gelesenen
    Revisionsstand und die Zuordnung der Klassen, Felder und Schlüssel. Wer freigibt, bekommt sie vollständig angezeigt.
    Die alte Bindung führt Entzüge bis zur Freigabe weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
@@ -1082,7 +1402,7 @@ Testkit und Nachweise; zur Laufzeit vergleicht PAM es nicht.
 PamAdapterProfile {
   connectorId: Text, connectorVersion: Text, pamContractVersion: Text, pamCompatibility: Text,
   capabilities: List<CapabilityDecl>, resourceClasses: List<ResourceClass>, environmentKeys: List<EnvironmentKey>,
-  configurationKeys: List<ConfigurationKey>, entryClasses: List<Text>
+  configurationKeys: List<ConfigurationKey>, entryClasses: List<Text>, rotations: List<RotationDecl>
 }
 CapabilityDecl { capability: Capability, class: Text, operations: Set<Text>, restrictions: List<Restriction> }
 Restriction { field: Text, rule: UNSUPPORTED | ALLOWED_VALUES | MAX_SIZE, values: List<TypedValue>, max: Int? }
@@ -1109,6 +1429,8 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
   Einstellung, die nur die Arbeitsweise betrifft, etwa Zeitgrenze oder Seitengröße. `IDENTIFYING` ist eine, von der
   abhängt, welches Objekt oder Recht im Ziel gemeint ist, etwa die Schreibweise von Namen. Ohne Angabe gilt
   `IDENTIFYING`.
+- `rotations` beschreibt je Klasse, wie das Ziel ein Credential wechselt (`SPEC-043`); ohne `CREDENTIAL_ROTATION` ist
+  die Liste leer.
 - `restrictions` schließt Formen aus, die der Adapter nicht unterstützt: `UNSUPPORTED` das Setzen des Felds,
   `ALLOWED_VALUES` jeden anderen Wert, `MAX_SIZE` eine größere Zahl von Werten oder Mitgliedern. PAM weist eine Vorgabe
   ab, die dagegen verstößt, und schwächt sie nicht ab. Eine Einschränkung, die sich so nicht ausdrücken lässt, darf der
@@ -1280,10 +1602,10 @@ AdapterInstanceLookup {
   - **Grenze:** Wer in der BLF zugeordnet hat, erfährt PAM nicht. Ein Freigabeantrag weist eine neue oder geänderte
     Zuordnung deshalb als Unterschied mit unbekannter Person aus. Bis zur nächsten Lesung arbeitet die BLF schon mit dem
     neuen Zugang.
-- `probeSecrets` bezeichnet rein lesende Zugangsdaten für die Umgebungs- und die Vorschauabfrage. PAM löst sie selbst
-  auf; die BLF kennt sie nicht. Alle Bindungen einer Adapterinstanz teilen sich deren Zugangsdaten. Keine zwei
-  Adapterinstanzen verwenden dieselbe `SecretRef`, auch nicht in der BLF, und `secrets` und `probeSecrets` sind
-  verschieden.
+- `probeSecrets` bezeichnet rein lesende Zugangsdaten für die Umgebungs- und die Vorschauabfrage und für `identify`
+  (`SPEC-043`). PAM löst sie selbst auf; die BLF kennt sie nicht. Alle Bindungen einer Adapterinstanz teilen sich deren
+  Zugangsdaten. Keine zwei Adapterinstanzen verwenden dieselbe `SecretRef`, auch nicht in der BLF, und `secrets` und
+  `probeSecrets` sind verschieden.
 - PAM übergibt jedem Adapter beim Erzeugen ein eigenes `AdapterInstanceLookup`. Es antwortet allein für nicht
   stillgelegte Bindungen dieses Adapters, liefert genau die Fassung, deren Prüfwert der Connector nennt, sofern sie zur
   Adapterinstanz der Bindung gehört, und nie eine `SecretRef`. Den Prüfwert nimmt der Connector aus der Bindung der
@@ -1366,11 +1688,12 @@ BlockReason {
 - Ein Nachweis zählt nur, wenn alle Bedingungen gelten:
   - Er steht in `approvedEvidence`. Bei der Prüfung eines Freigabeantrags zählen stattdessen genau die Nachweise, die er
     nennt, vor dem Antrag die dafür ausgewählten; für einen begonnenen Vorgang zählen die, die beim Beginn freigegeben
-    waren;
+    waren, für `CHECK` und `INVALIDATE` eines Credential-Wechsels auch die jetzt freigegebenen mit der jetzt
+    freigegebenen Fassung (LH-FA-07.a);
   - `connectorId` und `connectorVersion` sind textgleich mit dem eingebundenen Adapter;
   - `targetSystemId` und `scope` sind gleich denen der Adapterinstanz und der Bindung, `configDigest` ist gleich
     `approvedConfigDigest`, bei Freigabe oder Übernahme gleich der dabei geprüften Fassung und für einen begonnenen
-    Vorgang gleich der, unter der er begann;
+    Vorgang gleich der, unter der er begann, außer in der Ausnahme oben;
   - `targetEnvironment` ist gleich der eben gelesenen Umgebung beider Reichweiten;
   - `validUntil` liegt in der Zukunft, und seit `issuedAt` ist höchstens `maxEvidenceAge` vergangen. Übersteigt die
     Zeitabweichung `maxClockSkew` oder ist sie nicht bestimmbar, zählt kein Nachweis (LH-QA-05).
@@ -1579,7 +1902,7 @@ Resolution {
 
 ```text
 AbsenceStatement {
-  tenantId: TenantId, purpose: BLF_CONFIRMATION | EXPOSURE_END | PROCESS_ENDED, exposures: List<Text>, resource: ResourceRef?,
+  tenantId: TenantId, purpose: BLF_CONFIRMATION | EXPOSURE_END | PROCESS_ENDED | PROCESS_ABANDONED, exposures: List<Text>, resource: ResourceRef?,
   desiredVersion: Long?, bindingVersion: Long?, accessId: UUID?, commandId: UUID?,
   statedBy: ActingPerson, statedAt: Instant, declaredNotBenefiting: Boolean, outcome: PENDING | RECORDED | REJECTED | REFUTED
 }
@@ -1608,10 +1931,15 @@ AbsenceStatement {
   Feststellungen ein neuer Entzug oder Zugang an der Ressource hinzu, beginnt es neu.
 - **`PROCESS_ENDED`** sagt, dass die in `exposures` genannten Vorgänge des Wegs `PAM` im Ziel nicht mehr wirken können.
   PAM hält sie ohne Aufruf der BLF fest; sie ist sofort `RECORDED` und beendet selbst keine Exposition.
+- **`PROCESS_ABANDONED`** gibt die in `exposures` genannten Credential-Wechsel auf, deren Aufrufe nicht mehr wirken
+  können (LH-FA-07.a, „Aufgeben“). Sie ist sofort `RECORDED`, beendet keine Exposition und stellt nichts über das Ziel
+  fest. Kann noch ein Aufruf wirken, ist sie nur zusammen mit `PROCESS_ENDED` zulässig; dieses allein gibt den Vorgang
+  nicht auf.
 - `REFUTED` setzt PAM an beiden, wenn die BLF die Bestätigung als widerlegt meldet (`ABSENCE_REFUTED`,
   `open-iam:SPEC-679` Nr. 2) oder PAM bei `EXPOSURE_END` den Zugang wieder beobachtet. Bei `PROCESS_ENDED` setzt PAM es,
-  wenn es eine spätere Wirkung des Vorgangs beobachtet; er gilt dann wieder als ungeklärt. Eine eigene Neuanlage
-  widerlegt sie nicht.
+  wenn es eine spätere Wirkung des Vorgangs beobachtet; seine Aufrufe gelten dann wieder als solche, die noch wirken
+  können. Einen beendeten Vorgang öffnet das nicht wieder (LH-FA-07.a, „Aufgeben“). Eine eigene Neuanlage widerlegt sie
+  nicht.
 
 ### SPEC-041 — Bestätigung einer Stilllegung mit Rest
 
@@ -1718,6 +2046,195 @@ FieldChange { field: Text, current: TypedValue?, desired: TypedValue?, secret: B
   Audit-Ereignis, Fehler, Log, Trace und Metrikwert. Wie lange PAM sie nach dem Ende des Antrags aufbewahrt, ist noch
   nicht festgelegt.
 
+### SPEC-042 — Credential-Speicher
+
+Bindet der Betreiber über die Komposition an den externen Credential-Dienst an, in dem die Werte liegen (LH-FA-07.a).
+PAM speichert keinen Wert.
+
+```text
+PamCredentialStore {
+  prepare(call: StoreCall, profile: Text): StoreResult
+  promote(call: StoreCall): StoreResult
+  destroy(call: StoreCall): StoreResult
+  find(credential: CredentialRef): StoreState
+}
+StoreCall { operationId: UUID, credential: CredentialRef, generation: Long }
+CredentialRef { tenantId: TenantId, credentialId: UUID, storeId: Text }
+StoreResult = DONE { ref: SecretRef? } | REJECTED { code: ErrorCode } | UNAVAILABLE { code: ErrorCode }
+StoreState = FOUND { generations: List<StoredGeneration> } | ABSENT | UNAVAILABLE { code: ErrorCode }
+StoredGeneration { generation: Long, operationId: UUID, state: CANDIDATE | CURRENT | PREVIOUS | DESTROYED, ref: SecretRef? }
+```
+
+- `SecretRef` ist der Typ der BLF (`open-iam:SPEC-095` f)). Sie zeigt auf genau eine Generation und steht in keinem
+  Audit-Ereignis, Fehler oder Telemetriesignal.
+- `prepare` erzeugt den Wert nach `profile`, einer beim Betreiber benannten Vorschrift für Art, Länge und Zeichen, und
+  legt ihn als `CANDIDATE` ab. Jeder Aufruf ist wiederholbar: Dieselbe `operationId` mit derselben Generation liefert
+  denselben Stand und erzeugt nie einen zweiten Wert.
+- `promote` macht die Generation zur geltenden und die bisherige zu `PREVIOUS`, in einem Schritt. Eine niedrigere als
+  die geltende ist `REJECTED`; für die schon geltende ist das Ergebnis `DONE`.
+- `destroy` vernichtet den Wert; Nummer und Zustand bleiben lesbar. Die geltende Generation ist `REJECTED`, eine schon
+  vernichtete `DONE`. PAM verlangt das Vernichten einer geltenden erst, wenn eine andere sie abgelöst hat.
+- `find` liefert keinen Wert. Der Speicher wird nicht zusammen mit der Datenhaltung zurückgesetzt; das verantwortet der
+  Betreiber. Geschieht es doch, gilt LH-FA-07.a, „Restore“, Nr. 2.
+- Der Speicher eines Credentials liegt fest. Einen Umzug in einen anderen beschreibt diese Spezifikation nicht.
+- Nur PAM ändert Generationen eines Credentials, das es verwaltet. Eine Abweichung, die PAM über `find` sieht, ist
+  `CREDENTIAL_STATE_UNKNOWN`.
+
+### SPEC-043 — Wechselvertrag
+
+Liefert ein Adapter mit `CREDENTIAL_ROTATION`. Jeder schreibende Aufruf ändert höchstens einmal und wird im Adapter
+nicht wiederholt.
+
+```text
+PamCredentialRotator {
+  identify(instance: InstanceView, probeSecrets: SecretRef, class: Text, resourceKey: Text): IdentityResult
+  change(call: RotationCall, next: SecretRef): RotationResult
+  invalidate(call: RotationCall, next: SecretRef, previous: SecretRef?): RotationResult
+  check(call: RotationCall, next: SecretRef, previous: SecretRef?): CheckResult
+}
+RotationCall {
+  operationId: UUID, instance: InstanceView, secrets: SecretRef, class: Text, resourceKey: Text, targetIdentity: Text,
+  deadline: Instant
+}
+IdentityResult = FOUND { targetIdentity: Text } | ABSENT | UNREADABLE { code: ErrorCode }
+RotationResult = APPLIED | NOT_SENT { code: ErrorCode } | REJECTED { code: ErrorCode } | UNKNOWN { code: ErrorCode }
+CheckResult = CHECKED { next: Validity, previous: Validity, others: NONE | PRESENT | UNDETERMINED, code: ErrorCode? }
+            | ACCOUNT_ABSENT
+Validity = VALID | INVALID | UNDETERMINED
+RotationDecl { class: Text, mode: REPLACES | PARALLEL, lateEffectBound: Duration?, keepsDisabled: Boolean }
+```
+
+- `RotationDecl` steht im Profil (`SPEC-001`), je Klasse genau eine. `REPLACES` heißt, das Ziel hält je Konto genau
+  einen Wert und ein neuer beendet den alten ohne Nachfrist; `PARALLEL`, mehrere gelten nebeneinander.
+- `lateEffectBound` ist die Zeit, nach der ein abgesendeter Aufruf nachweislich nicht mehr wirkt. Die Nachweise für
+  `CHANGE` und `INVALIDATE` belegen sie, der für `CHANGE` auch `mode`; ohne sie gilt die Frist als nicht angegeben.
+- `keepsDisabled` sagt, dass `change`, bei `PARALLEL` auch `invalidate`, ein deaktiviertes Konto deaktiviert lässt. Die
+  Nachweise für diese Operationen belegen es; ohne sie gilt es als falsch.
+- `deadline` ist der Zeitpunkt, nach dem der Adapter keinen Schreibaufruf mehr sendet. Prüft PAM ohne offenen Vorgang
+  nach, nennt der Aufruf die `operationId` der geprüften Generation und eine `deadline`, die nur für dieses `check`
+  gilt.
+- Die Operationen der Fähigkeit heißen `IDENTIFY`, `CHANGE`, `CHECK`, `INVALIDATE` und `REPEAT`; `IDENTIFY`, `CHANGE`
+  und `CHECK` sind immer nachzuweisen. `REPEAT` belegt, dass ein zweites `change` mit demselben Wert nichts anderes
+  bewirkt als das erste.
+- `targetIdentity` ist die stabile Kennung des Kontos (`open-iam:SPEC-678` Nr. 2). Der Adapter schreibt nur an ein Konto
+  mit genau dieser Kennung; sonst ist das Ergebnis `NOT_SENT` mit `CREDENTIAL_IDENTITY_MISMATCH`. Dasselbe gilt für ein
+  Konto, mit dem er selbst arbeitet. `identify` liest die Kennung, ohne zu schreiben.
+- `NOT_SENT` heißt, dass kein Schreibaufruf an das Ziel ging, etwa weil sich eine Referenz nicht auflösen ließ.
+  `REJECTED` verlangt den Nachweis, dass das Ziel durch diesen Aufruf nichts geändert hat. Jeder Zweifel, auch eine
+  Zeitüberschreitung nach dem Absenden, ist `UNKNOWN`.
+- `invalidate` beendet nie `next`. Ohne `previous` beendet es jedes andere Credential dieser Art. Ein zweiter Aufruf
+  bewirkt nichts anderes als der erste; der Nachweis für `INVALIDATE` belegt beides.
+- `check` ändert nichts. Der Nachweis belegt, dass eine Prüfung das Konto nicht sperrt und keine Sitzung zurücklässt.
+  Kann der Adapter eine Generation nicht ohne dieses Risiko prüfen, ist sie `UNDETERMINED`. `INVALID` verlangt eine
+  Antwort des Ziels, die genau dieses Credential ablehnt; ein gesperrtes oder abgelaufenes Konto ist `UNDETERMINED`.
+  `ACCOUNT_ABSENT` verlangt, dass das Ziel das Fehlen des Kontos sicher zeigt.
+- `others` sagt, ob neben beiden Generationen ein weiteres Credential derselben Art gilt. Bei `PARALLEL` belegt der
+  Nachweis für `CHECK`, dass der Adapter das bestimmen kann; `UNDETERMINED` ist dann nur ein vorübergehendes Ergebnis.
+  Bei nachgewiesenem `REPLACES` folgt aus `next = VALID`, dass `previous` `INVALID` und `others` `NONE` ist; der Adapter
+  prüft die alte Generation dann nicht eigens, weil ein Fehlversuch zur Kontosperre zählen kann.
+- PAM übergibt dem Adapter beim Erzeugen einen `SecretProvider` (`open-iam:SPEC-095` f)), der eine Referenz nur auflöst,
+  solange ein Aufruf läuft, dem PAM genau sie übergeben hat. Bei gleichzeitigen Aufrufen gilt das je Aufruf; eine
+  Referenz gehört immer zu genau einem Mandanten. Der Adapter hält einen Wert nur für den einen Aufruf und schreibt ihn
+  in keine Ausgabe.
+- Das Testkit prüft mindestens: verspätete Wirkung nach `UNKNOWN`, Abweisung eines wiederholten `change`, Absturz nach
+  dem Absenden, falsche Kennung, keine Kontosperre und keine verbleibende Sitzung durch `check`, `invalidate` ohne
+  Wirkung auf `next`, kein Senden nach `deadline`, bei `keepsDisabled` ein deaktiviertes Konto, das nach jedem
+  Schreibaufruf deaktiviert ist, und ein markiertes Testsecret, das in keiner Ausgabe erscheint.
+
+### SPEC-044 — Wechselregel
+
+```text
+RotationPolicy {
+  tenantId: TenantId, policyId: UUID, bindingId: Text, class: Text, resourceKeys: Set<Text>?, version: Long,
+  storeId: Text, profile: Text, maxAge: Duration?, latestAge: Duration?, maxGrantWait: Duration,
+  maxOverlap: Duration, completionTime: Duration, retryInterval: Duration, consumers: List<ConsumerRule>,
+  identities: Map<Text, Text>, state: PROPOSED | ACTIVE | RETIRED, decisions: List<PolicyDecision>
+}
+PolicyDecision {
+  kind: APPROVE | RETIRE, version: Long, requestedBy: ActingPerson, requestedAt: Instant, decidedBy: ActingPerson?,
+  decidedAt: Instant?
+}
+ConsumerRule { consumerId: Text, principal: PrincipalRef, onTimeout: INVALIDATE | KEEP_PREVIOUS }
+```
+
+- `resourceKeys` leer heißt alle Konten der Klasse in dieser Bindung. Ein Konto erfasst höchstens eine geltende Regel;
+  eine zweite weist PAM bei der Freigabe ab. Ein vorhandenes Konto an einer Bindung ohne BLF-Anteil steht einzeln darin.
+- `identities` nennt je Konto, das die Freigabe neu aufnimmt, die beim Vorlegen gelesene Kennung. Sie steht in keinem
+  Audit-Ereignis.
+- `maxAge` ist das Alter, mit dem ein Wechsel fällig wird, `latestAge` das, mit dem er nicht länger auf laufende Grants
+  wartet. Beide sind gesetzt oder keiner; `latestAge` ist nicht kleiner als `maxAge`. Ohne sie gibt es keinen fälligen
+  Wechsel.
+- `maxGrantWait` ist die Zeit, die ein Wechsel nach dem Ende eines Grants auf andere gültige Grants am selben Konto
+  wartet; 0 heißt, er unterbricht sie sofort. Wer freigibt, bekommt diese Folge angezeigt.
+- `retryInterval` ist der Abstand, in dem PAM einen offenen Vorgang prüft und einen nicht gesendeten Aufruf wiederholt.
+  Er ist positiv und höchstens ein Viertel des kleineren Werts aus `completionTime` und `maxRevocationTime`
+  (`SPEC-018`), damit vor Ablauf der Frist mehrere Versuche möglich sind; sonst weist PAM die Regel ab. Verkürzt der
+  Betreiber `maxRevocationTime` später, gilt im Betrieb höchstens ein Viertel des neuen Werts.
+- Bei `PARALLEL` ohne zählenden Nachweis für `CHECK`, der `others` belegt (`SPEC-043`), weist PAM die Freigabe mit
+  `CAPABILITY_NOT_EVIDENCED` ab.
+- Bei `REPLACES` ist `maxOverlap` 0, und `KEEP_PREVIOUS` ist unzulässig, denn das Ziel beendet die alte Generation
+  sofort. Wer die Regel freigibt, bekommt angezeigt, dass jeder Verbraucher bis zu seiner Umstellung unterbrochen ist.
+- Passt die Regel nach einem Wechsel der Adapterversion nicht mehr zu `mode`, beginnt unter ihr nur noch ein Wechsel mit
+  `COMPROMISE`; PAM meldet das, bis eine passende Fassung freigegeben ist.
+- `principal` ist die Identität, unter der allein der Verbraucher bestätigen darf.
+- Eine Änderung ist eine neue `version` und verlangt eine neue Freigabe; bis dahin gilt die bisherige. `storeId` ändert
+  sich dabei nicht. Das Framework setzt keine Vorgabewerte ein.
+
+### SPEC-045 — Wechselvorgang
+
+```text
+RotationOperation {
+  tenantId: TenantId, operationId: UUID, credential: CredentialRef, bindingId: Text, reason: RotationReason,
+  policyId: UUID, policyVersion: Long, configDigest: Text, evidence: Set<Text>, previous: Long?, next: Long,
+  nextRef: SecretRef?, preparedAt: Instant?, promotedAt: Instant?, endsAll: Boolean,
+  state: PREPARING | READY | CHANGING | CHECKING | AWAITING_CONSUMERS | INVALIDATING | UNRESOLVED
+         | COMPLETED | FAILED | ABANDONED,
+  calls: List<RotationAttempt>, lastCheck: CheckResult?, checkStartedAt: Instant?, consumers: List<ConsumerState>,
+  startedBy: PrincipalRef, startedAt: Instant, dueBy: Instant, endedAt: Instant?, endCode: ErrorCode?
+}
+RotationReason = INITIAL | DUE | GRANT_END | TAKEOVER | COMPROMISE | ORDERED
+RotationAttempt {
+  kind: CHANGE | INVALIDATE, startedAt: Instant, deadline: Instant, orderedBy: PrincipalRef?,
+  result: APPLIED | NOT_SENT | REJECTED | UNKNOWN?, lateUntil: Instant?, unbounded: Boolean
+}
+ConsumerState { consumerId: Text, state: PENDING | CONFIRMED | FAILED | OVERDUE, at: Instant? }
+```
+
+- Je Credential ist höchstens ein Vorgang weder `COMPLETED` noch `FAILED` noch `ABANDONED`.
+- `previous` ist leer, wenn PAM keine frühere Generation kennt, etwa beim Startpasswort oder nach einer Übernahme.
+- `result` ohne Wert heißt, dass keine Antwort festgehalten ist; nach einem Neustart zählt das als `UNKNOWN`.
+- Ein Aufruf kann noch wirken bis `lateUntil`, mit `unbounded` bis zu `PROCESS_ENDED`. Das gilt auch nach `APPLIED`,
+  nicht für `NOT_SENT` und `REJECTED` und nicht für einen einzelnen `change` oder `invalidate`, dessen Wirkung `check`
+  gezeigt hat. Ist `change` wiederholt, gilt es für jeden seiner Aufrufe außer `NOT_SENT` und `REJECTED`.
+- `dueBy` verschiebt sich um die Zeit, die der Vorgang an einem planmäßig deaktivierten Konto wartet (LH-FA-07.a).
+- `CHECKING` umfasst Schritt 5 und die Prüfung in Schritt 8. `INVALIDATING` dauert an, solange die alte Generation noch
+  gilt.
+- `evidence` und `configDigest` nennen die Nachweise und die Fassung, unter denen der Vorgang begann (`SPEC-006`).
+- `operationId` wird nie wiederverwendet. `PROCESS_ENDED` (`SPEC-039`) nennt sie in `exposures`, nach einem Restore die
+  `credentialId`, wenn der Vorgang nicht bekannt ist; ebenso `PROCESS_ABANDONED`.
+
+### SPEC-051 — Verwaltetes Credential
+
+```text
+ManagedCredential {
+  tenantId: TenantId, credential: CredentialRef, bindingId: Text, resource: ResourceRef, targetIdentity: Text,
+  current: Long?, currentSince: Instant?, highest: Long, state: KNOWN | UNKNOWN | RETIRED, stateCode: ErrorCode?,
+  openReasons: List<OpenReason>, openOperation: UUID?, pendingDestroy: Set<Long>, foreignSince: Instant?, version: Long
+}
+OpenReason { reason: RotationReason, since: Instant, reportedBy: PrincipalRef?, dueBy: Instant, attempted: Boolean }
+```
+
+- Es entsteht mit der Aufnahme des Kontos (LH-FA-07.a) und trägt, was über einen einzelnen Vorgang hinaus gilt.
+- `current` ist die Generation, die zuletzt im Ziel als `VALID` beobachtet und im Speicher geltend ist; `currentSince`
+  ist der Beginn ihres Alters für `maxAge`. `highest` ist die höchste je vergebene Nummer.
+- `UNKNOWN` steht mit `CREDENTIAL_STATE_UNKNOWN`. Es endet mit einem abgeschlossenen Wechsel oder, wenn seither kein
+  Vorgang aufgegeben ist, sobald Speicher und `check` wieder denselben Stand zeigen.
+- `RETIRED` ist es, wenn das Konto fehlt oder eine andere Kennung trägt, kein Vorgang offen ist und kein Aufruf mehr
+  wirken kann oder wenn die Bindung ohne Nachfolge stillgelegt ist. Offene Expositionen bestehen fort.
+- `attempted` ist wahr, sobald PAM für diesen Anlass von selbst einen Wechsel begonnen hat. PAM setzt es nur in den
+  Fällen zurück, die LH-FA-07.a unter „Planmäßig deaktiviertes Konto“ und „Restore“ nennt.
+- `pendingDestroy` nennt Generationen, deren Vernichtung aussteht. PAM wiederholt sie bis zum Erfolg.
+
 ## 3. Defaults und Konstanten
 
 Regeln dieser Sektion: Die ADR, die einen Wert festlegt, deklariert das
@@ -1768,6 +2285,11 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-035` | `APPROVAL_REQUEST_STALE` | Inhalt des Freigabe- oder Übernahmeantrags stimmt nicht mehr (`SPEC-034`, `SPEC-037`) | Keine Freigabe, neuer Antrag |
 | `SPEC-038` | `PAM_ADMISSION_UNAVAILABLE` | Adapterquelle nicht lesbar (`SPEC-024`) | Keine Erweiterung, keine Freigabe; Freigabesperre |
 | `SPEC-040` | `PAM_ADAPTER_UNUSABLE` | Adapter lässt sich nicht erzeugen oder weicht von seiner Beschreibung ab (`SPEC-001`) | Kein Aufruf, keine Freigabe; Freigabesperre |
+| `SPEC-046` | `CREDENTIAL_ROTATION_UNRESOLVED` | Ausgang eines Wechsels ungeklärt (LH-FA-07.a) | Kein weiterer Schreibaufruf; Eskalation |
+| `SPEC-047` | `CREDENTIAL_ROTATION_OVERDUE` | Wechsel nicht fristgerecht abgeschlossen (`SPEC-044`, `SPEC-018`) | Meldung und Eskalation |
+| `SPEC-048` | `CREDENTIAL_STATE_UNKNOWN` | Geltende Generation nicht belegt oder Speicher weicht ab (`SPEC-042`, `SPEC-051`) | Keine Herausgabe; neuer Wechsel nur auf Anordnung oder bei Verdacht; Eskalation |
+| `SPEC-049` | `CREDENTIAL_STORE_UNAVAILABLE` | Credential-Speicher nicht erreichbar oder weist ab (`SPEC-042`) | Kein Schreibaufruf ins Ziel |
+| `SPEC-050` | `CREDENTIAL_IDENTITY_MISMATCH` | Konto trägt eine andere Kennung oder ist das des Adapters (`SPEC-043`) | Wechsel abgewiesen; Meldung |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -1780,7 +2302,7 @@ Noch keine Festlegungen.
 
 | ID | System | Version | Vertrag |
 |---|---|---|---|
-| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `49fccfb8a` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-202`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
+| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `49fccfb8a` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-202`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
 
 Der Stand ist der open-iam-Commit, gegen den diese Spezifikation geschrieben ist; Nummern und Abschnitte der zitierten
 Kennungen gelten für ihn. Ein neuerer Stand wird vor Übernahme gegen alle `open-iam:`-Zitate dieser Datei gehalten. Ohne
@@ -1811,3 +2333,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | Datum | Änderung |
 |---|---|
 | 2026-12-23 | Einbindung, Aktualisierung und Ablösung von Adaptern auf der BLF-Provisionierung |
+| 2026-12-24 | Wechsel eines Credentials (LH-FA-07.a) |
