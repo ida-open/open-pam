@@ -6,7 +6,7 @@
 
 | ID | Titel | Status | Bezug |
 |---|---|---|---|
-| [0001](0001-modulschnitt.md) | Modulschnitt mit eigener Provisionierungsanbindung | Proposed | `LH-QA-06`, `LH-FA-12`, `LH-FA-18`, `LH-FA-19`, `LH-QA-08`, `LH-RB-01`, `LH-RB-02` |
+| [0001](0001-modulschnitt.md) | Modulschnitt mit eigener Provisionierungsanbindung | Proposed | `LH-QA-06`, `LH-FA-06`, `LH-FA-07`, `LH-FA-08`, `LH-FA-12`, `LH-FA-18`, `LH-FA-19`, `LH-QA-08`, `LH-RB-01`, `LH-RB-02` |
 
 ## Konventionen
 
