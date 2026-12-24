@@ -267,7 +267,8 @@ Verdacht offen ist, gibt es nichts heraus, auch ohne offenen Vorgang.
 **Neustart:** Einen Vorgang mit gesendetem Aufruf ohne festgehaltene Antwort behandelt PAM wie nach `UNKNOWN`. In jedem
 anderen Zustand setzt es nach erneuter Prüfung (Schritt 1) fort.
 
-**Restore:** Für jedes Credential der Bindung gilt in dieser Reihenfolge:
+**Restore:** Für jedes Credential eines wiederhergestellten Mandanten (LH-FA-18.a, „Restore“) gilt in dieser
+Reihenfolge:
 
 1. **Anhalten.** PAM gibt es nicht heraus und sendet weder `change` noch `invalidate`, bis kein Aufruf aus der
    verlorenen Zeit mehr wirken kann: `lateEffectBound` nach dem Restore, ohne diese Frist erst nach `PROCESS_ENDED` für
@@ -442,11 +443,12 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
 **Schritte:**
 
 1. **Einbindung.** Der Consumer übergibt jeden Adapter ausdrücklich an die PAM-Komposition: seine Beschreibung als
-   Daten, die Artefaktdatei und eine Funktion, die ihn erzeugt (`SPEC-001`). Das Framework entdeckt Adapter nicht
-   selbständig, etwa über Klassenpfad-Scan oder Service-Loader. In PAM kommt jede Adapterkennung (`connectorId`) genau
-   einmal vor; verglichen wird die Kennung, nicht der Artefaktname. In einer gemeinsamen Komposition nennt der Consumer
-   auch die Adapter der anderen Domänen. Dieselbe Kennung ist dort zulässig, wenn Version und Prüfwert des Artefakts
-   gleich sind. Jeder andere Fall ist `PAM_ADAPTER_DUPLICATE`; die Komposition ist dann nicht betriebsbereit.
+   Daten, die Artefaktdatei, eine Funktion, die ihn erzeugt (`SPEC-001`), und die Zeitgrenzen des Betreibers
+   (`SPEC-005`). Das Framework entdeckt Adapter nicht selbständig, etwa über Klassenpfad-Scan oder Service-Loader. In
+   PAM kommt jede Adapterkennung (`connectorId`) genau einmal vor; verglichen wird die Kennung, nicht der Artefaktname.
+   In einer gemeinsamen Komposition nennt der Consumer auch die Adapter der anderen Domänen. Dieselbe Kennung ist dort
+   zulässig, wenn Version und Prüfwert des Artefakts gleich sind. Jeder andere Fall ist `PAM_ADAPTER_DUPLICATE`; die
+   Komposition ist dann nicht betriebsbereit.
 2. **Adapterprüfung.** PAM prüft die Beschreibung jedes Adapters, bevor es dessen Connector als `DeferredConnector` an
    die BLF-Komposition weitergibt (`open-iam:SPEC-678` Nr. 1). Code des Adapters läuft dabei nicht:
    - `pamContractVersion` hat dieselbe Major-Version wie der PAM-Portvertrag der Installation und keine höhere
@@ -990,14 +992,24 @@ unterscheidet und Namen neu vergibt, lässt keine Übernahme zu.
 hält dann erweiternde Aufträge zurück; einschränkende laufen (`open-iam:SPEC-680`). PAM setzt `RESTORE_UNVERIFIED` an
 jeder Bindung und beginnt auf dem Weg `PAM` nichts außer Entzügen.
 
+**Welche Mandanten:** Die BLF nennt PAM die wiederhergestellten Mandanten (`restoredTenants` in `applyRestore`,
+`open-iam:SPEC-428` Nr. 1); PAM leitet die Menge nicht selbst ab. Allein bei ihnen macht PAM Anträge hinfällig, beendet
+oder verwirft etwas, kennzeichnet Bindungen und gleicht nach Nr. 2 bis 4 ab. Sperren setzt es in jedem Mandanten, je
+`restoreId` einmal; eine beendete entsteht mit derselben Angabe nicht erneut. Ein Mandant, der erst nach dem Restore
+angelegt ist, führt keinen Stand aus der Sicherung. Dort gibt es nichts abzugleichen, und jede Bindung gilt als belegt;
+es bleibt die Freigabe der Restore-Sperre. Wie viele Personen sie dort verlangt, ist noch nicht festgelegt; bis dahin
+gibt PAM sie dort nicht frei.
+
 1. **Zuerst die Adapter.** Die Adapterquelle wird nicht mit der Datenhaltung zurückgesetzt; ihre Freigaben und Sperren
    gelten deshalb nach dem Restore unverändert. Ist sie doch zurückgesetzt oder ist das unklar, gibt der Betreiber sie
    erst wieder zum Lesen frei, wenn eine berechtigte Person sie gegen andere Nachweise abgeglichen und eine andere das
    bestätigt hat; bis dahin gilt sie als nicht lesbar. Der Betreiber bindet keine ältere Version eines Adapters ein, als
    zuvor lief (`open-iam:SPEC-675` Nr. 3 c)). Jeder Start bis zur Freigabe der Restore-Sperre (Nr. 5) gibt denselben
    Restore mit derselben `restoreId` an; nur dann berücksichtigt die BLF nachgelieferte Nachweise (dort Nr. 3 b)). Der
-   laufende Abgleich und schon beendete Sperren bleiben dabei bestehen. Der Betreiber übergibt alle vorhandenen
-   Nachweise `PTC-CT-08` möglichst schon beim ersten Start.
+   Betreiber entfernt die Angabe erst, wenn die Restore-Sperre jedes Mandanten freigegeben ist, jede Instanz `READY` ist
+   und kein Prüfpunkt des Audits mehr aussteht (`open-iam:SPEC-428` Nr. 6). Der laufende Abgleich und schon beendete
+   Sperren bleiben dabei bestehen. Der Betreiber übergibt alle vorhandenen Nachweise `PTC-CT-08` möglichst schon beim
+   ersten Start.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
    Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Übernahmen, aufgegebene Zuordnungen,
    Stilllegungen mit Rest und Feststellungen (`SPEC-039`, `SPEC-041`) des wiederhergestellten Stands vor. Sie gleichen
@@ -1116,7 +1128,7 @@ zusätzlich die Adapterinstanz. Die Übernahme geschieht je Bindung:
 
 Ein Vorgang des Wegs `PAM`, der schon begonnen hat, endet mit der Fassung, unter der er begann. Für ihn und die Entzüge,
 die zu ihm gehören, etwa die Entwertung eines alten Credentials, zählen die Nachweise dieser Fassung weiter. Andere
-Sperrgründe der Bindung bestehen nach der Übernahme fort. Eine geänderte Zeitgrenze gilt nur für neue Aufrufe und
+Sperrgründe der Bindung bestehen nach der Übernahme fort. Eine geänderte Einstellung gilt nur für neue Aufrufe und
 verkürzt keine bestehende Sperre. Ein laufender Auftrag der BLF beginnt nach der Übernahme mit der neuen Fassung neu.
 Auch eine erneute Freigabe (Schritt 6) legt die Fassung fest, die dabei geprüft wurde; für sie gelten die Bedingungen
 aus 1 und die Nachweise aus 2.
@@ -1253,7 +1265,10 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    (LH-FA-07.a). Eine Ausnahme nennt „Dauerhaft gesperrter Adapter“.
 2. **Vorlegen** nach LH-FA-18.a, Schritt 4. `replaces` nennt die alte Bindung mit ihrem über `binding` gelesenen
    Revisionsstand und die Zuordnung der Klassen, Felder und Schlüssel. Wer freigibt, bekommt sie vollständig angezeigt.
-   Die alte Bindung führt Entzüge bis zur Freigabe weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
+   Eigene Zeitgrenzen der alten Bindung gelten für die neue nicht: Der Betreiber trägt sie vorher unter der neuen
+   `bindingId` ein und startet neu, sonst gelten die allgemeinen Werte des Adapters (`SPEC-005`). PAM meldet beim
+   Vorlegen, wenn die Werte beider Bindungen verschieden sind. Die alte Bindung führt Entzüge bis zur Freigabe weiter
+   aus, außer sie trägt nach einem Austausch die Versionssperre.
 3. **Prüfen und freigeben** nach LH-FA-18.a, Schritte 5 und 6. Die BLF verlangt zusätzlich den bestandenen Fall
    `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
    PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
@@ -1426,9 +1441,9 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
   Merkmal für die ganze Zielinstanz gilt oder nur für den Bereich einer Adapterinstanz, etwa einen Realm. Ohne Angabe
   gilt `TARGET`.
 - `configurationKeys` nennt jede Einstellung, die der Adapter liest; PAM weist jede andere ab. `TECHNICAL` ist eine
-  Einstellung, die nur die Arbeitsweise betrifft, etwa Zeitgrenze oder Seitengröße. `IDENTIFYING` ist eine, von der
-  abhängt, welches Objekt oder Recht im Ziel gemeint ist, etwa die Schreibweise von Namen. Ohne Angabe gilt
-  `IDENTIFYING`.
+  Einstellung, die nur die Arbeitsweise betrifft, etwa die Seitengröße. Zeitgrenzen sind keine Einstellung des Adapters
+  (`SPEC-005`). `IDENTIFYING` ist eine, von der abhängt, welches Objekt oder Recht im Ziel gemeint ist, etwa die
+  Schreibweise von Namen. Ohne Angabe gilt `IDENTIFYING`.
 - `rotations` beschreibt je Klasse, wie das Ziel ein Credential wechselt (`SPEC-043`); ohne `CREDENTIAL_ROTATION` ist
   die Liste leer.
 - `restrictions` schließt Formen aus, die der Adapter nicht unterstützt: `UNSUPPORTED` das Setzen des Felds,
@@ -1550,8 +1565,10 @@ SecretAssignment {
 }
 EnvironmentReading { values: Map<Text, Text>, readAt: Instant }
 InstanceView {
-  tenantId: TenantId, adapterInstanceId: Text, endpoint: Text, configuration: Map<Text, TypedValue>
+  tenantId: TenantId, adapterInstanceId: Text, endpoint: Text, configuration: Map<Text, TypedValue>,
+  timeouts: ConnectorTimeouts
 }
+AdapterTimeouts { connectorId: Text, timeouts: ConnectorTimeouts, bindingTimeouts: List<BindingTimeouts> }
 ConfigurationView { adapterInstanceId: Text, configDigest: Text, content: Bytes }
 AdapterInstanceLookup {
   configuration(tenantId: TenantId, bindingId: Text, configDigest: Text): ConfigurationView?
@@ -1602,6 +1619,32 @@ AdapterInstanceLookup {
   - **Grenze:** Wer in der BLF zugeordnet hat, erfährt PAM nicht. Ein Freigabeantrag weist eine neue oder geänderte
     Zuordnung deshalb als Unterschied mit unbekannter Person aus. Bis zur nächsten Lesung arbeitet die BLF schon mit dem
     neuen Zugang.
+- **Zeitgrenzen** gibt der Betreiber je Adapter in der Komposition an (`AdapterTimeouts`); `ConnectorTimeouts` und
+  `BindingTimeouts` sind Typen der BLF (`open-iam:SPEC-678` Nr. 1). `connect` begrenzt den Verbindungsaufbau, `request`
+  den Aufruf danach, beides je Aufruf an das Ziel; ein Aufruf des Adapters mit mehreren solchen darf länger dauern.
+  `timeouts` ist immer anzugeben und gilt für jede Bindung ohne Eintrag in `bindingTimeouts`, auch für eine später
+  angelegte. Eine Änderung wirkt erst nach einem Neustart. Die Werte gehen in keinen Prüfwert ein; Nachweise zählen nach
+  einer Änderung weiter.
+  - **Eine Quelle:** PAM gibt die Werte unverändert mit dem Connector an die BLF weiter (`ConnectorBinding`) und
+    verwendet dieselben für seine eigenen Aufrufe. Der Connector liest sie in jedem Aufruf aus `TargetSession.timeouts`,
+    der übrige Adapter aus `InstanceView.timeouts`. Kein Adapter baut einen Wert fest ein oder merkt sich einen aus
+    einem früheren Aufruf.
+  - **Eigene Aufrufe von PAM:** Die Umgebungsabfrage gilt der Adapterinstanz und erhält je Wert den größten ihrer nicht
+    stillgelegten Bindungen, ohne eine solche `timeouts`. Jeder andere Aufruf erhält die Werte seiner Bindung. Läuft
+    eine Grenze ab, gilt der Ausgang, der mit dem empfangenen Teil schon feststeht. Sonst ist ein schreibender Aufruf
+    `UNKNOWN`, sobald etwas davon gesendet sein kann, sonst `NOT_SENT`; ein lesender ist nicht lesbar, `check` meldet
+    `UNDETERMINED`. Bei `change` und `invalidate` gilt zusätzlich `deadline`.
+  - **Adapter kehrt nicht zurück:** Weder die BLF noch PAM bricht ihn ab. In der BLF warten jüngere Aufträge der
+    Ressource, auch Entzüge, bis die Lease abläuft (`open-iam:SPEC-678` Nr. 1); PAM führt sie so lange als verbleibende
+    Exposition. Ein eigener Schreibaufruf gilt nach `deadline` zuzüglich `connect` und `request` als `UNKNOWN`; ein
+    Leseaufruf liefert kein Ergebnis, und eine späte Antwort wertet PAM nicht.
+  - **Prüfung beim Start:** Jeder Wert ist größer als null, und beide zusammen sind kleiner als die Lease der BLF
+    (`open-iam:SPEC-164`); sonst startet die Anwendung nicht (`INSTALLATION_CONFIGURATION_INVALID`). Zwei Einträge
+    derselben Bindung mit verschiedenen Werten sind `CONNECTOR_CONFIGURATION_INVALID`. Für einen Adapter ohne Connector
+    prüft PAM dasselbe mit denselben Codes. Die Werte eines abgewiesenen Adapters (LH-FA-18.a, Schritt 2) prüft es
+    ebenso, meldet einen Fehler aber nur; die Installation startet.
+  - **Nachweis:** Der Connector besteht `PTC-CT-28`, auch mit zwei Sessions und verschiedenen Werten. Für die
+    Umgebungsabfrage, die Vorschauabfrage und die Verträge des Wegs `PAM` prüft das Testkit von PAM dieselben Fälle.
 - `probeSecrets` bezeichnet rein lesende Zugangsdaten für die Umgebungs- und die Vorschauabfrage und für `identify`
   (`SPEC-043`). PAM löst sie selbst auf; die BLF kennt sie nicht. Alle Bindungen einer Adapterinstanz teilen sich deren
   Zugangsdaten. Keine zwei Adapterinstanzen verwenden dieselbe `SecretRef`, auch nicht in der BLF, und `secrets` und
@@ -1870,8 +1913,8 @@ Resolution {
   erst nach ihr weiter. PAM zeigt der freigebenden Person unmittelbar vor der Entscheidung die hinzugekommenen, hebt
   solche in `QUARANTINED` und mit unbekanntem Ausgang hervor und hält sie mit der Freigabe in `addedRemovals` fest; sie
   bestätigt diese allein.
-- `restoreId` ist die des letzten angegebenen Restores beim Stellen, ohne einen solchen leer (`open-iam:SPEC-446` Nr. 7
-  e)). Weicht sie vor der Freigabe ab, ist der Antrag hinfällig.
+- `restoreId` ist die des letzten für diesen Mandanten erfassten Restores beim Stellen (`lastRestoreId`), ohne einen
+  solchen leer (`open-iam:SPEC-446` Nr. 7 e)). Weicht sie vor der Freigabe ab, ist der Antrag hinfällig.
 - `configDigest` ist bei `CONFIRMATION` gleich `approvedConfigDigest`, sonst der Prüfwert der geprüften Fassung. Die
   Nachweise des Antrags gehören zu dieser Fassung.
 - `endsHolds` füllt PAM bei `APPROVAL` und `CONFIRMATION` mit allen bestehenden Sperrgründen, die mit Bestätigung enden.
@@ -2302,7 +2345,7 @@ Noch keine Festlegungen.
 
 | ID | System | Version | Vertrag |
 |---|---|---|---|
-| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `49fccfb8a` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-202`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
+| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `b883ad207` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-164`, `open-iam:SPEC-202`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446` |
 
 Der Stand ist der open-iam-Commit, gegen den diese Spezifikation geschrieben ist; Nummern und Abschnitte der zitierten
 Kennungen gelten für ihn. Ein neuerer Stand wird vor Übernahme gegen alle `open-iam:`-Zitate dieser Datei gehalten. Ohne
@@ -2334,3 +2377,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 |---|---|
 | 2026-12-23 | Einbindung, Aktualisierung und Ablösung von Adaptern auf der BLF-Provisionierung |
 | 2026-12-24 | Wechsel eines Credentials (LH-FA-07.a) |
+| 2026-12-24 | Zeitgrenzen je Bindung und wiederhergestellte Mandanten nach open-iam `b883ad207` |
