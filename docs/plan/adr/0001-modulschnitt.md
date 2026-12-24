@@ -85,8 +85,9 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    `blf-provisioning` übergibt, etwa `ConnectorBinding` und die Zulassung der Adapter; danach erhält es die Ports der
    BLF-Provisionierung, die es aufruft. Die interne Schnittstelle aus Nr. 1 steht in keiner öffentlichen Signatur.
    Außerdem bindet die Anwendung die Umsetzung der `TransportSecurityFactory`, den `SecretProvider` für Aufrufe von PAM,
-   die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher ein und übergibt PAM nach jedem Start
-   den Bericht der Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen
+   die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher und, für technische Dienste als
+   Empfänger oder Verbraucher, die Abfrage der ihnen zugeordneten Personen ein und übergibt PAM nach jedem Start den
+   Bericht der Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen
    `SecretProvider` für die Aufträge der BLF. Ohne `open-pam-provisioning` und `blf-provisioning` ist keine Bindung
    freigebbar, auch keine ohne BLF-Anteil; ohne `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder
    Adapterquelle ist die Komposition nicht betriebsbereit.
@@ -136,10 +137,12 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   begrenzten `SecretProvider` des Adapters um und reicht den Wert darin nur an den laufenden Aufruf durch. Eine weitere
   Kante braucht der Wechsel nicht.
 - Bindung: Der Empfangsvertrag, über den die Anwendung ein herausgegebenes Credential annimmt
-  ([`SPEC-055`](../../../spec/specification.md#spec-055--empfangsvertrag)), gehört zu `open-pam-api`, der Vertrag für
-  dynamische Credentials und deren Widerruf ([`SPEC-056`](../../../spec/specification.md#spec-056--ausgabevertrag)) zu
-  `open-pam-adapter-api`. Den Wert reicht der Kern zwischen beiden nur durch; sein Typ `SecretValue` liegt in `blf-api`.
-  Eine Kante zwischen Anwendung und Adapter braucht die Herausgabe nicht.
+  ([`SPEC-055`](../../../spec/specification.md#spec-055--empfangsvertrag)), und die Abfrage der Personen, die einem
+  technischen Dienst zugeordnet sind ([`SPEC-063`](../../../spec/specification.md#spec-063--zuordnung-eines-workloads)),
+  gehören zu `open-pam-api`, der Vertrag für dynamische Credentials und deren Widerruf
+  ([`SPEC-056`](../../../spec/specification.md#spec-056--ausgabevertrag)) zu `open-pam-adapter-api`. Den Wert reicht der
+  Kern vom Credential-Speicher oder vom Ausgabevertrag nur an den Empfangsvertrag durch; sein Typ `SecretValue` liegt in
+  `blf-api`. Eine Kante zwischen Anwendung und Adapter braucht die Herausgabe nicht.
 - **Zu klären:** Nicht festgelegt ist der Vertrag für Sitzungen (`LH-FA-08`). Er kann eine weitere Kante verlangen; eine
   solche Kante legt eine neue ADR fest.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.
