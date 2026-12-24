@@ -784,6 +784,14 @@ Feststellung allein die Exposition in PAM; ein verworfener Entzug gilt auch dana
 den Zugang später wieder, ohne ihn selbst neu bereitgestellt zu haben, führt es ihn wieder als verbleibende Exposition.
 Fehlen zwei Personen, die nicht begünstigt sind, bleibt sie bestehen.
 
+**Eingetretene Schutzwirkung feststellen:** Ist an einer stillgelegten Bindung eine Schutzwirkung nicht bestätigt
+(LH-FA-18.b, „Mit Rest stilllegen“ Nr. 2 und „Neuaufbau“, Schritt 3), endet diese Exposition auch, wenn zwei Personen
+unabhängig voneinander und vom Adapter festgestellt haben, dass die Wirkung im Ziel eingetreten ist, etwa der frühere
+Ablauf gesetzt oder das Konto deaktiviert (`SPEC-039`, `EFFECT_CONFIRMED`). Berechtigung, Ausschluss der Begünstigten
+und die Regel zu ungeklärten Aufrufen gelten wie für das Fehlen. Jede andere Exposition an derselben Ressource bleibt
+bestehen. Beobachtet PAM später, dass die Wirkung fehlt, ohne sie mit einer neuen Freigabe selbst geändert zu haben,
+besteht die Exposition wieder.
+
 Verlangt ein Grundbedarf die Ressource noch, bleibt nur das Bestätigen, weil er das Verwerfen ausschließt; allein beim
 Neuaufbau lässt PAM ihn dafür entfallen (LH-FA-18.b). Ein Bestätigen ist nicht möglich, solange die Bindung nicht
 `ACTIVE` ist oder nach einem Restore wartet, ein Aufruf offen ist, ein Auftrag der Ressource in `IN_PROGRESS` oder
@@ -1378,9 +1386,10 @@ ausstehender Entzug mehr ausführbar ist (`open-iam:SPEC-675` Nr. 7 f)) und eine
 Hindernis nicht beseitigt oder nicht gewollt ist, weil die Bindung ersatzlos enden soll. Nicht mehr ausführbar ist jeder
 Entzug, solange der Adapter für die Bindung nicht arbeiten kann, etwa weil er gesperrt, nicht freigegeben oder nicht
 eingebunden ist, ein Nachweis fehlt oder die Bindung die Versionssperre trägt. Arbeitet er, sind es allein Entzüge in
-`QUARANTINED`, solche, die auf die Transportabsicherung warten, und solche hinter einem ungeklärten Aufruf ohne Nachweis
-sicherer Fortsetzung. Lässt sich das Hindernis beheben, geht das vor, auch wenn die Bindung ersatzlos enden soll.
-Entzüge werden dabei aufgegeben, und Rechte können im Ziel stehen bleiben. Deshalb verlangt es zwei Personen:
+`QUARANTINED`, solche, die auf die Transportabsicherung warten, solche hinter einem ungeklärten Aufruf ohne Nachweis
+sicherer Fortsetzung und das Entfernen eines Begrenzungsfelds, solange die Erweiterungen der Bindung angehalten sind.
+Lässt sich das Hindernis beheben, geht das vor, auch wenn die Bindung ersatzlos enden soll. Entzüge werden dabei
+aufgegeben, und Rechte können im Ziel stehen bleiben. Deshalb verlangt es zwei Personen:
 
 1. **Beginnen und prüfen.** Eine Person mit den Berechtigungen `BINDING_BLOCK` und `BINDING_ABANDON`, die an keiner
    Ressource und keinem Vorgang der Bindung begünstigt ist (Nr. 4), beginnt. Eine genügt, weil der Beginn nur
@@ -1394,43 +1403,31 @@ Entzüge werden dabei aufgegeben, und Rechte können im Ziel stehen bleiben. Des
    oder der Betreiber bindet ihn nicht mehr ein. Vor der Freigabe eines Restores und bei einem laufenden Auftrag beginnt
    PAM nicht.
 2. **Bedarf beenden und sperren.** PAM hält zuerst fest, welche Schutzmaßnahmen enden werden und welche ihrer Wirkungen
-   noch nicht bestätigt sind, etwa ein noch nicht deaktiviertes Konto. Die Reihenfolge hängt davon ab, ob der Adapter
-   arbeiten kann:
-   - **Er arbeitet:**
-     1. PAM wartet, bis die BLF das Anhalten der Erweiterungen (`holdExtensions`) bestätigt hat; sonst könnte das Ende
-        einer Schutzmaßnahme Zugang öffnen.
-     2. **Begrenzungsfelder:** Ist der verlangte Wert eines Begrenzungsfelds nicht bestätigt und wartet sein Auftrag
-        nicht auf die Transportabsicherung, zeichnet PAM den Wert auf, den die BLF für dieses Feld zuletzt bestätigt
-        hat; gab es keinen, nennt der Grundbedarf das Feld nicht mehr. PAM wartet, bis die BLF ihn bestätigt oder der
-        neue Auftrag in `QUARANTINED` steht oder auf die Transportabsicherung wartet; dann geht es mit Schritt 3 weiter.
-        Ohne diesen Schritt entstünde mit dem Ende des Bedarfs ein Entfernen, das als Erweiterung angehalten wird und in
-        der BLF auf Dauer als ausführbar gilt. War der nicht bestätigte Wert enger, hält PAM das wie eine nicht
-        bestätigte Schutzwirkung fest.
-     3. PAM beendet jeden Grant, jeden Grundbedarf und jede Schutzmaßnahme der Bindung. Neue Entzüge, die dabei
-        entstehen, laufen noch. Steht danach und vor der Sperre an einer Ressource ein Auftrag, der ein Begrenzungsfeld
-        entfernt, in `HELD` (`kind` ist `EXTENDING`, `demands` ist leer), etwa weil die Verbindung wieder gesichert ist,
-        und hatte sie einen Grundbedarf, erfasst PAM ihn mit dem zuletzt verlangten Wert neu. PAM wartet, bis dieser
-        Wert bestätigt ist oder sein Auftrag in `QUARANTINED` oder `HELD` steht oder auf die Transportabsicherung
-        wartet, und führt dann für diese Ressource Schritt 2 und diesen Schritt noch einmal aus, je Stilllegung und
-        Ressource höchstens einmal. Ohne Grundbedarf gilt die Grenze unten. Schutzmaßnahmen erfasst PAM dabei nicht neu.
-        Was PAM als nicht bestätigt festgehalten hat, bleibt dabei stehen, bis es bestätigt ist.
-     4. PAM sperrt erst, wenn jeder Entzug verifiziert oder nicht mehr ausführbar ist, denn unter der Sperre scheitert
-        ein neuer Auftrag nicht mehr an seinem Hindernis und gälte auf Dauer als ausführbar. Ist nichts mehr offen und
-        jede festgehaltene Wirkung bestätigt, gilt statt der Sperre „Neuaufbau“, Schritt 3.
-
-     **Grenze:** Hält die BLF einen Auftrag zu einem Begrenzungsfeld in `HELD` an, statt ihn zu bestätigen, kommt die
-     Stilllegung nicht voran. Es bleiben der Abbruch oder das Warten, bis der Adapter nicht mehr arbeiten kann.
+   noch nicht bestätigt sind, etwa ein noch nicht deaktiviertes Konto. Dazu zählt auch der zuletzt verlangte Wert eines
+   Begrenzungsfelds, der enger als der bestätigte und selbst nicht bestätigt ist, etwa ein früherer Ablauf. Die
+   Reihenfolge hängt davon ab, ob der Adapter arbeiten kann:
+   - **Er arbeitet:** PAM beendet jeden Grant, jeden Grundbedarf und jede Schutzmaßnahme der Bindung vor der Sperre,
+     aber erst, wenn die BLF das Anhalten der Erweiterungen (`holdExtensions`) bestätigt hat; sonst könnte das Ende
+     einer Schutzmaßnahme oder das Entfernen eines Begrenzungsfelds Zugang öffnen. Neue Entzüge, die dabei entstehen,
+     laufen noch. PAM sperrt erst, wenn jeder Entzug verifiziert oder nicht mehr ausführbar ist, denn unter der Sperre
+     scheitert ein neuer Auftrag nicht mehr an seinem Hindernis und gälte auf Dauer als ausführbar. Ist nichts mehr
+     offen und jede festgehaltene Wirkung bestätigt, gilt statt der Sperre „Neuaufbau“, Schritt 3.
    - **Er arbeitet nicht:** PAM sperrt zuerst und beendet den Bedarf danach.
+
+   **Anhalten:** Die Ursache `BINDING_RETIRING` bleibt in der BLF bis zur zweiten Bestätigung gesetzt, auch unter der
+   Sperre, die sie nicht ersetzt. Ohne sie gälte das Entfernen eines Begrenzungsfelds wieder als ausführbar, und die
+   Bestätigung wäre `BINDING_IN_USE`. PAM prüft sie vor jeder Bestätigung an `extensionHold.causes` aus `binding` und
+   setzt sie erneut, wenn sie fehlt.
 
    PAM sperrt mit `blockBinding` unter der Identität der beginnenden Person und prüft danach noch einmal, dass kein
    Entzug ausführbar ist; sonst gilt der Abbruch. Eine vorgelegte Nachfolgerin legt es still.
 3. **Rest zeigen.** PAM liest den Rest neu und zeigt jede offene Ressource mit den betroffenen Zugriffen und
    Begünstigten, jede offene Abweichung (`SPEC-030`), jeden ungeklärten Aufruf und wie viele davon keine Frist haben
-   (`unboundedCalls`), die offenen Vorgänge des Wegs `PAM`, die endenden Schutzmaßnahmen samt ihren nicht bestätigten
-   Wirkungen und den Grund, warum der Adapter nicht arbeiten kann oder ein Entzug nicht ausführbar ist, bei
-   `TRANSPORT_NOT_SECURED` aus den Aufträgen. Gelingt die Lesung der Umgebung, obwohl eine Schutzwirkung nicht bestätigt
-   ist, weist PAM darauf hin, dass sie nach einem Abbruch noch durchgesetzt werden kann. Kann PAM den Rest nicht
-   vollständig zeigen, nimmt es keine Bestätigung an.
+   (`unboundedCalls`), die offenen Vorgänge des Wegs `PAM`, die endenden Schutzmaßnahmen, jede nach Nr. 2 festgehaltene,
+   nicht bestätigte Wirkung und den Grund, warum der Adapter nicht arbeiten kann oder ein Entzug nicht ausführbar ist,
+   bei `TRANSPORT_NOT_SECURED` aus den Aufträgen. Gelingt die Lesung der Umgebung, obwohl eine Schutzwirkung nicht
+   bestätigt ist, weist PAM darauf hin, dass sie nach einem Abbruch noch durchgesetzt werden kann. Kann PAM den Rest
+   nicht vollständig zeigen, nimmt es keine Bestätigung an.
 4. **Bestätigen.** Zwei verschiedene Personen mit der Berechtigung `BINDING_ABANDON` bestätigen nacheinander denselben
    Rest (`SPEC-041`). Wer nach „Fehlen im Ziel feststellen“ (LH-FA-18.a) an einer Ressource oder einem Vorgang des Rests
    begünstigt ist, darf es nicht, denn der eigene Zugang kann dabei bestehen bleiben; auch die dortige Regel für einen
@@ -1442,10 +1439,12 @@ Entzüge werden dabei aufgegeben, und Rechte können im Ziel stehen bleiben. Des
    jedem anderen Fall sagt die Lesung über den Weg der BLF nichts, weil PAM mit anderen Zugangsdaten und eigenen
    SSH-Einträgen liest: PAM zeigt den Personen ihr Ergebnis neben dem Grund am Auftrag, und sie dürfen bestätigen.
 5. **Danach** ist die Bindung endgültig `RETIRED`, auch wenn der Adapter zurückkehrt. Aufgegeben heißt nicht bestätigt:
-   PAM führt jeden Zugriff mit offenem Entzug, jede nicht bestätigte Wirkung einer beendeten Schutzmaßnahme, jede offene
+   PAM führt jeden Zugriff mit offenem Entzug, jede nach Nr. 2 festgehaltene, nicht bestätigte Wirkung, jede offene
    Abweichung und jeden offenen Vorgang weiter als eskalierte Exposition. Sie endet erst, wenn der Betreiber den Zugang
-   im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfüllt ist. Wer stillgelegt hat, darf eine der beiden Personen
-   sein.
+   im Ziel entfernt hat und „Fehlen im Ziel feststellen“ erfüllt ist, bei einer nicht bestätigten Wirkung auch nach
+   „Eingetretene Schutzwirkung feststellen“ (LH-FA-18.a). Wer stillgelegt hat, darf eine der beiden Personen sein.
+   Bleibt sonst der Wert eines Begrenzungsfelds stehen, ist das keine Exposition, denn er gibt niemandem Zugang
+   (`LIMIT`).
 6. **Bereich.** Ohne ungeklärten Aufruf ist er sofort frei, sonst mit dem Ende der Frist, in der ein alter Aufruf noch
    wirken kann; diesen Zeitpunkt nennt `areaUntil` nach der Stilllegung. Fehlt eine Frist, bleibt er belegt, bis zwei
    Personen ihn freigeben. Bis dahin ist die Freigabe einer neuen Bindung im selben Bereich `BINDING_OVERLAP`, auch mit
@@ -1463,12 +1462,12 @@ Bestätigung zurück, ist die Verbindung nach Nr. 4 wieder gesichert oder bricht
 vorher; nennt die BLF die Bindung schon `RETIRED`, gibt es keinen Abbruch mehr. Ist die Bindung noch nicht gesperrt,
 erfasst PAM schon beendete Schutzmaßnahmen und den Grundbedarf zuerst wieder, und `BINDING_RETIRING` endet danach mit
 Bestätigung wie beim Abbruch einer Ablösung. Ist sie gesperrt, endet es mit dem Abbruch, weil die Sperre alles weiter
-anhält. PAM setzt die nach Nr. 2 beendeten Schutzmaßnahmen und den Grundbedarf wieder ein, diesen mit den Werten, die
-die letzte Freigabe verlangte; nicht bestätigte Wirkungen bleiben festgehalten, bis sie bestätigt sind. PAM stellt den
-Freigabeantrag für den Rückweg der gesperrten Bindung bereit, sobald dessen Voraussetzungen erfüllt sind; vor deren
-Freigabe sind sie wieder erfasst. Bis dahin laufen auch die Entzüge nicht und bleiben eskalierte Exposition. Beendete
-Grants entstehen nicht wieder. Eine Person genügt, weil der Abbruch niemandem Zugang gibt und erst zwei Personen die
-Bindung wieder freigeben.
+anhält. PAM setzt die nach Nr. 2 beendeten Schutzmaßnahmen und den Grundbedarf wieder ein, auch einen schon nach
+„Neuaufbau“, Schritt 3, entfallenen, diesen mit den Werten, die die letzte Freigabe verlangte; nicht bestätigte
+Wirkungen bleiben festgehalten, bis sie bestätigt sind. PAM stellt den Freigabeantrag für den Rückweg der gesperrten
+Bindung bereit, sobald dessen Voraussetzungen erfüllt sind; vor deren Freigabe sind sie wieder erfasst. Bis dahin laufen
+auch die Entzüge nicht und bleiben eskalierte Exposition. Beendete Grants entstehen nicht wieder. Eine Person genügt,
+weil der Abbruch niemandem Zugang gibt und erst zwei Personen die Bindung wieder freigeben.
 
 **Bindung ohne BLF-Anteil mit Rest:** Sind an einer solchen Bindung noch Vorgänge offen und kann ihr Adapter sie nicht
 mehr beenden, auch weil die Transportabsicherung scheitert, gilt der Ablauf „Mit Rest stilllegen“ entsprechend: Eine
@@ -1490,16 +1489,17 @@ Schritt 5.
    seinem Grant als verbleibende Exposition und eskaliert es, bis PAM das Fehlen des Zugriffs durch Lesen belegt oder
    „Fehlen im Ziel feststellen“ erfüllt ist. Das Ende des Grants ändert daran nichts.
 3. **Alte Bindung stilllegen.** PAM lässt den Grundbedarf einer Ressource entfallen, sobald ihre Entzüge verifiziert
-   sind. Will eine berechtigte Person einen nicht ausführbaren Entzug verwerfen, lässt PAM ihn unmittelbar vorher
-   entfallen; der Entzug bleibt dabei geschuldet, bis er verworfen ist. Eine berechtigte Person legt sie über
-   `retireBinding` still; erst nach dem Erfolg in der BLF ist sie auch in PAM `RETIRED`. Ohne BLF-Anteil prüft die BLF
-   nicht auf einen Rest; das prüft PAM vorher selbst. Solange ein Rest besteht, der nicht verworfen ist, ist das
-   `BINDING_IN_USE`. Einen verworfenen zeigt PAM der Person vorher an; er hindert die Stilllegung nicht und bleibt
-   Exposition. Dafür genügt eine Person, weil schon das Verwerfen eine Entscheidung ist und die Exposition erst nach
-   zwei Feststellungen endet. Bei einer Bindung ohne BLF-Anteil mit offenen Vorgängen gilt „Bindung ohne BLF-Anteil mit
-   Rest“. Bei `BINDING_IN_USE` bleibt die Bindung bestehen, damit der Entzug weiterläuft, und der Adapter bleibt in
-   seiner Version eingebunden, außer der Austausch ist trotz Rest zugelassen. Ist kein ausstehender Entzug mehr
-   ausführbar, gilt „Mit Rest stilllegen“.
+   sind; einen zuletzt verlangten, engeren und nicht bestätigten Wert eines Begrenzungsfelds hält es vorher fest wie
+   „Mit Rest stilllegen“ Nr. 2. Will eine berechtigte Person einen nicht ausführbaren Entzug verwerfen, lässt PAM ihn
+   unmittelbar vorher entfallen; der Entzug bleibt dabei geschuldet, bis er verworfen ist. Eine berechtigte Person legt
+   sie über `retireBinding` still; erst nach dem Erfolg in der BLF ist sie auch in PAM `RETIRED`. Ohne BLF-Anteil prüft
+   die BLF nicht auf einen Rest; das prüft PAM vorher selbst. Solange ein Rest besteht, der nicht verworfen ist, ist das
+   `BINDING_IN_USE`. Einen verworfenen und jede festgehaltene, nicht bestätigte Wirkung zeigt PAM der Person vorher an;
+   sie hindern die Stilllegung nicht und bleiben Exposition. Dafür genügt eine Person, weil schon das Verwerfen eine
+   Entscheidung ist und die Exposition erst nach zwei Feststellungen endet. Bei einer Bindung ohne BLF-Anteil mit
+   offenen Vorgängen gilt „Bindung ohne BLF-Anteil mit Rest“. Bei `BINDING_IN_USE` bleibt die Bindung bestehen, damit
+   der Entzug weiterläuft, und der Adapter bleibt in seiner Version eingebunden, außer der Austausch ist trotz Rest
+   zugelassen. Ist kein ausstehender Entzug mehr ausführbar, gilt „Mit Rest stilllegen“.
 4. **Neue Bindung freigeben** nach LH-FA-18.a. Eine stillgelegte Bindung zählt bei der Überschneidung nicht, außer ihr
    Bereich ist nach „Mit Rest stilllegen“ noch belegt. Ist die alte noch nicht stillgelegt, ist ein überschneidender
    Bereich `BINDING_OVERLAP`, außer beide führen eine nachgewiesene Koordination mit derselben `coordinationRef`. Sie
@@ -1507,8 +1507,13 @@ Schritt 5.
 5. **Bestand.** Verbleibende Ressourcen der alten Bindung, etwa Konten ohne Rechte, sind für die neue fremd und bleiben
    unverändert. Soll die neue Bindung eine davon verwalten, gilt „Übernahme einer vorhandenen Ressource“ (LH-FA-18.a).
 
-**Abbruch:** Vor der Freigabe legt eine berechtigte Person die vorgelegte neue Bindung still. `BINDING_RETIRING` endet
-dann mit Bestätigung; bereits entzogene Zugriffe entstehen dadurch nicht wieder.
+**Abbruch:** Vor der Freigabe legt eine berechtigte Person die vorgelegte neue Bindung still. Hat PAM nach „Neuaufbau“,
+Schritt 3, schon einen Grundbedarf entfallen lassen und steht an der Ressource deshalb das Entfernen eines
+Begrenzungsfelds aus oder ist dort eine nicht bestätigte Wirkung festgehalten, erfasst PAM ihn zuerst wieder, mit den
+Werten, die die letzte Freigabe verlangte; sonst verlöre das Konto mit dem Ende des Anhaltens etwa seinen Ablauf.
+Festgehaltenes bleibt stehen, bis es bestätigt ist. `BINDING_RETIRING` endet danach mit Bestätigung; bereits entzogene
+Zugriffe entstehen dadurch nicht wieder. **Grenze:** Ist eine solche Ressource im Ziel inzwischen gelöscht, legt die BLF
+sie nach dem Abbruch neu an, ohne Rechte und mit den freigegebenen Begrenzungen.
 
 **Grenze:** Die Versionssperre vergleicht die Texte von `connectorId` und `connectorVersion`. Ein neu gebautes Artefakt
 mit unveränderter Version fällt über den gemessenen Prüfwert auf (`PAM_ADAPTER_NOT_APPROVED`). PAM ändert die Teile
@@ -1692,7 +1697,8 @@ EnvironmentReading { values: Map<Text, Text>, readAt: Instant }
 BindingReading { bindingId: Text, readable: Boolean, code: ErrorCode?, readAt: Instant }
 TransportView {
   bindingId: Text, rsaMinBits: Int, certPkcs1: ALLOW | DENY, revocationCheck: REQUIRE | OFF, trustAnchors: Set<Text>?,
-  sshAlgorithms: Set<Text>, sshPasswordLogin: Boolean, sshKeys: Set<Text>, recordedAt: Instant
+  sshAlgorithms: Set<Text>, sshPasswordLogin: Boolean, sshKeys: Set<Text>,
+  blfSshTrust: Text?, recordedAt: Instant
 }
 InstanceView {
   tenantId: TenantId, adapterInstanceId: Text, endpoint: Text, configuration: Map<Text, TypedValue>,
@@ -1744,7 +1750,7 @@ AdapterInstanceLookup {
     Wechsel einer Referenz, nicht mit einem neuen Wert hinter derselben Referenz.
   - Für den BLF-Anteil übergibt der Betreiber je Bindung zusätzlich eine Zuordnung `DOMAIN_TARGET` (`open-iam:SPEC-357`
     Nr. 2 b)) mit der Fachdomäne `pam`, `adapterType` gleich der Adapterkennung und `endpoints` samt `endpoint` der
-    Zielinstanz. PAM kennt davon nur die Zugangskennung `accessId` aus `binding`.
+    Zielinstanz. PAM kennt davon nur die Zugangskennung `accessId` und den Prüfwert `peerTrust.ssh` aus `binding`.
   - Alle Bindungen einer Adapterinstanz mit BLF-Anteil haben dieselbe `accessId`, Bindungen verschiedener
     Adapterinstanzen verschiedene; sonst gibt PAM weder frei noch bestätigt es (`PAM_INSTANCE_MISMATCH`).
   - PAM liest `accessId` und die Befunde der BLF zur Bindung mit jeder Umgebungsabfrage. Weicht `accessId` oder
@@ -1837,8 +1843,9 @@ AdapterInstanceLookup {
       kein entfernter Schlüssel zurückkehrt. Sie gelten erst, wenn der Betreiber sie wieder übergibt.
     - **Verschiedene Angaben:** Wartet ein Auftrag der BLF auf die Transportabsicherung, während die eigene Lesung
       derselben Bindung gelingt, oder umgekehrt, meldet PAM dem Betreiber, dass beide Angaben voneinander abweichen
-      können. **Grenze:** Hat er einen Schlüssel nur auf einer Seite entfernt, erkennt PAM das nicht; die andere nimmt
-      ihn weiter an.
+      können. **Grenze:** Hat er einen Schlüssel nur in PAM entfernt, erkennt PAM nicht, dass die BLF ihn weiter
+      annimmt. Hat er ihn nur in der BLF entfernt, meldet PAM allein, dass sich deren Einträge geändert haben
+      („Lockerung melden“).
   - **Prüfung beim Start:** Ungültige Werte, eine leere Ankerliste, eine Abweichung ohne gültige Begründung und
     verschiedene Einträge derselben Bindung sind `TRANSPORT_CONFIGURATION_INVALID`; die Anwendung startet nicht, auch
     wenn die Bindung noch nicht besteht. Für einen Adapter ohne Connector prüft PAM dasselbe mit demselben Code; für
@@ -1859,7 +1866,7 @@ AdapterInstanceLookup {
       globaler Wert oder eine Voreinstellung der BLF geändert hat.
     - **Inhalt:** Bindung, alter und neuer Wert, bei Ankern der Fingerabdruck, bei SSH-Einträgen Fingerabdruck,
       Gegenstelle und Art (Schlüssel oder ausstellende Stelle), bei einer Abweichung ihre Begründung. Neue Werte, die
-      nicht lockern, hält PAM ohne Meldung fest.
+      nicht lockern, hält PAM ohne Meldung fest, außer bei `blfSshTrust`.
     - **Reihenfolge:** PAM hält den neuen Stand in derselben Transaktion fest, in der es die Meldung dauerhaft vormerkt;
       ein Absturz verliert sie deshalb nicht. Diese Transaktion sperrt den Stand der Bindung und liest ihn erst dann,
       damit mehrere Instanzen dieselbe Lockerung nur einmal melden. Den ersten Stand hält PAM in der Transaktion fest,
@@ -1867,12 +1874,30 @@ AdapterInstanceLookup {
       verglichen, sobald sie vorgelegt ist.
     - **Adapter nicht eingebunden oder abgewiesen:** Der Stand seiner Bindungen bleibt stehen. PAM vergleicht erst, wenn
       er wieder eingebunden ist.
-    - **Nach einem Restore** entfallen die SSH-Schlüssel auch in `transportViews`. Bei der erneuten Übergabe gelten
-      deshalb alle als neu; PAM meldet sie je Adapterinstanz zusammengefasst und nennt den Restore als Anlass. So fällt
-      auch ein Schlüssel auf, der vorher schon entfernt war.
-    - **Grenze:** SSH-Schlüssel, die der Betreiber allein in der Zuordnung der BLF ändert, sieht PAM nicht; die BLF
-      auditiert die Übergabe (`OPERATOR_BINDING_CHANGE`), nennt darin aber keinen Schlüssel. Auch ein geänderter Inhalt
-      des Trust Store der Plattform bleibt unbemerkt.
+    - **Nach einem Restore** entfallen die SSH-Schlüssel und `blfSshTrust` auch in `transportViews`. Bei der erneuten
+      Übergabe gelten deshalb alle als neu; PAM meldet sie je Adapterinstanz zusammengefasst und nennt den Restore als
+      Anlass. So fällt auch ein Schlüssel auf, der vorher schon entfernt war.
+    - **SSH-Schlüssel der BLF:** `blfSshTrust` ist der zuletzt gelesene Wert von `peerTrust.ssh` (`open-iam:SPEC-675`
+      Nr. 5). Er ändert sich mit jedem Schlüssel und jeder ausstellenden Stelle in der Zuordnung der BLF. PAM liest ihn
+      nach jedem Start, nach jeder Übergabe von `sshEndpoints` und mit jeder Umgebungsabfrage. Einen geänderten Wert
+      meldet es auf demselben Weg, auch wenn er leer geworden ist. Die Meldung nennt die Bindung und dass sich die
+      Einträge der BLF geändert haben; welche und ob es eine Lockerung ist, zeigt der Wert nicht, und der Betreiber
+      klärt es. Stellt PAM in derselben Transaktion auch eine Lockerung nach `sshEndpoints` fest, ist es eine Meldung.
+      - PAM liest `peerTrust.ssh` erst, nachdem es den Stand der Bindung gesperrt hat, damit ein veralteter Wert keine
+        zweite Meldung auslöst.
+      - Ist `accessId` leer, die Lesung gescheitert oder die Bindung in der BLF `RETIRED`, vergleicht PAM nicht und
+        behält den letzten Wert. Zweimal leer ist keine Änderung.
+      - **Erster Wert:** Solange die Bindung noch nie freigegeben war, hält PAM ihn ohne Meldung fest; danach meldet es
+        ihn, wenn er nicht leer ist. Bei einer noch nicht freigegebenen Nachfolgerin vergleicht PAM ihn stattdessen mit
+        dem letzten der abgelösten Bindung und meldet einen Unterschied; ist für diese keiner festgehalten, etwa nach
+        einem Restore, meldet PAM ihn, wenn er nicht leer ist. Vergleichbar sind beide, weil der Prüfwert die
+        `bindingId` nicht enthält.
+      - **Nach einem Restore** entfällt der Wert wie die SSH-Schlüssel. Der nächste gelesene ist wieder ein erster; bei
+        einer schon freigegebenen Bindung meldet PAM ihn mit dem Restore als Anlass.
+    - **Grenze:** Eine Änderung allein in der BLF bemerkt PAM erst mit der nächsten Umgebungsabfrage. Ist sie vorher
+      zurückgenommen, sieht PAM sie nicht; die BLF auditiert beide Übergaben (`OPERATOR_BINDING_CHANGE`). Auch ein
+      geänderter Inhalt des Trust Store der Plattform bleibt unbemerkt. `peerTrust.tls` verwendet PAM nicht, weil es die
+      Anker selbst übergibt.
   - **Nachweis:** Ein Connector mit TLS besteht `PTC-CT-29`, einer mit SSH `PTC-CT-30`. Fehlt der bestandene Fall für
     eine Art der Verbindung, die der Adapter nutzt, besteht die Bindung die Eignungsprüfung nicht
     (`CAPABILITY_NOT_EVIDENCED`). Für die Umgebungsabfrage, die Vorschauabfrage und die Verträge des Wegs `PAM` prüft
@@ -2189,7 +2214,8 @@ Resolution {
 
 ```text
 AbsenceStatement {
-  tenantId: TenantId, purpose: BLF_CONFIRMATION | EXPOSURE_END | PROCESS_ENDED | PROCESS_ABANDONED, exposures: List<Text>, resource: ResourceRef?,
+  tenantId: TenantId, purpose: BLF_CONFIRMATION | EXPOSURE_END | PROCESS_ENDED | PROCESS_ABANDONED |
+    EFFECT_CONFIRMED, exposures: List<Text>, resource: ResourceRef?,
   desiredVersion: Long?, bindingVersion: Long?, accessId: UUID?, commandId: UUID?,
   statedBy: ActingPerson, statedAt: Instant, declaredNotBenefiting: Boolean, outcome: PENDING | RECORDED | REJECTED | REFUTED
 }
@@ -2224,11 +2250,16 @@ AbsenceStatement {
   können (LH-FA-07.a, „Aufgeben“). Sie ist sofort `RECORDED`, beendet keine Exposition und stellt nichts über das Ziel
   fest. Kann noch ein Aufruf wirken, ist sie nur zusammen mit `PROCESS_ENDED` zulässig; dieses allein gibt den Vorgang
   nicht auf.
+- **`EFFECT_CONFIRMED`** sagt, dass die in `exposures` genannten Schutzwirkungen einer stillgelegten Bindung im Ziel
+  eingetreten sind (LH-FA-18.a, „Eingetretene Schutzwirkung feststellen“). PAM hält sie ohne Aufruf der BLF fest; sie
+  ist sofort `RECORDED`, und die zweite beendet allein diese Expositionen. PAM nimmt sie nur für festgehaltene, nicht
+  bestätigte Schutzwirkungen an und bei ungeklärtem Aufruf nicht. Kommt zwischen beiden Feststellungen ein neuer Zugang
+  oder eine Änderung an der Ressource hinzu, beginnt es neu.
 - `REFUTED` setzt PAM an beiden, wenn die BLF die Bestätigung als widerlegt meldet (`ABSENCE_REFUTED`,
-  `open-iam:SPEC-679` Nr. 2) oder PAM bei `EXPOSURE_END` den Zugang wieder beobachtet. Bei `PROCESS_ENDED` setzt PAM es,
-  wenn es eine spätere Wirkung des Vorgangs beobachtet; seine Aufrufe gelten dann wieder als solche, die noch wirken
-  können. Einen beendeten Vorgang öffnet das nicht wieder (LH-FA-07.a, „Aufgeben“). Eine eigene Neuanlage widerlegt sie
-  nicht.
+  `open-iam:SPEC-679` Nr. 2) oder PAM bei `EXPOSURE_END` den Zugang wieder beobachtet, bei `EFFECT_CONFIRMED` ein Fehlen
+  der Wirkung. Bei `PROCESS_ENDED` setzt PAM es, wenn es eine spätere Wirkung des Vorgangs beobachtet; seine Aufrufe
+  gelten dann wieder als solche, die noch wirken können. Einen beendeten Vorgang öffnet das nicht wieder (LH-FA-07.a,
+  „Aufgeben“). Eine eigene Neuanlage oder neu freigegebene Änderung widerlegt sie nicht.
 
 ### SPEC-041 — Bestätigung einer Stilllegung mit Rest
 
@@ -2627,7 +2658,7 @@ Noch keine Festlegungen.
 
 | ID | System | Version | Vertrag |
 |---|---|---|---|
-| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `2764a9fac` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-119`, `open-iam:SPEC-164`, `open-iam:SPEC-202`, `open-iam:SPEC-267`, `open-iam:SPEC-276`, `open-iam:SPEC-277`, `open-iam:SPEC-293`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446`, `open-iam:SPEC-1005`, `open-iam:SPEC-1008` |
+| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `061dc64fe` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-119`, `open-iam:SPEC-164`, `open-iam:SPEC-202`, `open-iam:SPEC-267`, `open-iam:SPEC-276`, `open-iam:SPEC-277`, `open-iam:SPEC-293`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446`, `open-iam:SPEC-1005`, `open-iam:SPEC-1008` |
 
 Der Stand ist der open-iam-Commit, gegen den diese Spezifikation geschrieben ist; Nummern und Abschnitte der zitierten
 Kennungen gelten für ihn. Ein neuerer Stand wird vor Übernahme gegen alle `open-iam:`-Zitate dieser Datei gehalten. Ohne
@@ -2662,3 +2693,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Zeitgrenzen je Bindung und wiederhergestellte Mandanten nach open-iam `b883ad207` |
 | 2026-12-24 | Angabe eines Restores und Vergleich der Stände vor der Zuordnung der Zugänge |
 | 2026-12-24 | Transportabsicherung je Bindung und Senden nur innerhalb der Zeitgrenze nach open-iam `2764a9fac` |
+| 2026-12-24 | Stilllegung mit Rest bei Begrenzungsfeldern und Prüfwert der SSH-Einträge nach open-iam `061dc64fe` |
