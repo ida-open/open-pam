@@ -21,6 +21,207 @@ Lastenheft-IDs (Baseline-Regelwerk `grundlagen-source-precedence.md`
 §ID-Schema als Klammer). Was **keine** einzelne Lastenheft-ID verfeinert,
 trägt eine `SPEC-<NNN>` — siehe §2 bis §7.
 
+### LH-FA-06.a — Herausgabe eines Credentials
+
+Das Verfahren, mit dem ein berechtigter Empfänger den Wert eines Credentials erhält. Es kennt zwei Wege: Ein
+**verwaltetes Credential** (`SPEC-051`) liegt im Credential-Speicher und wird herausgegeben (`CREDENTIAL_RELEASE`). Ein
+**dynamisches Credential** erzeugt der Adapter für genau eine Herausgabe (`DYNAMIC_CREDENTIAL`); es hat eine **Lease**,
+also eine Kennung mit Ende. Den Zugang ohne Offenlegung, etwa über eine vermittelte Sitzung, regelt das Verfahren nicht.
+
+**Begriffe:** Eine **Übergabe** ist ein einzelner Vorgang für einen Empfänger, einen Grant und ein Konto oder eine Lease
+(`SPEC-054`). Sie ist **verbraucht**, sobald PAM den Wert übergeben kann, nicht erst, wenn der Empfänger ihn hat.
+**Empfänger** ist das Subjekt des Grants: eine Person oder ein technischer Dienst (**Workload**), etwa für Deployments.
+
+**Grundsätze:**
+
+- **Höchstens einmal.** Eine Übergabe gibt höchstens einmal einen Wert aus. PAM hält den Verbrauch dauerhaft fest, bevor
+  es den Wert übergibt. Wie oft der Empfänger den Wert danach nutzt, begrenzt das nicht.
+- **Verbraucht heißt bekannt.** Ab dem Verbrauch gilt der Wert als dem Empfänger bekannt, auch bei unbekanntem Ausgang.
+- **Kein Zwischenlager.** PAM hält den Wert nur im laufenden Aufruf und reicht ihn an den Empfangsvertrag der Anwendung
+  durch (`SPEC-055`). Dieser Weg ist der autorisierte Übergabepfad der Herausgabe (LH-QA-03): PAM speichert, verwendet
+  und protokolliert den Wert nicht und gibt keinen Abholschein aus, mit dem ihn jemand später holen könnte.
+- **Kein Sollzustand.** Weder ein Abgleich noch eine fehlende Lease noch ein Neustart löst eine Herausgabe aus. Jede
+  beginnt mit einer Anforderung des Empfängers.
+- **Rückgabe entwertet nicht.** Der Zugang endet erst mit belegtem Wechsel oder belegtem Ende der Lease.
+
+**Grenze:** Ob der Empfänger den Wert kopiert oder weitergibt, kann PAM nicht verhindern. Nach dem Empfangsvertrag
+schützt die Anwendung den Weg bis zum Empfänger; PAM kann das nicht prüfen. Eine Lease wird nicht verlängert: Wer länger
+Zugang braucht, fordert mit gültigem Grant eine neue an.
+
+**Herausgaberegel:** Jede Herausgabe verlangt eine freigegebene Regel (`SPEC-053`), die das Konto oder die Rolle
+erfasst. Freigeben verlangt zwei verschiedene Personen: Eine legt vor, eine andere gibt frei. Die freigebende ist an
+keinem Konto und keiner Rolle der Regel begünstigt; sonst ist das `FOUR_EYES_VIOLATION`. „Begünstigt“ gilt im ganzen
+Verfahren wie unter „Fehlen im Ziel feststellen“ (LH-FA-18.a). Das schließt Personen ein, die einem Workload zugeordnet
+sind. Fehlt für einen Workload diese Zuordnung, gibt PAM ihm nichts heraus. Beide sehen, wer den Wert zugleich kennen
+kann und wie lange ein bekannter Wert nach dem Ende eines Grants gelten kann. Zurückziehen darf eine Person allein, auch
+eine begünstigte, denn es beendet nur neue Herausgaben. Bis zum Verbrauchen muss die Fassung, unter der eine Übergabe
+begann, die geltende sein. Danach gelten ihre Fristen für die Übergabe und ihre Lease weiter, auch für eine Lease ohne
+Verbrauch; ist die Fassung nicht bekannt, tritt `maxEnvironmentAge` an die Stelle von `retryInterval`.
+
+**Schritte:**
+
+1. **Anfordern.** Der Empfänger fordert über die Anwendung mit einer eigenen `requestId` an und nennt Grant, Konto oder
+   Rolle und Zweck. Eine schon bekannte `requestId` liefert nur den Stand ihrer Übergabe, nie einen Wert
+   (`CREDENTIAL_HANDOVER_CONSUMED`, wenn sie verbraucht ist). Weicht der Inhalt ab, weist PAM sie ab.
+2. **Prüfen.** Schlägt eine Prüfung fehl, gibt PAM nichts heraus:
+   - Wer anfordert, ist selbst der Empfänger, nicht eine Vertretung. Für einen Workload fordert keine Person an. Der
+     Grant ist gültig und bereit und erfasst Konto oder Rolle und Zweck (`CREDENTIAL_RELEASE_DENIED`).
+   - Die Anmeldung erfüllt die Stärke, die der Grant verlangt, und ist nicht älter, als Grant und Regel zulassen
+     (`CREDENTIAL_RELEASE_DENIED`). Bei einem Workload tritt an ihre Stelle sein Nachweis aus dem vertrauenswürdigen
+     Authentisierungskontext (LH-FA-01): Er ist geprüft, noch gültig und nicht älter als erlaubt. Eine selbst behauptete
+     Identität genügt nicht. Verlangt der Grant etwas, das nur eine Person erfüllen kann, etwa MFA, gibt PAM einem
+     Workload nichts heraus.
+   - Jede Bedingung des Grants ist durchgesetzt. Verbietet er die Offenlegung, gibt PAM nichts heraus. Verlangt er ein
+     hartes Ende, muss das Ziel den Zugang mit diesem Credential selbst beenden (`ABSOLUTE_EXPIRY`). Sonst ist es
+     `GRANT_CONDITION_NOT_ENFORCED`.
+   - Die Bindung ist in PAM und in der BLF `ACTIVE`, ohne Freigabesperre, der Adapter ist zugelassen, die Zielumgebung
+     eben gelesen und die Fähigkeit für die Klasse nachgewiesen.
+   - Für Empfänger und Konto oder Rolle ist keine andere Übergabe offen, und „Erneute Herausgabe“ lässt sie zu
+     (`CREDENTIAL_RELEASE_DENIED`).
+3. **Wert beschaffen.** Bei einem verwalteten Credential gilt „Verwaltetes Credential“, bei einem dynamischen
+   „Dynamisches Credential“.
+4. **Verbrauchen.** PAM wiederholt die Prüfungen aus Schritt 2 und 3 an seinen eigenen Daten und hält `DELIVERING`, die
+   Kenntnis des Empfängers und das Audit-Ereignis fest. Beides ist eine unteilbare Einheit: Ändern sich zugleich Grant,
+   Regel, Bindung, Stand des Credentials oder die Kenntnis eines anderen, scheitert sie. Dann verwirft PAM den Wert, und
+   die Übergabe ist `FAILED`.
+5. **Übergeben.** PAM ruft den Empfangsvertrag genau einmal auf. Bestätigt er bis `deadline`, ist die Übergabe
+   `DELIVERED`. Bei Ausnahme, Zeitüberschreitung oder Absturz ist sie `UNCONFIRMED` (`CREDENTIAL_HANDOVER_UNCONFIRMED`).
+   PAM wiederholt nie.
+
+**Verwaltetes Credential:** PAM gibt nur heraus, was es auch wechseln kann; sonst ließe sich ein bekannter Wert nicht
+beenden. Für das Konto gilt eine Wechselregel, die zu `mode` passt (`SPEC-044`), alle Operationen, die ein Wechsel beim
+Beginn braucht, sind nachgewiesen, und kein schützender Anlass ist offen, dessen Versuch gescheitert ist. Sonst ist es
+`CREDENTIAL_RELEASE_DENIED`. Ein `GRANT_END`, der nur wartet, hindert nicht.
+
+- PAM gibt nur die geltende Generation heraus und nur unter den Bedingungen in LH-FA-07.a, „Bezug zu Grants“. Der letzte
+  `check` liegt höchstens `maxCheckAge` der Regel zurück; sonst prüft PAM vorher neu.
+- PAM löst die Referenz vor dem Verbrauchen auf. Gelingt das nicht, ist die Übergabe `FAILED` und nichts bekannt
+  geworden (`CREDENTIAL_STORE_UNAVAILABLE`). Ist beim Verbrauchen eine andere Generation die geltende, ist sie ebenfalls
+  `FAILED`, und der Empfänger fordert neu an.
+- **Alleinige Nutzung** (`EXCLUSIVE`): PAM gibt nichts heraus, solange ein anderer die geltende Generation kennen kann
+  (`CREDENTIAL_IN_USE`), auch ein Unbekannter nach einem Restore (`unknownHolders`, `SPEC-051`). Der Weg wird frei, wenn
+  dessen Grant endet und der Wechsel dazu abgeschlossen ist. Ein Verbraucher der Wechselregel zählt immer als anderer.
+  PAM weist deshalb eine Regel mit `EXCLUSIVE` ab, die ein Konto mit Verbrauchern erfasst; kommt einer später hinzu,
+  gilt `CREDENTIAL_IN_USE`.
+- **Gemeinsame Nutzung** (`SHARED`): Mehrere Empfänger dürfen dieselbe Generation kennen. Das verlangt in der Regel eine
+  Begründung, mit der beide Personen die Exposition ausdrücklich annehmen; hat das Konto Verbraucher, nennt sie diese.
+  Im Ziel lässt sich dann nicht unterscheiden, wer gehandelt hat.
+- Endet der Grant, entsteht der Anlass `GRANT_END` (LH-FA-07.a). Bis zum Abschluss des Wechsels bleibt die Kenntnis
+  verbleibende Exposition.
+
+**Dynamisches Credential:** Verlangt `DYNAMIC_CREDENTIAL` und `CREDENTIAL_REVOCATION`. Die **Rolle** ist die beim
+Credential-Dienst eingerichtete Vorschrift, nach der er Konto und Rechte erzeugt. Ihre Rechte sind Teil der Zielumgebung
+(`SPEC-002`); ändern sie sich, gilt `TARGET_ENVIRONMENT_CHANGED`.
+
+- PAM hält `ISSUING` mit `deadline` und `notAfter` dauerhaft fest und ruft erst dann `issue` auf, höchstens einmal je
+  Übergabe. Prüfung und Festhalten sind auch hier eine unteilbare Einheit, sodass aus gleichzeitigen Anforderungen nur
+  eine Ausgabe entsteht. `notAfter` liegt weder nach dem Ende des Grants noch später als `maxLease` der Regel und
+  berücksichtigt `maxClockSkew`.
+- `ISSUED`: PAM hält die Lease beim Verbrauchen mit fest. Endet sie nach `notAfter` oder gelingt das Verbrauchen nicht,
+  übergibt PAM den Wert nicht. Es hält die Lease an der Übergabe fest, diese ist `FAILED`, und PAM widerruft die Lease.
+  Lässt sich auch das nicht festhalten, gilt „Unbekannte Ausgabe“.
+- `NOT_SENT` und `REJECTED`: Es entstand nichts; die Übergabe ist `FAILED`.
+- `UNKNOWN`, Ausnahme, Zeitüberschreitung oder Absturz vor dem Verbrauchen: Es gilt „Unbekannte Ausgabe“.
+- Ist die Übergabe `UNCONFIRMED`, widerruft PAM die Lease sofort, außer bei einer nach einem Restore nachgebildeten mit
+  belegtem Grant.
+
+**Unbekannte Ausgabe:** Die Übergabe ist `UNRESOLVED` (`CREDENTIAL_ISSUE_UNRESOLVED`), und PAM ruft `issue` dafür nie
+wieder auf. Es sucht mit `find` nach einer Lease mit dieser `operationId`, mindestens einmal je `retryInterval` der
+Regel. Findet es eine, hält PAM sie an der Übergabe fest, diese ist `FAILED`, und PAM widerruft die Lease, denn ihr Wert
+ist verloren oder in unbekannter Hand. Findet es keine, bleibt die Übergabe offen, bis kein Aufruf mehr wirken kann:
+nach `deadline` zuzüglich der nachgewiesenen Frist `lateEffectBound` (`SPEC-056`), ohne sie erst nach `PROCESS_ENDED`
+durch zwei nicht begünstigte Personen (`SPEC-039`). Zeigt dann ein neu begonnenes `find` mit `complete = true` keine
+Lease, ist die Übergabe `FAILED`. PAM eskaliert spätestens nach `maxEscalationTime` (`SPEC-018`).
+
+**Lease beenden:** PAM widerruft eine Lease, wenn ihr Grant endet, widerrufen oder eingeschränkt wird, der Empfänger sie
+zurückgibt oder eine berechtigte Person es anordnet. Das läuft wie ein Entzug auch unter einer Freigabesperre.
+
+- `revoke` schränkt nur ein und ist nachweislich wiederholbar. PAM wiederholt es mindestens einmal je `retryInterval`,
+  bis `find` die Lease als `ENDED` zeigt. Die Antwort auf `revoke` genügt nicht.
+- Bis dahin ist die Lease verbleibende Exposition. Ist sie nach `maxRevocationTime` nicht beendet, eskaliert PAM
+  (`SPEC-018`).
+- Läuft eine Lease von selbst ab, prüft PAM auch das mit `find`. Zeigt das Ziel sie nach ihrem Ende noch als `ACTIVE`,
+  widerruft PAM sie und eskaliert.
+- **Fehlende Lease:** Löscht der Credential-Dienst beendete Leases, prüft der Adapter das Ende im Ziel und meldet
+  `ENDED` (`SPEC-056`). Zeigt ein vollständiges `find` sie gar nicht, ist das kein Beleg für ihr Ende. Sie ist
+  `MISSING`; PAM meldet `CREDENTIAL_LEASE_MISSING`, stellt nichts neu aus und führt die Exposition weiter, bis `find`
+  ihr Ende zeigt oder zwei nicht begünstigte Personen `EXPOSURE_END` feststellen (`SPEC-039`). Mit der zweiten
+  Feststellung ist sie `ENDED`.
+- Ordnet eine Person das Ende an, etwa bei Verdacht, zeigt PAM ihr, dass der Empfänger mit gültigem Grant eine neue
+  Lease anfordern kann. Soll der Zugang enden, widerruft sie den Grant.
+- Sitzungen und Token, die mit dem Credential entstanden sind, können sein Ende überleben. PAM führt sie getrennt als
+  Exposition (LH-FA-10).
+
+**Erneute Herausgabe:** Je Empfänger gibt PAM jede Generation eines verwalteten Credentials einmal heraus, auch wenn er
+mehrere Grants für das Konto hat. Nach einem abgeschlossenen Wechsel darf er die neue anfordern. Eine Übergabe, die
+`FAILED` ist, ohne verbraucht zu sein, zählt nicht. Eine dynamische Übergabe ist wieder möglich, sobald die vorige
+beendet und keine Lease daraus mehr offen ist; ein Empfänger hat je Rolle einer Bindung höchstens eine offene Lease.
+
+Für einen Workload heißt das: Startet er neu oder läuft er in mehreren Instanzen, erhält er denselben Wert nicht noch
+einmal, sondern braucht einen Ersatz oder nach dem Ende der alten eine neue Lease. Ein dauerhaft laufender Dienst gehört
+als Verbraucher in die Wechselregel (`SPEC-044`).
+
+- **Ersatz:** Soll der Empfänger dieselbe Generation noch einmal erhalten, etwa nach `UNCONFIRMED` oder weil er den Wert
+  verloren hat, genehmigt das vorher eine andere, nicht begünstigte Person (`ReplacementApproval`, `SPEC-054`). Sie
+  sieht den Ausgang der vorigen Übergabe. Danach fordert der Empfänger mit neuer `requestId` an und nennt die
+  Genehmigung. Sie gilt für eine verbrauchte Übergabe und bis zum Ende des Grants, zu dem sie erteilt ist; scheitert
+  eine Übergabe, ohne verbraucht zu sein, bleibt sie nutzbar. Sie verfällt (`EXPIRED`) mit dem Ende des Grants, mit
+  einem Verdacht und mit einem abgeschlossenen Wechsel. Die vorige Übergabe darf zu einem anderen Grant desselben
+  Empfängers gehören.
+- **Verdacht:** Kann ein anderer den Wert erhalten haben, ist das ein Verdacht (`COMPROMISE`, LH-FA-07.a), und einen
+  Ersatz gibt es nicht. Bei einer Lease heißt das Widerruf. Wer genehmigt, bestätigt, dass kein solcher Verdacht
+  besteht.
+
+**Rückgabe:** Der Empfänger kann einen Grant vorzeitig zurückgeben. Damit endet der Grant; für den Wert gilt danach
+dasselbe wie nach jedem anderen Ende.
+
+**Ausfall und Neustart:** Maßgeblich ist `deadline`, nicht der Neustart. Ist sie ohne Ergebnis vergangen, setzt jeder
+Prozess der Installation den Zustand: aus `DELIVERING` wird `UNCONFIRMED`, aus `ISSUING` `UNRESOLVED`, aus `CHECKING`
+`FAILED`. Eine spätere Antwort ändert das nicht mehr; PAM verwirft ihren Wert, und eine Lease daraus beendet es nach
+„Unbekannte Ausgabe“.
+
+**Restore:** Für jeden wiederhergestellten Mandanten (LH-FA-18.a, „Restore“) gilt; bis es abgeschlossen ist, gibt PAM an
+der betroffenen Bindung nichts heraus:
+
+1. **Verwaltete Credentials.** Eine Übergabe ohne äußeren Nachweis gilt als verbraucht. PAM bildet sie je Empfänger mit
+   belegtem gültigem Grant und geltender Generation als `UNCONFIRMED` nach. Er erhält dieselbe Generation nur als
+   Ersatz, eine neue nach einem abgeschlossenen Wechsel. Jede Genehmigung eines Ersatzes in `OPEN` ist danach `EXPIRED`,
+   denn sie kann schon verbraucht sein.
+2. **Kenntnis Unbekannter.** Ist nicht belegt, wer eine Generation in der verlorenen Zeit erhalten hat, setzt PAM
+   `unknownHolders` am Credential, führt das als verbleibende Exposition und öffnet den Anlass `GRANT_END`. Beides endet
+   erst mit einem abgeschlossenen Wechsel, dessen Wert nach dem Restore erzeugt wurde.
+3. **Leases sofort lesen.** Nr. 3 und 4 gelten je Klasse mit `issues` im Profil (`SPEC-001`). PAM liest mit `find` alle
+   Leases der Adapterinstanz und vergleicht sie mit den Übergaben aller ihrer Bindungen. Kennt PAM die Übergabe, bleibt
+   die Lease an ihr; ist sie `UNRESOLVED`, gilt „Unbekannte Ausgabe“. Kennt PAM sie nicht, bildet es sie nur nach, wenn
+   äußere Nachweise die Übergabe und den gültigen Grant belegen; sie ist dann `UNCONFIRMED`. Jede andere Lease widerruft
+   es.
+4. **Späte Ausgaben abwarten.** Ein `issue` aus der verlorenen Zeit kann noch wirken. PAM wartet `lateEffectBound` nach
+   dem Restore, ohne diese Frist bis `PROCESS_ENDED` für Bindung und Klasse. Erst ein danach begonnenes `find` mit
+   `complete = true` schließt den Abgleich ab. Bleibt es unvollständig, ist das unbekannte Exposition, und PAM eskaliert
+   sie. Dann schließen auch zwei nicht begünstigte Personen den Abgleich ab, mit `EXPOSURE_END` für Bindung und Klasse,
+   sobald kein Aufruf mehr wirken kann.
+
+**Stilllegung und Nachfolge:** Offen ist eine Übergabe, bis sie `DELIVERED`, `UNCONFIRMED` oder `FAILED` ist, und eine
+Lease, bis ihr Ende belegt ist. Für beide gelten die Regeln der LH-FA-18.b zu Vorgängen des Wegs `PAM`. Mit
+`BINDING_RETIRING` gibt PAM an der Bindung nichts mehr heraus. Vor einer Nachfolge ordnet danach eine berechtigte Person
+das Ende aller ihrer Leases an; PAM zeigt ihr vorher die betroffenen Empfänger. `FIND` und `REVOKE` laufen nach einer
+Aktualisierung des Adapters auch mit den jetzt freigegebenen Nachweisen (`SPEC-006`).
+
+**Personen:** Jede Handlung verlangt eine eigene Berechtigung.
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Herausgaberegel freigeben | zwei verschiedene | dürfen vorlegen, nicht freigeben |
+| Herausgaberegel zurückziehen | eine | zulässig |
+| Credential anfordern | der Empfänger selbst, Person oder Workload | – |
+| Ersatz genehmigen, auch für einen Workload | eine, nicht der Empfänger | ausgeschlossen |
+| Lease vorzeitig beenden, auch alle vor einer Nachfolge oder Aktualisierung | eine | zulässig |
+| `PROCESS_ENDED` oder `EXPOSURE_END` feststellen | zwei verschiedene | ausgeschlossen |
+
+**Audit:** PAM hält Empfänger, Grant, Zweck, Konto oder Rolle, Generation oder Lease-Kennung, Ausgang und jede Abweisung
+fest, nie einen Wert und nie eine `SecretRef`. Lässt sich das Ereignis nicht dauerhaft sichern, gibt PAM nichts heraus
+(LH-FA-16).
+
 ### LH-FA-07.a — Wechsel eines Credentials
 
 Das Verfahren, mit dem PAM das Passwort oder den Schlüssel eines verwalteten Kontos wechselt. Es nutzt den Weg `PAM`
@@ -61,7 +262,8 @@ soll, ist dann verbleibende Exposition und wird eskaliert.
   `FOUR_EYES_VIOLATION`. Beide sehen, welche Verbraucher unterbrochen werden können und wie lange die alte Generation
   gelten darf.
 - **Zurückziehen** verlangt ebenfalls zwei verschiedene Personen mit derselben Abgrenzung, denn danach wechselt PAM auch
-  bei Verdacht nicht mehr. Beide sehen das und jeden offenen Anlass. Solange ein Vorgang offen ist, ist es unzulässig.
+  bei Verdacht nicht mehr. Beide sehen das, jeden offenen Anlass und wer den geltenden Wert kennen kann. Solange ein
+  Vorgang offen ist, ist es unzulässig.
 
 **Aufnahme eines Kontos:** PAM liest die stabile Kennung des Kontos über den Adapter (`identify`) und hält sie fest. Für
 ein Konto mit BLF-Anteil geschieht das nach verifizierter Anlage oder abgeschlossener Übernahme. Ein vorhandenes Konto
@@ -79,7 +281,7 @@ freigegebenen Fassung der Regel, die die neue Kennung zeigt.
 |---|---|---|
 | `INITIAL` | Das Konto ist verifiziert angelegt und braucht ein nutzbares Credential | sofort, ohne Freigabesperre |
 | `DUE` | Die Generation erreicht `maxAge` der Regel | wartet auf Grants, die den Wert verwenden, höchstens bis `latestAge`; ohne Freigabesperre |
-| `GRANT_END` | Ein Grant endet, dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants am selben Konto, höchstens `maxGrantWait` |
+| `GRANT_END` | Ein Grant endet, dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants, die den Wert verwenden oder deren Empfänger ihn kennen kann, höchstens `maxGrantWait` |
 | `TAKEOVER` | Ein vorhandenes Konto ist übernommen oder aufgenommen | sofort |
 | `COMPROMISE` | Eine berechtigte Person meldet einen Verdacht | sofort |
 | `ORDERED` | Eine berechtigte Person ordnet nach einem gescheiterten oder aufgegebenen Vorgang oder bei unbekanntem Stand einen neuen an | sofort; ohne offenen schützenden Anlass nur ohne Freigabesperre |
@@ -90,8 +292,10 @@ auch während `GRANT_END` wartet. Einen Verdacht darf eine Person allein melden,
 
 **Offene Anlässe** hält PAM mit Zeitpunkt am Credential, unabhängig vom Vorgang. Ein abgeschlossener Wechsel erfüllt
 jeden, der bis dahin entstanden ist, mit zwei Ausnahmen: `COMPROMISE` nur, wenn der neue Wert nach der Meldung erzeugt
-wurde, und `GRANT_END` nur, wenn der Empfänger den neuen Wert nicht erhalten hat. Sind nach einem Abschluss noch Anlässe
-offen, beginnt PAM den nächsten Wechsel. Für jeden Anlass beginnt PAM höchstens einmal von selbst, damit sich dieselbe
+wurde, und `GRANT_END` nur, wenn der Empfänger den neuen Wert nicht erhalten hat oder allein durch einen anderen
+gültigen Grant oder als Verbraucher der Regel. Ein `GRANT_END`, den ein Restore wegen Kenntnis Unbekannter geöffnet hat
+(LH-FA-06.a), verlangt wie `COMPROMISE` einen danach erzeugten Wert. Sind nach einem Abschluss noch Anlässe offen,
+beginnt PAM den nächsten Wechsel. Für jeden Anlass beginnt PAM höchstens einmal von selbst, damit sich dieselbe
 Abweisung nicht endlos wiederholt; Ausnahmen nennen allein „Planmäßig deaktiviertes Konto“ und „Restore“. Scheitert der
 Vorgang, mit dem es das tat, bleibt der Anlass offen, wird eskaliert, und eine berechtigte Person ordnet den nächsten an
 oder meldet einen neuen Verdacht.
@@ -771,7 +975,11 @@ fehlt. Beide brauchen eine eigene Berechtigung dafür. PAM hält jede Feststellu
 Person die erste. Dieselbe Person auf beiden Seiten ist `FOUR_EYES_VIOLATION`, ebenso eine **begünstigte**: wer durch
 einen gültigen oder beantragten Grant an der Ressource oder an dem Zugang, den die Exposition betrifft, begünstigt ist
 oder durch einen beendeten, dessen Entzug dort nicht bestätigt ist, ebenso die Person einer offenen Sitzung oder
-Übergabe. Sind Grants durch einen Restore verloren, nennt der äußere Nachweis die Begünstigten; fehlt die Angabe, weist
+Übergabe. Begünstigt ein Grant einen technischen Dienst (Workload), begünstigt er an jeder Stelle dieser Spezifikation
+auch die ihm zugeordneten Personen. Dabei zählt, wer ihm jetzt zugeordnet ist oder es bei einer festgehaltenen Übergabe
+war, deren Wert noch gelten kann. Die jetzige Zuordnung liest PAM bei jeder solchen Prüfung über die Anwendung; für
+einen Workload, den es nicht mehr gibt, ist sie leer. Was gilt, wenn sie nicht lesbar ist, sagt „Zuordnung nicht
+lesbar“. Sind Grants durch einen Restore verloren, nennt der äußere Nachweis die Begünstigten; fehlt die Angabe, weist
 PAM darauf hin, und beide Personen erklären ausdrücklich, nicht begünstigt zu sein. PAM prüft das bei jeder Feststellung
 und bei der zweiten für beide. Solange ein Aufruf mit ungeklärtem Ausgang den Zugang noch herstellen kann, zählt keine
 Feststellung des Fehlens; eine frühere wird danach neu getroffen. Wann das endet, hängt vom Weg ab:
@@ -788,6 +996,21 @@ Gilt `absenceUnconfirmed`, geht das Bestätigen in der BLF vor, soweit es mögli
 Feststellung allein die Exposition in PAM; ein verworfener Entzug gilt auch danach nicht als bestätigt. Beobachtet PAM
 den Zugang später wieder, ohne ihn selbst neu bereitgestellt zu haben, führt es ihn wieder als verbleibende Exposition.
 Fehlen zwei Personen, die nicht begünstigt sind, bleibt sie bestehen.
+
+**Zuordnung nicht lesbar:** Kann PAM die jetzige Zuordnung eines Workloads nicht lesen, der an der betroffenen
+Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
+
+- **Sie kann Zugang ermöglichen:** PAM nimmt sie nicht an. Das sind das Freigeben einer Herausgabe- oder Wechselregel,
+  eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE` und das Anzeigen einer verlorenen oder erwarteten
+  Kennung.
+- **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben festgehaltenen Zuordnungen. PAM
+  weist auf die fehlende Angabe hin, und jede handelnde Person erklärt ausdrücklich, nicht begünstigt zu sein. PAM hält
+  die Erklärung an der Handlung und im Audit fest. Die Zahl der Personen bleibt gleich. So laufen Vergleich, Stilllegung
+  und Feststellungen auch ohne die Quelle weiter.
+
+**Grenze:** Eine falsche Erklärung erkennt PAM in diesem Moment nicht. Hängt ein Entzug an einer Handlung der ersten
+Gruppe, etwa an der Freigabe einer passenden Wechselregel oder am Wiedereintragen einer verlorenen Kennung, wartet er,
+bis die Zuordnung lesbar ist; bis dahin bleibt er eskalierte Exposition.
 
 **Eingetretene Schutzwirkung feststellen:** Ist an einer stillgelegten Bindung eine Schutzwirkung nicht bestätigt
 (LH-FA-18.b, „Mit Rest stilllegen“ Nr. 2 und „Neuaufbau“, Schritt 3), endet diese Exposition auch, wenn zwei Personen
@@ -1289,8 +1512,9 @@ weiter lesen, entziehen und Zugangsdaten erhalten.
    Berechtigung dafür hat.
 
 **Grenze:** Die Isolation zwischen Instanzen ist logisch; Adaptercode läuft im Prozess des Consumers. Von den
-spezialisierten Verträgen des Wegs `PAM` ist der für `CREDENTIAL_ROTATION` festgelegt (`SPEC-043`). Die übrigen fehlen
-noch; bis dahin ist keine Bindung freigebbar, die eine dieser Fähigkeiten verlangt. Für jede Bindung gilt außerdem §6.
+spezialisierten Verträgen des Wegs `PAM` sind die für `CREDENTIAL_ROTATION` (`SPEC-043`), `DYNAMIC_CREDENTIAL` und
+`CREDENTIAL_REVOCATION` festgelegt (`SPEC-056`); `CREDENTIAL_RELEASE` braucht keinen eigenen. Die übrigen fehlen noch;
+bis dahin ist keine Bindung freigebbar, die eine dieser Fähigkeiten verlangt. Für jede Bindung gilt außerdem §6.
 
 ### LH-FA-18.b — Aktualisierung und Ablösung eines Adapters
 
@@ -1302,13 +1526,16 @@ dabei.
 
 **Aktualisierung.** Eingabe ist eine Komposition mit geänderter `connectorVersion`. **Schritte:**
 
-1. **Austausch.** Vorher vergleicht der Betreiber `configurationKeys` beider Versionen. Verlangt die neue einen anderen
-   oder zusätzlichen Wert mit `IDENTIFYING`, ist es eine Ablösung. Verlangt sie andere Einstellungen mit `TECHNICAL`,
-   entsteht nach dem Austausch eine neue Fassung der Konfiguration, die mit Schritt 4 freigegeben wird. Der Betreiber
-   beendet alle Prozesse der Installation und startet sie mit der neuen Komposition (`open-iam:SPEC-675` Nr. 3 c)). Eine
-   Komposition enthält je Adapterkennung eine Version; damit stellt der Austausch alle Adapterinstanzen gemeinsam um.
-   Eine Komposition, die nur einen Teil der Adapterinstanzen umstellt, enthält zwei Versionen und wird mit
-   `PAM_ADAPTER_DUPLICATE` abgewiesen; der Betreiber setzt den Betrieb mit der bisherigen fort.
+1. **Austausch.** Belegt die neue Version `FIND` und `REVOKE` nicht auch für Leases der bisherigen (`SPEC-056`), zieht
+   vorher eine berechtigte Person die Herausgaberegeln für dynamische Credentials zurück und ordnet das Ende der Leases
+   an, und der Austausch wartet darauf; ohne das bleiben sie eskalierte Exposition. Außerdem vergleicht der Betreiber
+   vorher `configurationKeys` beider Versionen. Verlangt die neue einen anderen oder zusätzlichen Wert mit
+   `IDENTIFYING`, ist es eine Ablösung. Verlangt sie andere Einstellungen mit `TECHNICAL`, entsteht nach dem Austausch
+   eine neue Fassung der Konfiguration, die mit Schritt 4 freigegeben wird. Der Betreiber beendet alle Prozesse der
+   Installation und startet sie mit der neuen Komposition (`open-iam:SPEC-675` Nr. 3 c)). Eine Komposition enthält je
+   Adapterkennung eine Version; damit stellt der Austausch alle Adapterinstanzen gemeinsam um. Eine Komposition, die nur
+   einen Teil der Adapterinstanzen umstellt, enthält zwei Versionen und wird mit `PAM_ADAPTER_DUPLICATE` abgewiesen; der
+   Betreiber setzt den Betrieb mit der bisherigen fort.
 2. **Versionssperre.** Die BLF sperrt jede `ACTIVE` Bindung mit abweichender freigegebener Version mit
    `CONNECTOR_VERSION_CHANGED`. Bindungen ohne BLF-Anteil sperrt PAM bei der Initialisierung mit demselben Code.
    Bindungen anderer Adapter bleiben `ACTIVE`.
@@ -1323,7 +1550,7 @@ dabei.
    `open-iam:SPEC-677` Nr. 3 und 5. Ein offener Vorgang des Wegs `PAM`, etwa eine Rotation, wird nur fortgesetzt, wenn
    seine Zuordnung und die Nachweise beider Versionen die Fortsetzung gemeinsam tragen; sonst bleibt er gesperrt. Bei
    einem Credential-Wechsel sind Prüfen und Beenden der alten Generation auch mit den Nachweisen der neuen Version
-   zulässig (LH-FA-07.a).
+   zulässig (LH-FA-07.a), ebenso Suchen und Widerrufen einer Lease (LH-FA-06.a).
 
 **Entzüge während der Versionssperre:** Auch Entzüge schreiben bis zur erneuten Freigabe nicht. Die BLF meldet sie als
 unerledigt, Schutzmaßnahmen zusätzlich mit `PROTECTIVE_MEASURE_BLOCKED`; PAM führt jeden davon betroffenen Zugriff als
@@ -1334,7 +1561,7 @@ verbleibende Exposition und eskaliert ihn (LH-FA-10).
 - **Nachfolge:** Die neue Bindung übernimmt Ressourcen, Bedarfe, offene Aufträge und Sperren in der BLF
   (`open-iam:SPEC-675` Nr. 7). Zulässig, wenn beide Bindungen einen BLF-Anteil haben, Endpunkt, `scope.parts` und
   `coordinationRef` gleich sind und kein Wert mit `IDENTIFYING` wechselt. Bestehende Zugriffe bleiben ohne
-  Unterbrechung.
+  Unterbrechung, außer über dynamische Credentials: Deren Leases enden vorher (LH-FA-06.a).
 - **Neuaufbau:** In jedem anderen Fall, oder wenn der Betreiber ihn wählt. Alle Zugriffe der alten Bindung enden vorher.
 
 Beide beginnen mit der Freigabesperre `BINDING_RETIRING` an der alten Bindung; neue Zugriffe entstehen dort nicht mehr.
@@ -1549,7 +1776,8 @@ Testkit und Nachweise; zur Laufzeit vergleicht PAM es nicht.
 PamAdapterProfile {
   connectorId: Text, connectorVersion: Text, pamContractVersion: Text, pamCompatibility: Text,
   capabilities: List<CapabilityDecl>, resourceClasses: List<ResourceClass>, environmentKeys: List<EnvironmentKey>,
-  configurationKeys: List<ConfigurationKey>, entryClasses: List<Text>, rotations: List<RotationDecl>
+  configurationKeys: List<ConfigurationKey>, entryClasses: List<Text>, rotations: List<RotationDecl>,
+  issues: List<IssueDecl>
 }
 CapabilityDecl { capability: Capability, class: Text, operations: Set<Text>, restrictions: List<Restriction> }
 Restriction { field: Text, rule: UNSUPPORTED | ALLOWED_VALUES | MAX_SIZE, values: List<TypedValue>, max: Int? }
@@ -1578,6 +1806,8 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
   gemeint ist, etwa die Schreibweise von Namen. Ohne Angabe gilt `IDENTIFYING`.
 - `rotations` beschreibt je Klasse, wie das Ziel ein Credential wechselt (`SPEC-043`); ohne `CREDENTIAL_ROTATION` ist
   die Liste leer.
+- `issues` beschreibt je Klasse die Ausgabe dynamischer Credentials (`SPEC-056`); ohne `DYNAMIC_CREDENTIAL` ist die
+  Liste leer.
 - `restrictions` schließt Formen aus, die der Adapter nicht unterstützt: `UNSUPPORTED` das Setzen des Felds,
   `ALLOWED_VALUES` jeden anderen Wert, `MAX_SIZE` eine größere Zahl von Werten oder Mitgliedern. PAM weist eine Vorgabe
   ab, die dagegen verstößt, und schwächt sie nicht ab. Eine Einschränkung, die sich so nicht ausdrücken lässt, darf der
@@ -1641,7 +1871,7 @@ spezialisierten Vertrag ohne automatische Wiederholung (LH-FA-12).
 | `NO_CREDENTIAL_DISCLOSURE` | Zugang ohne Offenlegung des Credentials | Eigenschaft |
 | `SESSION_RECORDING` | Ziel erzwingt Aufzeichnung | Eigenschaft |
 | `EXCLUSIVE_SESSION_PATH` | Zugang allein über die vermittelte Sitzung (LH-FA-08) | Eigenschaft |
-| `CREDENTIAL_RELEASE` | Vorhandenes Credential herausgeben oder vermitteln (LH-FA-06) | `PAM` |
+| `CREDENTIAL_RELEASE` | Vorhandenes Credential herausgeben (LH-FA-06) | `PAM` |
 | `DYNAMIC_CREDENTIAL` | Kurzlebiges Credential ausgeben | `PAM` |
 | `CREDENTIAL_ROTATION` | Credential-Generation wechseln | `PAM` |
 | `CREDENTIAL_REVOCATION` | Credential oder Lease widerrufen | `PAM` |
@@ -1652,6 +1882,9 @@ spezialisierten Vertrag ohne automatische Wiederholung (LH-FA-12).
 Eine **Eigenschaft** hat keinen eigenen Aufruf. Sie wird für die Klasse und die Operationen nachgewiesen, deren Wirkung
 sie begrenzt. Eine verlangte Fähigkeit, die im Profil für Klasse und Operation fehlt, ist `CAPABILITY_NOT_DECLARED`; ist
 sie deklariert, aber ohne zählenden Nachweis, ist sie `CAPABILITY_NOT_EVIDENCED`. Keine Fähigkeit ersetzt eine andere.
+
+`CREDENTIAL_RELEASE` hat keinen eigenen Aufruf, weil der Wert aus dem Credential-Speicher kommt. Ihre Operation heißt
+`RELEASE`; der Nachweis belegt, dass die Anmeldung mit dem Wert nur den Zugang des genannten Kontos gibt.
 
 ### SPEC-004 — Adapterfreigabe
 
@@ -2005,8 +2238,8 @@ BlockReason {
 - Ein Nachweis zählt nur, wenn alle Bedingungen gelten:
   - Er steht in `approvedEvidence`. Bei der Prüfung eines Freigabeantrags zählen stattdessen genau die Nachweise, die er
     nennt, vor dem Antrag die dafür ausgewählten; für einen begonnenen Vorgang zählen die, die beim Beginn freigegeben
-    waren, für `CHECK` und `INVALIDATE` eines Credential-Wechsels auch die jetzt freigegebenen mit der jetzt
-    freigegebenen Fassung (LH-FA-07.a);
+    waren, für `CHECK` und `INVALIDATE` eines Credential-Wechsels und für `FIND` und `REVOKE` einer Lease (LH-FA-06.a)
+    auch die jetzt freigegebenen mit der jetzt freigegebenen Fassung (LH-FA-07.a);
   - `connectorId` und `connectorVersion` sind textgleich mit dem eingebundenen Adapter;
   - `targetSystemId` und `scope` sind gleich denen der Adapterinstanz und der Bindung, `configDigest` ist gleich
     `approvedConfigDigest`, bei Freigabe oder Übernahme gleich der dabei geprüften Fassung und für einen begonnenen
@@ -2236,10 +2469,11 @@ AbsenceStatement {
   Ziel feststellen“ (LH-FA-18.a) erfüllen. Das prüft PAM selbst: Eine Begünstigung kennt die BLF nicht, und zwei
   Principals desselben Menschen erkennt sie nur bei eingebundener Identitätsverwaltung und Zuordnung beider
   (`open-iam:SPEC-675` Nr. 5).
-- `declaredNotBenefiting` ist wahr, wenn die Person nach einem Restore ohne Angabe der Begünstigten erklärt hat, nicht
-  begünstigt zu sein; sonst prüft PAM es selbst. Hat die Person sich nach einem Restore an derselben Bindung für
-  begünstigt erklärt (`ComparisonDecline`, `SPEC-052`), zeigt PAM das beiden Personen und verlangt die Erklärung
-  ausdrücklich für den Zugang, um den es geht.
+- `declaredNotBenefiting` ist wahr, wenn die Person nach einem Restore ohne Angabe der Begünstigten oder bei nicht
+  lesbarer Zuordnung eines Workloads („Zuordnung nicht lesbar“, LH-FA-18.a) erklärt hat, nicht begünstigt zu sein; sonst
+  prüft PAM es selbst. Hat die Person sich nach einem Restore an derselben Bindung für begünstigt erklärt
+  (`ComparisonDecline`, `SPEC-052`), zeigt PAM das beiden Personen und verlangt die Erklärung ausdrücklich für den
+  Zugang, um den es geht.
 - **`BLF_CONFIRMATION`** steht für `confirmAbsence`. Ressource, Versionen, Zugangskennung und `commandId` sind Pflicht.
   Nennt `binding` keine Zugangskennung, nimmt PAM keine Feststellung an und nennt das als Hindernis. PAM hält sie mit
   `PENDING` fest, bevor es die BLF aufruft; bleibt die Antwort aus, wiederholt es den Aufruf mit derselben `commandId`
@@ -2531,8 +2765,9 @@ ConsumerRule { consumerId: Text, principal: PrincipalRef, onTimeout: INVALIDATE 
 - `maxAge` ist das Alter, mit dem ein Wechsel fällig wird, `latestAge` das, mit dem er nicht länger auf laufende Grants
   wartet. Beide sind gesetzt oder keiner; `latestAge` ist nicht kleiner als `maxAge`. Ohne sie gibt es keinen fälligen
   Wechsel.
-- `maxGrantWait` ist die Zeit, die ein Wechsel nach dem Ende eines Grants auf andere gültige Grants am selben Konto
-  wartet; 0 heißt, er unterbricht sie sofort. Wer freigibt, bekommt diese Folge angezeigt.
+- `maxGrantWait` ist die Zeit, die ein Wechsel nach dem Ende eines Grants auf andere gültige Grants wartet, die den Wert
+  verwenden oder deren Empfänger ihn kennen kann; 0 heißt, er unterbricht sie sofort. Wer freigibt, bekommt diese Folge
+  angezeigt.
 - `retryInterval` ist der Abstand, in dem PAM einen offenen Vorgang prüft und einen nicht gesendeten Aufruf wiederholt.
   Er ist positiv und höchstens ein Viertel des kleineren Werts aus `completionTime` und `maxRevocationTime`
   (`SPEC-018`), damit vor Ablauf der Frist mehrere Versuche möglich sind; sonst weist PAM die Regel ab. Verkürzt der
@@ -2586,7 +2821,8 @@ ConsumerState { consumerId: Text, state: PENDING | CONFIRMED | FAILED | OVERDUE,
 ManagedCredential {
   tenantId: TenantId, credential: CredentialRef, bindingId: Text, resource: ResourceRef, targetIdentity: Text,
   current: Long?, currentSince: Instant?, highest: Long, state: KNOWN | UNKNOWN | RETIRED, stateCode: ErrorCode?,
-  openReasons: List<OpenReason>, openOperation: UUID?, pendingDestroy: Set<Long>, foreignSince: Instant?, version: Long
+  openReasons: List<OpenReason>, openOperation: UUID?, pendingDestroy: Set<Long>, foreignSince: Instant?, unknownHolders: Boolean,
+  version: Long
 }
 OpenReason { reason: RotationReason, since: Instant, reportedBy: PrincipalRef?, dueBy: Instant, attempted: Boolean }
 ```
@@ -2600,7 +2836,151 @@ OpenReason { reason: RotationReason, since: Instant, reportedBy: PrincipalRef?, 
   wirken kann oder wenn die Bindung ohne Nachfolge stillgelegt ist. Offene Expositionen bestehen fort.
 - `attempted` ist wahr, sobald PAM für diesen Anlass von selbst einen Wechsel begonnen hat. PAM setzt es nur in den
   Fällen zurück, die LH-FA-07.a unter „Planmäßig deaktiviertes Konto“ und „Restore“ nennt.
+- `unknownHolders` ist wahr, wenn nach einem Restore nicht belegt ist, wer die geltende Generation kennt (LH-FA-06.a).
+  Nur ein abgeschlossener Wechsel, dessen Wert nach dem Restore erzeugt wurde, setzt es zurück.
 - `pendingDestroy` nennt Generationen, deren Vernichtung aussteht. PAM wiederholt sie bis zum Erfolg.
+
+### SPEC-053 — Herausgaberegel
+
+```text
+ReleasePolicy {
+  tenantId: TenantId, policyId: UUID, bindingId: Text, class: Text, version: Long, source: ReleaseSource,
+  maxAuthenticationAge: Duration, handoverTime: Duration, state: PROPOSED | ACTIVE | RETIRED,
+  proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?
+}
+ReleaseSource = MANAGED { resourceKeys: Set<Text>?, sharing: EXCLUSIVE | SHARED, acceptedExposure: Text?, maxCheckAge: Duration }
+              | DYNAMIC { roles: Set<Text>, maxLease: Duration, retryInterval: Duration }
+```
+
+- `resourceKeys` leer heißt alle verwalteten Credentials der Klasse in dieser Bindung. Ein Konto und eine Rolle erfasst
+  höchstens eine geltende Regel.
+- `acceptedExposure` ist die Begründung der gemeinsamen Nutzung. Sie ist bei `SHARED` Pflicht und sonst leer.
+- `maxAuthenticationAge` ist das höchste Alter der Anmeldung des Empfängers, bei einem Workload seines Nachweises;
+  verlangt der Grant ein kleineres, gilt dieses. `handoverTime` ist die Zeit, in der der Empfangsvertrag bestätigen
+  muss.
+- `retryInterval` ist höchstens ein Viertel von `maxRevocationTime` (`SPEC-018`). Verkürzt der Betreiber dieses später,
+  gilt im Betrieb höchstens ein Viertel des neuen Werts. Jede Dauer ist positiv.
+- Eine Änderung ist eine neue `version` und verlangt eine neue Freigabe; bis dahin gilt die bisherige. Das Framework
+  setzt keine Vorgabewerte ein.
+
+### SPEC-054 — Übergabe
+
+```text
+CredentialHandover {
+  tenantId: TenantId, operationId: UUID, requestId: UUID?, grantId: UUID, recipient: Recipient, purpose: Text,
+  bindingId: Text, policyId: UUID?, policyVersion: Long?, subject: HandoverSubject,
+  state: CHECKING | ISSUING | DELIVERING | DELIVERED | UNCONFIRMED | UNRESOLVED | FAILED,
+  requestedAt: Instant, deadline: Instant?, consumedAt: Instant?, endedAt: Instant?, endCode: ErrorCode?,
+  replaces: UUID?, replacementApproval: UUID?, reconstructed: Boolean
+}
+ReplacementApproval {
+  tenantId: TenantId, approvalId: UUID, replaces: UUID, grantId: UUID, approvedBy: ActingPerson, approvedAt: Instant,
+  noSuspicion: Boolean, state: OPEN | USED | EXPIRED
+}
+Recipient = PERSON { person: ActingPerson } | WORKLOAD { principal: PrincipalRef, assignedPersons: Set<Text>, proofValidUntil: Instant? }
+HandoverSubject = MANAGED { credential: CredentialRef, generation: Long }
+                | DYNAMIC { class: Text, role: Text, notAfter: Instant, lease: CredentialLease? }
+CredentialLease {
+  leaseId: Text, account: Text?, expiresAt: Instant, state: ACTIVE | REVOKING | ENDED | MISSING,
+  revokeReason: Text?, lastSeenAt: Instant?, dueBy: Instant?
+}
+```
+
+- `Recipient` hält fest, wer angefordert hat. Bei `PERSON` ist `representedPersonId` leer. `assignedPersons` nennt die
+  dem Workload beim Anfordern zugeordneten Personenkennungen; `proofValidUntil` ist das Ende seines Nachweises. Der
+  Nachweis selbst steht nirgends. Ob zwei Empfänger derselbe sind, entscheidet `personId` oder `principal`.
+- `operationId` vergibt PAM, `requestId` der Aufrufer. Beide werden je Mandant nie wiederverwendet.
+- Je Empfänger und Konto oder Rolle ist höchstens eine Übergabe weder `DELIVERED` noch `UNCONFIRMED` noch `FAILED`; eine
+  zweite weist PAM ab.
+- `lease` steht auch an einer Übergabe, die `FAILED` ist, wenn eine Lease entstanden ist. Offen ist eine Lease, bis sie
+  `ENDED` ist.
+- `PROCESS_ENDED` und `EXPOSURE_END` (`SPEC-039`) nennen in `exposures` die `operationId`, nach einem Restore Bindung
+  und Klasse, wenn die Übergabe nicht bekannt ist.
+- `consumedAt` ist mit `DELIVERING` gesetzt und wird nie gelöscht. Von da an gilt der Wert als dem Empfänger bekannt.
+- `replaces` nennt die vorige Übergabe derselben Generation. Zu jeder Übergabe gibt es höchstens einen Ersatz, der
+  verbraucht oder offen ist.
+- `ReplacementApproval` ist mit dem Verbrauchen des Ersatzes `USED`. `noSuspicion` ist die Bestätigung der genehmigenden
+  Person und muss wahr sein.
+- `reconstructed` ist wahr bei einer nach einem Restore nachgebildeten Übergabe. Nur an ihr dürfen `requestId`,
+  `policyId`, `policyVersion` und `proofValidUntil` fehlen und `assignedPersons` leer sein.
+- `deadline` ist das Ende des laufenden Schritts und ab `CHECKING` gesetzt. Nach ihr gilt LH-FA-06.a, „Ausfall und
+  Neustart“.
+- Keines der Felder trägt einen Wert oder eine `SecretRef`. `account` ist der Name des erzeugten Kontos und nicht
+  geheim.
+
+### SPEC-055 — Empfangsvertrag
+
+Setzt die einbettende Anwendung um. Er gehört zur Schnittstelle für Anwendungen.
+
+```text
+PamCredentialReceiver { accept(handover: HandoverInfo, value: SecretValue): Unit }
+HandoverInfo {
+  operationId: UUID, requestId: UUID, grantId: UUID, recipient: PrincipalRef, purpose: Text, bindingId: Text,
+  account: Text?, validUntil: Instant?, deadline: Instant
+}
+```
+
+- `SecretValue` ist der Typ der BLF (`open-iam:SPEC-095` f)). Der Vertrag gehört zu genau einer Anforderung: Die
+  Anwendung übergibt ihn mit ihr, und PAM ruft ihn höchstens einmal auf.
+- `accept` kehrt erst zurück, wenn der Wert dem Empfänger über einen geschützten Transport zugestellt ist. Jede Ausnahme
+  und jede Rückkehr nach `deadline` ist `UNCONFIRMED`.
+- Die Anwendung behält den Wert nicht, legt ihn in keinen Cache und schreibt ihn in keine Ausgabe, auch nicht im
+  Fehlerfall. PAM übernimmt aus einer Ausnahme nur ihren Typ, nie ihren Text.
+- `validUntil` ist das Ende der Lease, bei einem verwalteten Credential das Ende des Grants. `account` nennt das Konto,
+  bei einem verwalteten Credential immer, bei einem dynamischen, wenn es eines gibt.
+
+### SPEC-056 — Ausgabevertrag
+
+Liefert ein Adapter mit `DYNAMIC_CREDENTIAL`.
+
+```text
+PamCredentialIssuer {
+  issue(call: IssueCall): IssueResult
+  revoke(call: LeaseCall): RevokeResult
+  find(instance: InstanceView, secrets: SecretRef, query: LeaseQuery): LeaseList
+}
+IssueCall {
+  operationId: UUID, instance: InstanceView, secrets: SecretRef, class: Text, role: Text, notAfter: Instant, deadline: Instant
+}
+LeaseCall {
+  operationId: UUID, instance: InstanceView, secrets: SecretRef, class: Text, leaseId: Text, account: Text?, deadline: Instant
+}
+LeaseQuery = BY_OPERATION { operationId: UUID } 
+           | BY_LEASE { leaseId: Text, operationId: UUID, class: Text, account: Text? } | ALL
+IssueResult = ISSUED { leaseId: Text, account: Text?, expiresAt: Instant, value: SecretValue }
+            | NOT_SENT { code: ErrorCode } | REJECTED { code: ErrorCode } | UNKNOWN { code: ErrorCode }
+RevokeResult = ACCEPTED | NOT_SENT { code: ErrorCode } | REJECTED { code: ErrorCode } | UNKNOWN { code: ErrorCode }
+LeaseList { leases: List<LeaseView>, complete: Boolean, code: ErrorCode? }
+LeaseView { leaseId: Text, operationId: UUID?, class: Text, account: Text?, state: ACTIVE | ENDED, expiresAt: Instant? }
+IssueDecl { class: Text, lateEffectBound: Duration? }
+```
+
+- `IssueDecl` steht im Profil (`SPEC-001`), je Klasse genau eine. `lateEffectBound` ist die Zeit, nach der ein
+  abgesendetes `issue` nachweislich nicht mehr wirkt; der Nachweis für `ISSUE` belegt sie, sonst gilt sie als nicht
+  angegeben.
+- Die Operationen heißen `ISSUE` und `FIND` (`DYNAMIC_CREDENTIAL`) und `REVOKE` (`CREDENTIAL_REVOCATION`). Alle drei
+  sind nachzuweisen.
+- `operationId` ist in jedem Aufruf die der Übergabe (`SPEC-054`).
+- `issue` erzeugt höchstens eine Lease und wird im Adapter nicht wiederholt. Der Adapter hinterlegt beim
+  Credential-Dienst `operationId` und eine Kennung von Installation und Adapterinstanz so, dass `find` die Lease darüber
+  findet. Kann er das nicht, deklariert er `DYNAMIC_CREDENTIAL` nicht.
+- `expiresAt` ist das Ende, das der Credential-Dienst durchsetzt. Kennt er nur eine relative Laufzeit, wählt der Adapter
+  sie so, dass sie `notAfter` nicht überschreitet.
+- `NOT_SENT`, `REJECTED` und `UNKNOWN` bedeuten dasselbe wie in `SPEC-043`; nach `deadline` sendet der Adapter nichts
+  mehr.
+- `ENDED` verlangt den Beleg, dass das Credential im Ziel nicht mehr gilt. Kennt der Dienst die Lease nicht mehr, prüft
+  der Adapter im Ziel, etwa ob das Konto noch besteht. Belegt er dort das Ende, meldet er sie bei `BY_LEASE` als
+  `ENDED`; sonst fehlt sie in der Liste. Nur mit `complete = true` sagt das Fehlen, dass der Dienst sie nicht kennt. Der
+  Nachweis für `FIND` belegt `ENDED` nach Ablauf und nach Widerruf.
+- `ALL` liefert genau die Leases, die diese Adapterinstanz dieser Installation ausgegeben hat, nie fremde.
+- Der Nachweis einer neuen Adapterversion für `FIND` und `REVOKE` belegt auch Leases, die die vorige ausgegeben hat.
+  Belegt er das nicht, gilt LH-FA-18.b, „Aktualisierung“, Schritt 1.
+- `revoke` beendet nur die genannte Lease. Ein zweiter Aufruf bewirkt nichts anderes als der erste.
+- Der Wert in `ISSUED` steht nur im Arbeitsspeicher des laufenden Aufrufs. PAM schreibt das Ergebnis nicht als Ganzes
+  fest, sondern allein `leaseId`, `account` und `expiresAt`.
+- Das Testkit prüft mindestens: Absturz nach dem Absenden und Wiederfinden über `operationId`, kein zweites `issue`, ein
+  Ende nicht nach `notAfter`, Ungültigkeit im Ziel bei `ENDED`, wiederholtes `revoke`, fehlende Lease ohne neue Ausgabe
+  und ein markiertes Testsecret, das in keiner Ausgabe erscheint.
 
 ## 3. Defaults und Konstanten
 
@@ -2657,6 +3037,12 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-048` | `CREDENTIAL_STATE_UNKNOWN` | Geltende Generation nicht belegt oder Speicher weicht ab (`SPEC-042`, `SPEC-051`) | Keine Herausgabe; neuer Wechsel nur auf Anordnung oder bei Verdacht; Eskalation |
 | `SPEC-049` | `CREDENTIAL_STORE_UNAVAILABLE` | Credential-Speicher nicht erreichbar oder weist ab (`SPEC-042`) | Kein Schreibaufruf ins Ziel |
 | `SPEC-050` | `CREDENTIAL_IDENTITY_MISMATCH` | Konto trägt eine andere Kennung oder ist das des Adapters (`SPEC-043`) | Wechsel abgewiesen; Meldung |
+| `SPEC-057` | `CREDENTIAL_RELEASE_DENIED` | Kein gültiger Grant, falscher Empfänger, Anmeldung, Workload-Nachweis oder Regel genügt nicht (LH-FA-06.a) | Keine Herausgabe |
+| `SPEC-058` | `CREDENTIAL_HANDOVER_CONSUMED` | Übergabe ist verbraucht (`SPEC-054`) | Kein weiterer Wert; neue Übergabe nur nach „Erneute Herausgabe“ |
+| `SPEC-059` | `CREDENTIAL_HANDOVER_UNCONFIRMED` | Zustellung nicht bestätigt (`SPEC-055`) | Wert gilt als bekannt; Ersatz nur mit Genehmigung; Lease wird widerrufen |
+| `SPEC-060` | `CREDENTIAL_ISSUE_UNRESOLVED` | Ausgang einer dynamischen Ausgabe ungeklärt (LH-FA-06.a) | Keine erneute Ausgabe; Klärung und Eskalation |
+| `SPEC-061` | `CREDENTIAL_IN_USE` | Ein anderer kann den Wert kennen (`EXCLUSIVE`) | Keine Herausgabe bis zum abgeschlossenen Wechsel |
+| `SPEC-062` | `CREDENTIAL_LEASE_MISSING` | Lease ist nicht mehr beobachtbar | Keine neue Ausgabe; Exposition bleibt, Eskalation |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -2705,3 +3091,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Angabe eines Restores und Vergleich der Stände vor der Zuordnung der Zugänge |
 | 2026-12-24 | Transportabsicherung je Bindung und Senden nur innerhalb der Zeitgrenze nach open-iam `2764a9fac` |
 | 2026-12-24 | Stilllegung mit Rest bei Begrenzungsfeldern und Prüfwert der SSH-Einträge nach open-iam `061dc64fe` |
+| 2026-12-24 | Herausgabe eines Credentials (LH-FA-06.a) |
