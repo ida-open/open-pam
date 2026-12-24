@@ -3,17 +3,18 @@
 [English](README.md) | **Deutsch**
 
 Open PAM ist ein quelloffenes, einbettbares Framework für Privileged Access Governance, derzeit in der
-Anforderungsphase. Es soll privilegierte Zugriffe von Menschen und Workloads auf externe Ressourcen steuern: befristete
-und sachlich begrenzte Rechte, den Lebenszyklus von Credentials, Sitzungen und Notfallzugriffe. Im Mittelpunkt steht die
-Frage, wer wofür und wie lange privilegiert zugreifen darf. Secrets aufzubewahren oder Sitzungen selbst zu vermitteln
-gehört nicht dazu. Geplant ist eine Bibliothek für Kotlin/JVM-Anwendungen; ein eigener Server ist für den fachlichen
-Kern nicht nötig.
+Spezifikationsphase. Es soll privilegierte Zugriffe von Menschen und Workloads auf externe Ressourcen steuern:
+befristete und sachlich begrenzte Rechte, den Lebenszyklus von Credentials, Sitzungen und Notfallzugriffe. Im
+Mittelpunkt steht die Frage, wer wofür und wie lange privilegiert zugreifen darf. Secrets aufzubewahren oder Sitzungen
+selbst zu vermitteln gehört nicht dazu. Geplant ist eine Bibliothek für Kotlin/JVM-Anwendungen; ein eigener Server ist
+für den fachlichen Kern nicht nötig.
 
 Open PAM gehört zu IDA (Identity Driven Architecture).
 
-> **Stand: Anforderungsphase. Es gibt noch keinen Code und kein Release.** Das Lastenheft liegt als Entwurf vor;
-> Spezifikation und Architektur sind noch nicht ausgearbeitet. Alle Fähigkeiten unten beschreiben das Ziel.
-> Die Projektdokumente sind auf Deutsch verfasst.
+> **Stand: Spezifikationsphase. Es gibt noch keinen Code und kein Release.** Das Lastenheft liegt als Entwurf vor. Die
+> Spezifikation ist für die Einbindung, Aktualisierung und Ablösung von Adaptern und für den Wechsel von Passwörtern und
+> Schlüsseln ausgearbeitet, für die übrigen Anforderungen noch nicht. Alle Fähigkeiten unten beschreiben das Ziel. Die
+> Projektdokumente sind auf Deutsch verfasst.
 
 ## Warum Open PAM?
 
@@ -60,8 +61,8 @@ Open PAM nicht zurückholen. Umfang und Grenzen legt das [Lastenheft](spec/laste
 ## Einordnung
 
 - **BLF (Business Logic Framework):** die fachdomänenneutrale Grundlage. Open PAM setzt dessen generische
-  Provisionierung voraus und baut keine eigene. Ihre Verfügbarkeit ist eine noch nicht nachgewiesene externe
-  Voraussetzung.
+  Provisionierung voraus und baut keine eigene. Deren Vertrag ist festgelegt; ein veröffentlichtes Artefakt, das ihn
+  vollständig umsetzt, steht noch aus. Bis dahin gibt Open PAM keine Zielbindung frei.
 - **[Open IAM](https://github.com/ida-open/open-iam) und [Open NET](https://github.com/ida-open/open-net):** keine
   Abhängigkeiten. Eine Anwendung soll sie mit Open PAM kombinieren oder Open PAM allein nutzen können.
 - **Zieladapter:** entstehen in eigenen Projekten gegen öffentliche Portverträge. Open PAM soll dafür ein Testkit
@@ -72,9 +73,13 @@ Open PAM nicht zurückholen. Umfang und Grenzen legt das [Lastenheft](spec/laste
 
 - Das [Lastenheft](spec/lastenheft.md) ist ein Entwurf (Version 0.1.0) und nicht abgenommen. Offen sind unter anderem
   die Referenzwerte für Lasttests und die Aufbewahrungsfristen.
-- [Spezifikation](spec/specification.md), [Architektur](spec/architecture.md) und
-  [Roadmap](docs/plan/planning/in-progress/roadmap.md) sind noch unausgefüllte Vorlagen.
-- Architekturentscheidungen sind noch keine getroffen.
+- Die [Spezifikation](spec/specification.md) arbeitet zwei Themen aus: wie Adapter eingebunden, aktualisiert und
+  abgelöst werden (`LH-FA-18`), und wie Passwörter und Schlüssel verwalteter Konten gewechselt werden (`LH-FA-07`). Die
+  übrigen Anforderungen fehlen dort noch.
+- Die [Architektur](spec/architecture.md) beschreibt Komponenten, Schichten, Abläufe und Fehlerverhalten.
+- Der Modulschnitt liegt als [Vorschlag](docs/plan/adr/0001-modulschnitt.md) vor; angenommen ist noch keine
+  Architekturentscheidung.
+- Die [Roadmap](docs/plan/planning/in-progress/roadmap.md) ist noch eine unausgefüllte Vorlage.
 - `make gates` prüft die benötigten Werkzeuge, die Dokumente und die Integrität der mitgelieferten Regeln und Vorlagen
   für den Entwicklungsprozess (`.harness/baseline/`). Gates für Code gibt es noch nicht.
 
