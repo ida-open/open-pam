@@ -236,9 +236,10 @@ Grant (`onLastDemand = DISABLE`), kann sich niemand anmelden, und `check` zeigt 
   beim nächsten Aktivieren dann möglichst schon ersetzt. Ohne den Nachweis sendet PAM keinen Schreibaufruf, sobald der
   Sollzustand das Deaktivieren verlangt, auch wenn die BLF es noch nicht verifiziert hat, bis das Konto wieder
   verifiziert aktiv ist. Das Deaktivieren hält PAM dafür nie auf. Kann dann noch ein früherer Aufruf wirken, beginnt PAM
-  einen Bestandslauf nach dessen Antwort, spätestens nach `deadline`, und bei bekannter `lateEffectBound` einen weiteren
-  nach `lateUntil`. Zeigt einer das Konto aktiv, eskaliert PAM, und es gilt „Abweichungen“ (LH-FA-18.a). Lehnt das Ziel
-  den Aufruf ab, gilt Schritt 4; nach dem Aktivieren darf PAM für den Anlass noch einmal von selbst beginnen.
+  einen Bestandslauf, sobald die Antwort da oder `deadline` erreicht ist und die BLF das Deaktivieren verifiziert hat,
+  und bei bekannter `lateEffectBound` einen weiteren nach `lateUntil`. Zeigt einer das Konto aktiv, eskaliert PAM, und
+  es gilt „Abweichungen“ (LH-FA-18.a). Lehnt das Ziel den Aufruf ab, gilt Schritt 4; nach dem Aktivieren darf PAM für
+  den Anlass noch einmal von selbst beginnen.
 - **Prüfen wartet.** Ein Vorgang, dem nur das Ergebnis von `check` fehlt, wartet bis zum Aktivieren, ebenso Nr. 3 des
   Restores. Aufgeben bleibt möglich, etwa um die Regel zurückzuziehen oder die Bindung stillzulegen. Eine Generation
   ohne offenen Vorgang prüft PAM nicht nach.
@@ -250,8 +251,9 @@ Grant (`onLastDemand = DISABLE`), kann sich niemand anmelden, und `check` zeigt 
 - **Nach dem Aktivieren** prüft PAM sofort und gibt nichts heraus, bis `check` die Generation als `VALID` zeigt. Zeigt
   der erste `check` die alte nicht als beendet, eskaliert PAM bei einem schützenden Anlass sofort. Bei `PARALLEL` gilt
   die alte wie sonst weiter, bis Schritt 7 sie beendet.
-- **Ist das Konto entgegen dem Sollzustand aktiv,** wartet das Prüfen nicht mehr, und PAM eskaliert ohne Einschränkung,
-  sobald es das sieht. Das Schreibverbot ohne `keepsDisabled` gilt weiter.
+- **Ist das Konto wieder aktiv, obwohl die BLF es als deaktiviert verifiziert hatte und der Sollzustand das weiter
+  verlangt,** wartet das Prüfen nicht mehr, und PAM eskaliert ohne Einschränkung, sobald es das sieht. Das Schreibverbot
+  ohne `keepsDisabled` gilt weiter.
 
 **Nachweise eines begonnenen Vorgangs:** Für `change` zählen die Nachweise und die Fassung der Konfiguration, unter
 denen der Vorgang begann. `check` und `invalidate` laufen auch mit den jetzt freigegebenen, auch nach einem Wechsel der
@@ -997,8 +999,9 @@ jeder Bindung und beginnt auf dem Weg `PAM` nichts außer Entzügen.
 oder verwirft etwas, kennzeichnet Bindungen und gleicht nach Nr. 2 bis 4 ab. Sperren setzt es in jedem Mandanten, je
 `restoreId` einmal; eine beendete entsteht mit derselben Angabe nicht erneut. Ein Mandant, der erst nach dem Restore
 angelegt ist, führt keinen Stand aus der Sicherung. Dort gibt es nichts abzugleichen, und jede Bindung gilt als belegt;
-es bleibt die Freigabe der Restore-Sperre. Wie viele Personen sie dort verlangt, ist noch nicht festgelegt; bis dahin
-gibt PAM sie dort nicht frei.
+es bleibt die Freigabe der Restore-Sperre. Dafür genügt eine Person mit der Berechtigung `RESTORE_RELEASE`, weil dort
+niemand etwas abgeglichen hat, das eine andere bestätigen müsste. PAM beendet dann `RESTORE_UNVERIFIED` an jeder Bindung
+des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
 
 1. **Zuerst die Adapter.** Die Adapterquelle wird nicht mit der Datenhaltung zurückgesetzt; ihre Freigaben und Sperren
    gelten deshalb nach dem Restore unverändert. Ist sie doch zurückgesetzt oder ist das unklar, gibt der Betreiber sie
@@ -1006,10 +1009,11 @@ gibt PAM sie dort nicht frei.
    bestätigt hat; bis dahin gilt sie als nicht lesbar. Der Betreiber bindet keine ältere Version eines Adapters ein, als
    zuvor lief (`open-iam:SPEC-675` Nr. 3 c)). Jeder Start bis zur Freigabe der Restore-Sperre (Nr. 5) gibt denselben
    Restore mit derselben `restoreId` an; nur dann berücksichtigt die BLF nachgelieferte Nachweise (dort Nr. 3 b)). Der
-   Betreiber entfernt die Angabe erst, wenn die Restore-Sperre jedes Mandanten freigegeben ist, jede Instanz `READY` ist
-   und kein Prüfpunkt des Audits mehr aussteht (`open-iam:SPEC-428` Nr. 6). Der laufende Abgleich und schon beendete
-   Sperren bleiben dabei bestehen. Der Betreiber übergibt alle vorhandenen Nachweise `PTC-CT-08` möglichst schon beim
-   ersten Start.
+   laufende Abgleich und schon beendete Sperren bleiben dabei bestehen. Der Betreiber entfernt die Angabe erst, wenn die
+   Restore-Sperre jedes Mandanten freigegeben ist, jede Instanz `READY` ist und kein Prüfpunkt des Audits mehr aussteht
+   (`open-iam:SPEC-428` Nr. 6). Solange sie besteht, signiert die BLF einen gelöschten Prüfpunkt dieses Restores erneut;
+   danach entfernt der Betreiber sie deshalb ohne Verzug. Der Betreiber übergibt alle vorhandenen Nachweise `PTC-CT-08`
+   möglichst schon beim ersten Start.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Grants, Übergaben,
    Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen, Übernahmen, aufgegebene Zuordnungen,
    Stilllegungen mit Rest und Feststellungen (`SPEC-039`, `SPEC-041`) des wiederhergestellten Stands vor. Sie gleichen
@@ -1636,8 +1640,10 @@ AdapterInstanceLookup {
     `UNDETERMINED`. Bei `change` und `invalidate` gilt zusätzlich `deadline`.
   - **Adapter kehrt nicht zurück:** Weder die BLF noch PAM bricht ihn ab. In der BLF warten jüngere Aufträge der
     Ressource, auch Entzüge, bis die Lease abläuft (`open-iam:SPEC-678` Nr. 1); PAM führt sie so lange als verbleibende
-    Exposition. Ein eigener Schreibaufruf gilt nach `deadline` zuzüglich `connect` und `request` als `UNKNOWN`; ein
-    Leseaufruf liefert kein Ergebnis, und eine späte Antwort wertet PAM nicht.
+    Exposition. Ein eigener Schreibaufruf gilt nach `deadline` zuzüglich `connect` und `request` als `UNKNOWN`; für
+    `check` gilt dieselbe Zeit, danach ist es `UNDETERMINED`. Jeder andere Leseaufruf liefert kein Ergebnis mehr, sobald
+    seit seinem Beginn `maxEnvironmentAge` (`SPEC-018`) verstrichen ist, und eine späte Antwort wertet PAM nicht.
+    **Grenze:** Sendet ein Adapter vertragswidrig noch nach `deadline`, hält ihn keine Sperre auf.
   - **Prüfung beim Start:** Jeder Wert ist größer als null, und beide zusammen sind kleiner als die Lease der BLF
     (`open-iam:SPEC-164`); sonst startet die Anwendung nicht (`INSTALLATION_CONFIGURATION_INVALID`). Zwei Einträge
     derselben Bindung mit verschiedenen Werten sind `CONNECTOR_CONFIGURATION_INVALID`. Für einen Adapter ohne Connector
