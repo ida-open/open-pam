@@ -34,8 +34,10 @@ etwa ein Dienst.
 
 **Grundsätze:**
 
-- **Kein Klartext in PAM.** Der Speicher erzeugt den neuen Wert und bewahrt ihn auf. PAM führt nur Referenz, Generation
-  und Zustand. Der Adapter löst die Referenz unmittelbar vor dem Aufruf auf und behält den Wert nicht.
+- **PAM hält keinen Klartext.** Der Speicher erzeugt den neuen Wert und bewahrt ihn auf. PAM führt nur Referenz,
+  Generation und Zustand. Unmittelbar vor dem Aufruf löst PAM die Referenz für den Adapter auf und reicht den Wert nur
+  an diesen Aufruf durch (`SPEC-043`). Dieser Weg ist der autorisierte Übergabepfad des Wechsels (LH-QA-03): PAM
+  speichert, verwendet und protokolliert den Wert nicht, und der Adapter behält ihn nicht.
 - **Erst sichern, dann setzen.** Der neue Wert liegt im Speicher, bevor der Adapter ihn im Ziel setzt.
 - **Nichts Geltendes vernichten.** PAM lässt eine Generation erst vernichten, wenn feststeht, dass sie im Ziel nicht
   gilt und kein Aufruf sie noch setzen kann. Bleibt das unklar, bleibt der Wert im Speicher.
@@ -446,12 +448,15 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
 
 1. **Einbindung.** Der Consumer übergibt jeden Adapter ausdrücklich an die PAM-Komposition: seine Beschreibung als
    Daten, die Artefaktdatei, eine Funktion, die ihn erzeugt (`SPEC-001`), und Zeitgrenzen und Transporteinstellungen des
-   Betreibers (`SPEC-005`). Außerdem bindet er die `TransportSecurityFactory` der BLF ein; fehlt sie, ist die
-   Komposition nicht betriebsbereit (`PORT_NOT_CONFIGURED`). Das Framework entdeckt Adapter nicht selbständig, etwa über
-   Klassenpfad-Scan oder Service-Loader. In PAM kommt jede Adapterkennung (`connectorId`) genau einmal vor; verglichen
-   wird die Kennung, nicht der Artefaktname. In einer gemeinsamen Komposition nennt der Consumer auch die Adapter der
-   anderen Domänen. Dieselbe Kennung ist dort zulässig, wenn Version und Prüfwert des Artefakts gleich sind. Jeder
-   andere Fall ist `PAM_ADAPTER_DUPLICATE`; die Komposition ist dann nicht betriebsbereit.
+   Betreibers (`SPEC-005`). Einem Adapter mit Connector gibt er beim Erzeugen auch einen eigenen `SecretProvider` für
+   die Aufträge der BLF (`SPEC-005`); fehlt dieser, scheitern die Aufträge, und PAM kann das beim Start nicht erkennen.
+   Außerdem bindet er den `SecretProvider` für die Aufrufe von PAM (`SPEC-043`) und die `TransportSecurityFactory` der
+   BLF ein; fehlt eines davon, ist die Komposition nicht betriebsbereit (`PORT_NOT_CONFIGURED`). Das Framework entdeckt
+   Adapter nicht selbständig, etwa über Klassenpfad-Scan oder Service-Loader. In PAM kommt jede Adapterkennung
+   (`connectorId`) genau einmal vor; verglichen wird die Kennung, nicht der Artefaktname. In einer gemeinsamen
+   Komposition nennt der Consumer auch die Adapter der anderen Domänen. Dieselbe Kennung ist dort zulässig, wenn Version
+   und Prüfwert des Artefakts gleich sind. Jeder andere Fall ist `PAM_ADAPTER_DUPLICATE`; die Komposition ist dann nicht
+   betriebsbereit.
 2. **Adapterprüfung.** PAM prüft die Beschreibung jedes Adapters, bevor es dessen Connector als `DeferredConnector` an
    die BLF-Komposition weitergibt (`open-iam:SPEC-678` Nr. 1). Code des Adapters läuft dabei nicht:
    - `pamContractVersion` hat dieselbe Major-Version wie der PAM-Portvertrag der Installation und keine höhere
@@ -1903,9 +1908,14 @@ AdapterInstanceLookup {
     (`CAPABILITY_NOT_EVIDENCED`). Für die Umgebungsabfrage, die Vorschauabfrage und die Verträge des Wegs `PAM` prüft
     das Testkit von PAM dieselben Fälle.
 - `probeSecrets` bezeichnet rein lesende Zugangsdaten für die Umgebungs- und die Vorschauabfrage und für `identify`
-  (`SPEC-043`). PAM löst sie selbst auf; die BLF kennt sie nicht. Alle Bindungen einer Adapterinstanz teilen sich deren
-  Zugangsdaten. Keine zwei Adapterinstanzen verwenden dieselbe `SecretRef`, auch nicht in der BLF, und `secrets` und
-  `probeSecrets` sind verschieden.
+  (`SPEC-043`). PAM löst sie für den laufenden Aufruf des Adapters auf und reicht den Wert nur durch (`SPEC-043`); die
+  BLF kennt sie nicht. Alle Bindungen einer Adapterinstanz teilen sich deren Zugangsdaten. Keine zwei Adapterinstanzen
+  verwenden dieselbe `SecretRef`, auch nicht in der BLF, und `secrets` und `probeSecrets` sind verschieden.
+- Die Referenzen der `TargetSession` löst der Connector über einen eigenen `SecretProvider` auf, den ihm der Betreiber
+  beim Erzeugen gibt. Der Betreiber beschränkt ihn auf die Referenzen, die er den Bindungen dieses Adapters zugeordnet
+  hat; PAM kann das nicht prüfen. Maßgeblich ist die Zuordnung zum Zeitpunkt der Auflösung, auch für später angelegte
+  Bindungen und geänderte Referenzen. Diese Werte laufen nicht über PAM. Der `SecretProvider`, den PAM übergibt
+  (`SPEC-043`), löst sie nicht auf.
 - PAM übergibt jedem Adapter beim Erzeugen ein eigenes `AdapterInstanceLookup`. Es antwortet allein für nicht
   stillgelegte Bindungen dieses Adapters, liefert genau die Fassung, deren Prüfwert der Connector nennt, sofern sie zur
   Adapterinstanz der Bindung gehört, und nie eine `SecretRef`. Den Prüfwert nimmt der Connector aus der Bindung der
@@ -2489,9 +2499,10 @@ RotationDecl { class: Text, mode: REPLACES | PARALLEL, lateEffectBound: Duration
   Bei nachgewiesenem `REPLACES` folgt aus `next = VALID`, dass `previous` `INVALID` und `others` `NONE` ist; der Adapter
   prüft die alte Generation dann nicht eigens, weil ein Fehlversuch zur Kontosperre zählen kann.
 - PAM übergibt dem Adapter beim Erzeugen einen `SecretProvider` (`open-iam:SPEC-095` f)), der eine Referenz nur auflöst,
-  solange ein Aufruf läuft, dem PAM genau sie übergeben hat. Bei gleichzeitigen Aufrufen gilt das je Aufruf; eine
-  Referenz gehört immer zu genau einem Mandanten. Der Adapter hält einen Wert nur für den einen Aufruf und schreibt ihn
-  in keine Ausgabe.
+  solange ein Aufruf läuft, dem PAM genau sie übergeben hat. Er gilt für alle Aufrufe von PAM, auch mit `probeSecrets`,
+  nicht für Aufträge der BLF (`SPEC-005`). PAM reicht den Wert nur durch und speichert, verwendet und protokolliert ihn
+  nicht. Bei gleichzeitigen Aufrufen gilt das je Aufruf; eine Referenz gehört immer zu genau einem Mandanten. Der
+  Adapter hält einen Wert nur für den einen Aufruf und schreibt ihn in keine Ausgabe.
 - Das Testkit prüft mindestens: verspätete Wirkung nach `UNKNOWN`, Abweisung eines wiederholten `change`, Absturz nach
   dem Absenden, falsche Kennung, keine Kontosperre und keine verbleibende Sitzung durch `check`, `invalidate` ohne
   Wirkung auf `next`, kein Senden nach `deadline`, bei `keepsDisabled` ein deaktiviertes Konto, das nach jedem

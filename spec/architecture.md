@@ -107,7 +107,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss des Credential-Speichers |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
@@ -139,10 +139,11 @@ umfasst sie mehrere, nennt sie alle. Jede Schicht ist ein Modul.
 Für alle Schichten gilt (`LH-QA-06`):
 
 - Keine hängt von Open IAM, Open NET oder einem Produktclient ab, und es gibt keine Zyklen.
-- Ports der BLF-Provisionierung ruft allein `ARC-008` auf, und allein `ARC-008` setzt sie um. Den Deskriptor eines
-  Connectors liest `ARC-008` aus der Beschreibung des Adapters und gibt ihn an die Adapterprüfung in `ARC-005`; nur
-  einen geprüften Adapter bindet es in die BLF ein, erzeugt wird er erst nach der Zulassung. Den Auftragszustand liest
-  `ARC-008` selbst, weil die BLF ihn nicht meldet.
+- Ports der BLF-Provisionierung ruft von diesen Schichten allein `ARC-008` auf, und allein `ARC-008` setzt sie um.
+  Ausgenommen ist `TargetConnector`: Ihn setzt der Adapter um, und `ARC-009` darf ihn für ein simuliertes Ziel umsetzen
+  und im Test aufrufen. Den Deskriptor eines Connectors liest `ARC-008` aus der Beschreibung des Adapters und gibt ihn
+  an die Adapterprüfung in `ARC-005`; nur einen geprüften Adapter bindet es in die BLF ein, erzeugt wird er erst nach
+  der Zulassung. Den Auftragszustand liest `ARC-008` selbst, weil die BLF ihn nicht meldet.
 - Eine Übernahme gibt `ARC-016` frei. `ARC-008` ruft sie auf und nimmt ihre Aufträge nur an, soweit
   die Freigabe von `ARC-016` sie deckt; ein anderer Weg zur Übernahme besteht nicht. Welche Aufträge zu ihr
   gehören, sagt die BLF; jeden anderen prüft `ARC-008` wie ohne Übernahme.
@@ -159,7 +160,8 @@ Für alle Schichten gilt (`LH-QA-06`):
   `open-pam-adapter-api` ist das Vertragsmodul der Fachdomäne `pam` nach `open-iam:SPEC-674` Nr. 1 a): Es enthält nur
   Datentypen und Schnittstellen.
 
-**Tests:** `ARC-009` prüft die PAM-Verträge eines Adapters. Die Vertragsfälle seines Connectors liefert die BLF
+**Tests:** `ARC-009` prüft die PAM-Verträge eines Adapters, auch über gesicherte Verbindungen; die Umsetzung der
+Transportabsicherung übergibt ihm das Testmodul des Adapters. Die Vertragsfälle seines Connectors liefert die BLF
 (`open-iam:SPEC-682`); ein Adapter mit Connector besteht beide. Den gleichzeitigen Betrieb mehrerer Adapter und
 Instanzen (`LH-QA-08`) prüft Open PAM mit eigenen Tests über Kern, Anbindung und Testadapter.
 
@@ -171,7 +173,7 @@ System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Kla
 
 | ID | System | Rolle | Substituierbarkeit |
 |---|---|---|---|
-| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen, liefert den authentisierten Kontext | jede JVM-Anwendung |
+| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen; bindet Transportabsicherung, Zugangsdaten, Adapterquelle und Credential-Speicher ein; liefert den authentisierten Kontext | jede JVM-Anwendung |
 | `ARC-011` | BLF-Kern | Datenhaltung, Transaktion, Autorisierung, Audit, deklarative Regeln | nein, Voraussetzung |
 | `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand; Überschneidung aller Bindungen | nein, Voraussetzung jeder Bindung |
 | `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
@@ -316,7 +318,10 @@ sequenceDiagram
     Store-->>Inter: Referenz
     Inter->>Inter: Beginn des Aufrufs dauerhaft festhalten
     Inter->>Adapter: neue Generation im Ziel setzen, einmal
-    Adapter->>Store: Referenz auflösen
+    Adapter->>Inter: Referenz auflösen
+    Inter->>Store: Referenz auflösen
+    Store-->>Inter: Wert
+    Inter-->>Adapter: Wert, nur für diesen Aufruf
     Adapter-->>Inter: Ergebnis oder unbekannter Ausgang
     Inter->>Adapter: prüfen, ohne zu ändern
     Adapter-->>Inter: neue Generation gilt
@@ -368,11 +373,11 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
 | `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz |
-| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen |
+| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials |
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen, Zeitgrenzen und Transporteinstellungen bei jedem Start, nach einem Restore dessen Angabe, bei Bedarf erneut, und die Zuordnung der Zugänge nach dem Vergleich der Stände; im Betrieb hinterlegte SSH-Schlüssel der Ziele, Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
-| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage auf, die BLF die schreibenden dauerhafter Sollzustände, der Adapter die eines Credential-Wechsels; Werte nur zum Aufruf |
+| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage für den laufenden Aufruf des Adapters auf, der Adapter im Auftrag der BLF die schreibenden dauerhafter Sollzustände, `ARC-006` die eines Credential-Wechsels für den laufenden Aufruf des Adapters; Werte nur zum Aufruf |
 | `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
 
 **Mandantengrenze:** Sie verläuft durch alle Komponenten. Jeder Vorgang trägt seinen Mandanten vom authentisierten
@@ -380,6 +385,9 @@ Kontext an `ARC-001` bis zur Adapterinstanz. Eine Adapterversion bedient mehrere
 `ARC-002` logisch, nicht technisch isoliert.
 
 **Klartext eines Credentials** kreuzt bei einem Wechsel die Grenzen vom Credential-Dienst zum Adapter und vom Adapter
-zum Ziel, nie den Kern. Bei einer Herausgabe kreuzt er die Grenze zwischen Adapter und Empfänger. Vertrag und Ort des
-geschützten Übergabepfads sind noch nicht festgelegt (`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs steht er
-nie (`LH-QA-03`).
+zum Ziel. Der Kern löst die Referenz für den Adapter auf und reicht den Wert dabei nur an den laufenden Aufruf durch; er
+speichert, verwendet und protokolliert ihn nicht. Ebenso reicht er die Zugänge durch, mit denen der Adapter Aufrufe von
+PAM ausführt. Die Zugänge für Aufträge der BLF löst der Adapter selbst beim Credential-Dienst auf, über den Anschluss,
+den ihm der Betreiber gibt; sie kreuzen den Kern nicht. Bei einer Herausgabe kreuzt der Klartext die Grenze zwischen
+Adapter und Empfänger. Vertrag und Ort des geschützten Übergabepfads bei einer Herausgabe sind noch nicht festgelegt
+(`LH-FA-06`). Im Fachmodell, in Aufträgen, Audit und Logs steht er nie (`LH-QA-03`).

@@ -7,6 +7,9 @@
 **Autor:** Claude (Architect)
 
 **Bezug:** [`LH-QA-06`](../../../spec/lastenheft.md#lh-qa-06--architektur-und-unabhängigkeit),
+[`LH-FA-06`](../../../spec/lastenheft.md#lh-fa-06--credential-verwaltung-und-herausgabe),
+[`LH-FA-07`](../../../spec/lastenheft.md#lh-fa-07--credential-rotation),
+[`LH-FA-08`](../../../spec/lastenheft.md#lh-fa-08--session-governance),
 [`LH-FA-12`](../../../spec/lastenheft.md#lh-fa-12--provisionierung-und-interaktive-operationen),
 [`LH-FA-18`](../../../spec/lastenheft.md#lh-fa-18--produktunabhängige-integration),
 [`LH-FA-19`](../../../spec/lastenheft.md#lh-fa-19--einbettung-und-komposition),
@@ -15,8 +18,10 @@
 [`LH-RB-02`](../../../spec/lastenheft.md#lh-rb-02--generische-provisionierung)
 
 **Schärft:** `ARC-001` bis `ARC-009` und `ARC-016` in
-[architecture.md §1](../../../spec/architecture.md#1-komponenten-übersicht) und die Import-Regeln in
-[architecture.md §2](../../../spec/architecture.md#2-schichten-und-constraints)
+[architecture.md §1](../../../spec/architecture.md#1-komponenten-übersicht), die Import-Regeln in
+[architecture.md §2](../../../spec/architecture.md#2-schichten-und-constraints), `ARC-010` in
+[architecture.md §3](../../../spec/architecture.md#3-externe-abhängigkeiten) und der Weg des Klartexts bei einem Wechsel
+in [architecture.md §6](../../../spec/architecture.md#6-vertrauensgrenzen-und-datenflüsse)
 
 **Regeln:** Baseline-Regelwerk `modul-04-adrs.md` §Ziel-Form: ADR (MADR).
 
@@ -30,13 +35,20 @@ Adapter und die BLF-Provisionierung voneinander sehen. Vier Vorgaben bestimmen i
 - keine Pflichtabhängigkeit von IAM oder NET, keine Modulzyklen, kein Produktclient im fachlichen Kern und keine zweite
   Provisionierungsengine (`LH-QA-06`);
 - Adapter entscheiden nicht über Genehmigungen, Konflikte oder Abschwächungen (`LH-FA-12`);
-- ein unabhängig entwickelter Adapter ist allein mit veröffentlichten Verträgen und dem Testkit prüfbar (`LH-QA-08`);
+- ein unabhängig entwickelter Adapter ist gegen das veröffentlichte Testkit prüfbar, ohne den Kern von Open PAM
+  (`LH-QA-08`);
 - eine Zielbindung, die nur Fähigkeiten für Credentials oder Sitzungen verlangt, führt keinen Sollzustand über die BLF;
   auch ihr Bereich wird dort vorgelegt und auf Überschneidung geprüft (`LH-FA-18.a`).
 
-**Annahme:** Die BLF veröffentlicht `blf-api` und `blf-provisioning-api` als getrennte Artefakte
-(`open-iam:SPEC-674` Nr. 1). Ihr Provisionierungsvertrag ändert sich voraussichtlich noch; `spec/specification.md` §6
-nennt offene Punkte.
+**Annahmen:**
+
+- Die BLF veröffentlicht `blf-api` und `blf-provisioning-api` als getrennte Artefakte (`open-iam:SPEC-674` Nr. 1). Ihr
+  Provisionierungsvertrag ist angenommen, aber noch nicht vollständig umgesetzt; welchen Stand Open PAM zugrunde legt
+  und was das für die Freigabe von Bindungen heißt, sagt `spec/specification.md` §6.
+- Ein eigenes Testmodul neben einem Adapter darf `blf-security` und das Testkit der Fachdomäne verwenden.
+  `open-iam:SPEC-674` Nr. 1 a) begrenzt die Abhängigkeiten des Connectors und sagt zu einem solchen Modul nichts.
+- Im Artefakt eines Connectors darf auch ein schreibender Vertrag der Fachdomäne liegen, etwa für den Wechsel von
+  Credentials. `open-iam:SPEC-674` Nr. 1 a) nennt dort ausdrücklich nur eine lesende Abfrage.
 
 ## Entscheidung
 
@@ -55,17 +67,35 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    sichtbar, gehört aber nicht zum öffentlichen Vertrag.
 2. **Fachliche Hoheit.** `open-pam-provisioning` setzt die Verträge um, über die die BLF bei PAM zurückfragt, und holt
    jede Antwort aus dem Kern. Es entscheidet nichts selbst.
-3. **Typen der BLF-Provisionierung.** `open-pam-api` und der Kern verwenden deren Datentypen, etwa Ressourcenklasse und
-   Verwaltungsbereich. Ports der BLF-Provisionierung ruft allein `open-pam-provisioning` auf und setzt allein dieses
-   Modul um. Fähigkeiten definiert `open-pam-adapter-api`; `open-pam-api` nutzt dieselben Typen.
+3. **Typen und Ports der BLF.** `open-pam-api` und der Kern verwenden Datentypen der BLF-Provisionierung, etwa
+   Ressourcenklasse, Verwaltungsbereich, Zeitgrenzen und Transporteinstellungen. Von den PAM-Modulen ruft allein
+   `open-pam-provisioning` Ports der BLF-Provisionierung auf und setzt sie um. Ausgenommen ist `TargetConnector`: Ihn
+   setzt der Adapter um, und `open-pam-testkit` darf ihn für ein simuliertes Ziel umsetzen und im Test aufrufen. Die
+   Verträge der Transportabsicherung (`TransportSecurityFactory`, `TransportSecurity`, `SshSecurity`) liegen in
+   `blf-api`; ihre Umsetzung in `blf-security` sieht kein PAM-Modul. Fähigkeiten definiert `open-pam-adapter-api`;
+   `open-pam-api` nutzt dieselben Typen.
 4. **Adapter** liegen außerhalb dieser Module. Sie verwenden `open-pam-adapter-api`, `blf-provisioning-api` und
    `blf-api`, nie `open-pam-api` oder `open-pam-core`. `open-pam-adapter-api` enthält nur Datentypen und
    Schnittstellen, keine Umsetzung, und bringt außer diesen beiden BLF-Modulen kein Framework-Modul mit.
 5. **Komposition.** Die einbettende Anwendung fügt Kern, Provisionierungsanbindung, Adapter und die ausführende
-   Bibliothek `blf-provisioning` ausdrücklich zusammen. Ohne `open-pam-provisioning` und `blf-provisioning` ist
-   keine Bindung freigebbar, auch keine ohne BLF-Anteil.
-6. **Tests.** `open-pam-testkit` prüft die PAM-Verträge eines Adapters. Die Vertragsfälle des Connectors liefert die BLF
-   mit `blf-testing` (`open-iam:SPEC-682`). Den gleichzeitigen Betrieb mehrerer Adapter prüft Open PAM selbst.
+   Bibliothek `blf-provisioning` ausdrücklich zusammen. Der Einstieg dafür liegt in `open-pam-core` und gehört zum
+   öffentlichen Vertrag: Er nimmt je Adapter Beschreibung, Artefaktdatei und die Funktion an, die ihn erzeugt.
+   `open-pam-api` nennt deshalb keine Schnittstelle aus `open-pam-adapter-api`. `open-pam-provisioning` hat einen
+   eigenen öffentlichen Einstieg: Er nimmt den zusammengefügten Kern entgegen und liefert der Anwendung, was sie an
+   `blf-provisioning` übergibt, etwa `ConnectorBinding` und die Zulassung der Adapter; danach erhält es die Ports der
+   BLF-Provisionierung, die es aufruft. Die interne Schnittstelle aus Nr. 1 steht in keiner öffentlichen Signatur.
+   Außerdem bindet die Anwendung die Umsetzung der `TransportSecurityFactory`, den `SecretProvider` für Aufrufe von PAM,
+   die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher ein und übergibt PAM nach jedem Start
+   den Bericht der Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen
+   `SecretProvider` für die Aufträge der BLF. Ohne `open-pam-provisioning` und `blf-provisioning` ist keine Bindung
+   freigebbar, auch keine ohne BLF-Anteil; ohne `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder
+   Adapterquelle ist die Komposition nicht betriebsbereit.
+6. **Tests.** `open-pam-testkit` prüft die PAM-Verträge eines Adapters, auch über gesicherte Verbindungen. Der Testlauf
+   ist ein eigenes Testmodul neben dem Adapter: Es verwendet `open-pam-testkit`, `blf-testing` und, für die Umsetzung
+   der `TransportSecurityFactory`, `blf-security`. Der Adapter selbst hängt davon nicht ab, und das Testkit kennt nur
+   den Vertrag der Factory aus `blf-api`. Die Vertragsfälle des Connectors liefert die BLF mit `blf-testing`
+   (`open-iam:SPEC-682`). Den gleichzeitigen Betrieb mehrerer Adapter prüft Open PAM selbst. Die Tabelle gilt für die
+   ausgelieferten Module; Tests von Open PAM selbst dürfen weitere Module verwenden.
 
 ## Verglichene Alternativen
 
@@ -79,20 +109,37 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
 
 ## Konsequenzen
 
-- Positiv: Adapterentwickler brauchen nur die beiden Verträge und deren Testkits, nicht den Kern.
+- Positiv: Adapterentwickler brauchen nur die beiden Verträge und deren Testkits, im Testmodul dazu `blf-security`, nie
+  den Kern.
 - Positiv: Der Kern ist ohne BLF-Provisionierung und ohne Zielsystem testbar.
 - Negativ: Ändern sich die Datentypen aus Nr. 3, trifft das auch beide PAM-APIs, den Kern und alle Adapter.
 - Negativ: Die interne Schnittstelle zwischen Kern und Anbindung ist zu pflegen.
 - Bindung: `open-iam:SPEC-674` Nr. 1 a) erlaubt einem Connector neben `blf-provisioning-api` ein Vertragsmodul seiner
   eigenen Fachdomäne. `open-pam-adapter-api` ist dieses Modul; über `AdapterInstanceLookup`
-  ([`SPEC-005`](../../../spec/specification.md)) liest der Connector seine Konfiguration. Es darf deshalb weder eine
-  Umsetzung noch eine fachliche Entscheidung enthalten und vom Framework nur von `blf-api` und `blf-provisioning-api`
-  abhängen.
+  ([`SPEC-005`](../../../spec/specification.md#spec-005--zielinstanz-adapterinstanz-und-zugangsdaten)) liest der
+  Connector seine Konfiguration. Es darf deshalb weder eine Umsetzung noch eine fachliche Entscheidung enthalten und vom
+  Framework nur von `blf-api` und `blf-provisioning-api` abhängen.
+- Bindung: Zieladresse, Zugangsdaten, Verwaltungsumfang, Klassen und Operationen nimmt der Connector allein aus
+  `TargetSession` und Auftrag (`open-iam:SPEC-674` Nr. 1 a)), Zeitgrenzen und Transporteinstellung aus der
+  `TargetSession` (`open-iam:SPEC-678` Nr. 1), nichts davon über `open-pam-adapter-api`. Für Abfragen und
+  Credential-Wechsel erhält der übrige Adapter seine Angaben von PAM (`InstanceView`,
+  [`SPEC-005`](../../../spec/specification.md#spec-005--zielinstanz-adapterinstanz-und-zugangsdaten)). Die Referenzen
+  der `TargetSession` löst der Connector über einen eigenen `SecretProvider` auf, den ihm der Betreiber beim Erzeugen
+  gibt und auf die Zuordnungen dieses Adapters beschränkt; diese Werte laufen nicht über PAM.
 - Bindung: Ob ein Adapter zugelassen ist, beantwortet `open-pam-provisioning` der BLF (`open-iam:SPEC-674` Nr. 3 g)) mit
   der Entscheidung aus dem Kern. Diese Umsetzung ist kein Connector und braucht kein eigenes Modul. Die Schnittstelle
   zur Adapterquelle des Betreibers gehört zu `open-pam-api`; die einbettende Anwendung setzt sie um.
-- **Zu klären:** Vertrag und Modul des geschützten Übergabepfads für Credentials im Klartext (`LH-FA-06`) sind nicht
-  festgelegt. Er kann eine weitere Kante zwischen Anwendung und Adapter verlangen.
+- Bindung: Die Schnittstelle zum Credential-Speicher des Betreibers
+  ([`SPEC-042`](../../../spec/specification.md#spec-042--credential-speicher)) gehört zu `open-pam-api`, der Vertrag für
+  den Wechsel eines Credentials ([`SPEC-043`](../../../spec/specification.md#spec-043--wechselvertrag)) zu
+  `open-pam-adapter-api`. Der Kern speichert, verwendet und protokolliert keinen Wert. Er setzt für Aufrufe von PAM den
+  begrenzten `SecretProvider` des Adapters um und reicht den Wert darin nur an den laufenden Aufruf durch. Eine weitere
+  Kante braucht der Wechsel nicht.
+- **Zu klären:** Nicht festgelegt sind Vertrag und Modul des geschützten Übergabepfads bei einer Herausgabe von
+  Credentials im Klartext (`LH-FA-06`) und der Vertrag für Sitzungen (`LH-FA-08`). Beide können eine weitere Kante
+  verlangen, der Übergabepfad etwa zwischen Anwendung und Adapter. Eine solche Kante legt eine neue ADR fest. Auch die
+  Verträge für dynamische Credentials und deren Widerruf fehlen noch; sie gehören voraussichtlich zu
+  `open-pam-adapter-api`. Dynamische Credentials brauchen außerdem den Übergabepfad.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.
 
 ## Fitness Function
@@ -102,8 +149,8 @@ Es gibt noch keinen Build; ein Make-Target entsteht mit den ersten Modulen.
 | Tooling | Regel | Make-Target |
 |---|---|---|
 | Abhängigkeitsprüfung im Build | Zwischen Modulen nur die direkten Kanten der Tabelle oben; keine Zyklen; keine Kante auf IAM, NET oder Produktclients | — |
-| Architekturprüfung auf Importe | Wo die Tabelle „Datentypen“ nennt, keine Ports; in `open-pam-adapter-api` keine Umsetzung | — |
-| Unabhängiger Consumer-Test | Anwendung ohne IAM und NET; Testadapter allein gegen Adapterverträge und Testkits; mehrere Adapter gleichzeitig | — |
+| Architekturprüfung auf Importe | Wo die Tabelle „Datentypen“ nennt, keine Ports und Schnittstellen; außer `open-pam-provisioning` ruft kein PAM-Modul Ports der BLF-Provisionierung auf oder setzt sie um, `open-pam-testkit` allein `TargetConnector`; in `open-pam-adapter-api` keine Umsetzung | — |
+| Unabhängiger Consumer-Test | Anwendung ohne IAM und NET; Testadapter allein gegen Adapterverträge, sein Testmodul gegen die Testkits und `blf-security`; mehrere Adapter gleichzeitig | — |
 
 **Grenze:** Der Build von Open PAM erreicht extern entwickelte Adapter nicht. Dass sie weder `open-pam-api` noch
 `open-pam-core` verwenden, prüft deren eigener Build.
@@ -112,7 +159,10 @@ Es gibt noch keinen Build; ein Make-Target entsteht mit den ersten Modulen.
 
 - Die BLF schneidet `blf-provisioning-api` anders oder veröffentlicht die Datentypen aus Nr. 3 getrennt.
 - `open-iam:SPEC-674` Nr. 1 a) lässt ein Vertragsmodul der eigenen Fachdomäne nicht mehr oder nur enger zu.
-- Der Vertrag des Übergabepfads für Credentials verlangt eine Kante, die die Tabelle nicht enthält.
+- `open-iam` lässt ein Testmodul mit `blf-security` oder einen schreibenden Vertrag der Fachdomäne im Artefakt eines
+  Connectors nicht zu.
+- Der Vertrag des Übergabepfads für Credentials oder der für Sitzungen verlangt eine Kante, die die Tabelle nicht
+  enthält.
 - Die interne Schnittstelle zwischen Kern und Anbindung bildet die BLF-Verträge nur noch eins zu eins ab.
 
 ## Geschichte
@@ -120,6 +170,7 @@ Es gibt noch keinen Build; ein Make-Target entsteht mit den ersten Modulen.
 | Datum | Ereignis | Verweis |
 |---|---|---|
 | 2026-12-23 | Proposed | — |
+| 2026-12-24 | Entwurf an die Spezifikation und open-iam `061dc64fe` angeglichen | — |
 
 Nach `Accepted` wird diese Datei **nicht mehr inhaltlich überschrieben**. Spätere Korrekturen oder Schärfungen entstehen
 als neue ADR mit `Supersedes` (Baseline-Regelwerk `modul-04-adrs.md` §Hard Rule für Accepted-ADRs).
