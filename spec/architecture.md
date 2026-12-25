@@ -452,6 +452,29 @@ sequenceDiagram
     App->>Access: unabhängige Person prüft die Auslösung nachträglich
 ```
 
+### Use-Case: LH-FA-15 — Berechtigungen und Regeln überprüfen
+
+```mermaid
+sequenceDiagram
+    participant App as Anwendung
+    participant Access as Zugriffssteuerung
+    participant Life as Bereitstellung und Entzug
+    Access->>Access: Überprüfung nach Plan eröffnen
+    Access-->>App: Objekt, Nutzung und Frist anzeigen
+    alt zulässige Person bestätigt
+        App->>Access: Bestätigung mit Begründung
+        Access->>Access: Entscheidung und Audit-Ereignis unteilbar festhalten, Frist beginnt neu
+    else Person beendet
+        App->>Access: Beenden mit Begründung
+        Access->>Access: Vorgabe oder Regel ruht, Wechselregel und Bindung gelten beanstandet weiter
+        Access->>Life: Grant widerrufen, entziehen
+    else niemand entscheidet rechtzeitig
+        Access->>Access: Folge nach Plan ausführen
+        Access->>Life: beendete Grants entziehen
+        Access-->>App: Eskalation
+    end
+```
+
 ## 5. Fehlermodelle und Resilienz
 
 | Fehlerquelle | Behandlung | Sichtbar als |
@@ -478,6 +501,7 @@ sequenceDiagram
 | Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
 | Zugriffsvorgaben widersprechen sich | `ARC-003` meldet, nimmt keinen betroffenen Antrag an und gibt keinen betroffenen Grant neu frei; Schutzmaßnahmen laufen weiter | Konflikt, Code |
 | Mitgliedschaft in einer Gruppe nicht lesbar | `ARC-003` lässt keinen neuen Grant entstehen; bestehende laufen bis zu ihrem Ende | Eskalation, Code |
+| Überprüfung ohne Entscheidung abgelaufen | `ARC-003` beendet Grants und lässt Vorgaben und Regeln ruhen; Wechselregeln, Bindungen und nach Plan Notfallregeln gelten weiter | Eskalation, Code |
 | Neustart | `ARC-004` und `ARC-006` nehmen offene Vorgänge kontrolliert auf | Vorgangsstatus |
 | Restore | `ARC-005` gleicht Bindungen und Sperren, `ARC-004` Grants und Entzüge, `ARC-006` Übergaben, Generationen und Sitzungen mit äußeren Nachweisen ab; Unbelegtes endet oder bleibt gesperrt; Erweiterungen warten auf die Freigabe durch eine weitere Person | Freigabesperre, gesperrte Vorgänge |
 
