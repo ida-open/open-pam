@@ -1,6 +1,6 @@
 # Architektur — Open PAM
 
-**Status:** Aktiv. **Letzte Änderung:** 2026-12-24.
+**Status:** Aktiv. **Letzte Änderung:** 2026-12-25.
 
 **Rolle:** Sicht-Stratum — *keine* eigenen Anforderungen, derivativ. Regeln:
 Baseline-Regelwerk `modul-03-spec.md` §Ziel-Form: Architektur-Sicht.
@@ -112,10 +112,10 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, der Mitgliedschaft in Gruppen und der Konten eines Empfängers im Ziel; Ablage für Ersatznachweise und Benachrichtigung im Notfall; Zustellung von Eskalationen; Ansicht und Ausgabe von Nachweisen; Annahme der Ergebnisse der Kettenprüfung; Anschluss des Wiederherstellungsprotokolls |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, der Mitgliedschaft in Gruppen und der Konten eines Empfängers im Ziel; Voraussetzungen anderer Fachdomänen; Ablage für Ersatznachweise und Benachrichtigung im Notfall; Zustellung von Eskalationen; Ansicht und Ausgabe von Nachweisen; Annahme der Ergebnisse der Kettenprüfung; Anschluss des Wiederherstellungsprotokolls |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Rechteabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff, Zugangssperren |
-| `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
+| `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Voraussetzungen anderer Fachdomänen, Gesamtstatus, Exposition |
 | `ARC-005` | Adapter- und Bindungsverwaltung | Adapterprüfung, Instanzen, Konfiguration, Zielbindungen, Nachweise, Sperren |
 | `ARC-006` | Credentials und Sitzungen | Herausgabe, Rotation, Widerruf; Sitzungen autorisieren, beobachten, beenden |
 | `ARC-007` | Audit und Betriebssteuerung | Verkettete Nachweise samt Nachholen, Prüfen und Aufbewahren; Eskalation in Stufen; offene Vorgänge mit zulässigen Schritten; Betriebsgrenzen; Wiederherstellungsprotokoll, Vergleich beim Start und Abgleich nach einem Restore |
@@ -160,7 +160,8 @@ Für alle Schichten gilt (`LH-QA-06`):
 - Fragt die BLF, ob ein Adapter zugelassen ist, beantwortet das `ARC-008` mit der Entscheidung aus `ARC-005`. Vor der
   ersten Zulassung läuft kein Code des Adapters.
 - Die internen Schnittstellen des Kerns gehören nicht zum öffentlichen Vertrag, auch wenn sie im Artefakt sichtbar sind.
-- Den Status anderer Fachdomänen übergibt die einbettende Anwendung über `ARC-001`; keine Schicht hängt von ihnen ab.
+- Bedarf und Status zwischen PAM und anderen Fachdomänen übersetzt die einbettende Anwendung an `ARC-001`; keine
+  Schicht hängt von ihnen ab.
 - Adapter gehören zu keiner Schicht. Sie verwenden `open-pam-adapter-api`, `blf-provisioning-api` und `blf-api`.
   `open-pam-adapter-api` ist das Vertragsmodul der Fachdomäne `pam` nach `open-iam:SPEC-674` Nr. 1 a): Es enthält nur
   Datentypen und Schnittstellen.
@@ -590,6 +591,39 @@ sequenceDiagram
     Note over Reg: Fremdes ändert PAM nicht
 ```
 
+### Use-Case: LH-FA-19 — Gemeinsam mit anderen Fachdomänen freigeben
+
+```mermaid
+sequenceDiagram
+    participant Life as Bereitstellung und Entzug
+    participant App as Anwendung
+    participant Dom as Andere Fachdomäne
+    participant Prov as Provisionierungsanbindung
+    participant Cred as Credentials und Sitzungen
+    Life->>App: Bedarf anmelden
+    App->>Dom: in deren Vertrag übersetzen
+    Note over Dom: entscheidet nach eigenen Regeln
+    Life->>App: Stand abfragen
+    App-->>Life: bestätigt, mit Zeitpunkt
+    Life->>Prov: Teile bereitstellen, die Zugang geben
+    Prov->>Life: verifiziert
+    Life->>App: Stand erneut abfragen
+    App-->>Life: bestätigt
+    Life-->>App: bereit
+    alt Voraussetzung fällt weg
+        App-->>Life: Stand nicht mehr bestätigt
+        Life-->>App: nicht mehr bereit, Eskalation
+        Life->>Cred: nichts Neues; Bestehendes nach freigegebener Regel
+        Life->>Prov: je nach Regel Rechte zurücknehmen
+    else Grant endet
+        Life->>Prov: eigene Rechte entziehen
+        Life->>App: Bedarf abmelden
+        Prov->>Life: Fehlen verifiziert
+        App-->>Life: beendet oder von anderen weiter gebraucht
+        Life-->>App: vollständig entzogen
+    end
+```
+
 ## 5. Fehlermodelle und Resilienz
 
 | Fehlerquelle | Behandlung | Sichtbar als |
@@ -623,6 +657,9 @@ sequenceDiagram
 | Mitgliedschaft in einer Gruppe nicht lesbar | `ARC-003` lässt keinen neuen Grant entstehen; bestehende laufen bis zu ihrem Ende | Eskalation, Code |
 | Überprüfung ohne Entscheidung abgelaufen | `ARC-003` beendet Grants und lässt Vorgaben und Regeln ruhen; Wechselregeln, Bindungen und nach Plan Notfallregeln gelten weiter | Eskalation, Code |
 | Grant nur teilweise bereitgestellt | `ARC-004` gibt keine Nutzung frei, nimmt Teile mit Zugang nach der Frist zurück und beginnt nach Behebung neu | nicht bereit, Eskalation, Code |
+| Voraussetzung einer anderen Fachdomäne fehlt oder fällt weg | `ARC-004` meldet nicht oder nicht mehr bereit, `ARC-006` lässt nichts Neues zu; Bestehendes folgt der vorab freigegebenen Regel | Gesamtstatus, Eskalation, Code |
+| Stand einer Voraussetzung nicht lesbar | `ARC-004` verlässt sich bis zu deren Höchstalter auf die letzte Bestätigung, danach wie zuvor, aber Bestehendes bleibt | unbekannter Teil im Gesamtstatus, Eskalation |
+| Andere Fachdomäne bestätigt das Ende nicht | `ARC-004` entzieht den eigenen Teil unabhängig davon und führt die Abmeldung weiter | Entzug ausstehend, Eskalation, Code |
 | Bedarfe mehrerer Grants unvereinbar | `ARC-004` lässt den neuen Grant nicht zu; bestehende bleiben unverändert | Konflikt, Code |
 | Entzug nicht vollständig belegt | `ARC-004` führt jede offene Maßnahme weiter; ein nicht beendbarer Rest endet nur durch zwei nicht begünstigte Personen | Exposition, Eskalation, Code |
 | Neustart | `ARC-004` und `ARC-006` setzen zuerst Entzüge und Schutz fort; `ARC-007` vergleicht den eigenen Stand mit dem Wiederherstellungsprotokoll, erst danach folgen die übrigen offenen Vorgänge | Vorgangsstatus |
@@ -648,7 +685,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
 | `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs-, Vorschau- und Rechteabfrage für den laufenden Aufruf des Adapters auf, der Adapter im Auftrag der BLF die schreibenden dauerhafter Sollzustände, `ARC-006` die eines Credential-Wechsels für den laufenden Aufruf des Adapters und die eines herausgegebenen Credentials für die laufende Übergabe; Werte nur zum Aufruf |
-| `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
+| `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen; nach außen An- und Abmelden eines Bedarfs mit Empfänger, Ressourcen und Zeitfenster |
 | `ARC-017` | Vermittler im Netz | Adapter | Stand von Zulassungen, Sitzungen und Aufzeichnung, Aufzeichnungsreferenzen; nach außen Zulassen, Zurückziehen und Beenden, nie das Credential des Zielkontos |
 
 **Mandantengrenze:** Sie verläuft durch alle Komponenten. Jeder Vorgang trägt seinen Mandanten vom authentisierten
