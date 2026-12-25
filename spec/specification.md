@@ -122,12 +122,15 @@ Anwendung es meldet; ohne Meldung laufen ihre Grants bis zu ihrem Ende.
 
 **Nachfolge einer Bindung:** Vorgaben und Abbildungen, die die alte Bindung nennen, übersetzt PAM im Übergang
 (LH-FA-18.b) nach derselben Zuordnung der Klassen und Schlüssel wie die Grants, als neue Fassungen. Übersetzt wird jede
-geltende Fassung und jede, an der ein Grant hängt, in ihrem Zustand; die Grants verweisen danach auf die übersetzte. Die
-alten sind `RETIRED`, was keinen Grant beendet, ebenso nur vorgelegte Fassungen für die alte Bindung; sie sind neu
-vorzulegen. Empfänger, Umfang, Bedingungen, Genehmigungen und `approvedBy` bleiben dabei gleich. Wer die Nachfolge
-freigibt, sieht die Übersetzung und gibt sie mit frei; wer das darf, richtet sich allein nach der Nachfolge. Offene
-Anträge werden `STALE`.
+geltende Fassung und jede, an der ein nicht beendeter Grant hängt, in ihrem Zustand; die Grants verweisen danach auf die
+übersetzte. Die alten sind `RETIRED`, was keinen Grant beendet, ebenso nur vorgelegte Fassungen für die alte Bindung;
+sie sind neu vorzulegen. Empfänger, Umfang, Bedingungen, Genehmigungen und `approvedBy` bleiben dabei gleich. Wer die
+Nachfolge freigibt, sieht die Übersetzung und gibt sie mit frei; wer das darf, richtet sich allein nach der Nachfolge.
+Offene Anträge werden `STALE`.
 
+- Beendete Grants, die noch zu einer Kette zählen können, ordnet PAM ebenfalls den neuen Ressourcen zu; ihre Fassungen
+  von Vorgaben und Abbildungen übersetzt es nicht. Die gemeinsame Höchstdauer (LH-FA-03.a) beginnt durch eine Nachfolge
+  nicht von vorn.
 - PAM prüft jede übersetzte Abbildung vorher am neuen Adapter. Verschafft eine Rolle dort mehr
   (`GRANT_MAPPING_TOO_BROAD`), ist die Nachfolge erst freigebbar, wenn die Rolle berichtigt oder die Abbildung
   zurückgezogen ist.
@@ -2253,17 +2256,26 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    Eigene Zeitgrenzen und Transporteinstellungen der alten Bindung gelten für die neue nicht: Der Betreiber trägt sie
    vorher unter der neuen `bindingId` ein und startet neu, sonst gelten die allgemeinen Werte (`SPEC-005`). PAM meldet
    beim Vorlegen, wenn die Werte beider Bindungen verschieden sind. Eine Lockerung meldet PAM dabei allein nach
-   „Lockerung melden“ (`SPEC-005`), jeden anderen Unterschied weiter hier. Die alte Bindung führt Entzüge bis zur
-   Freigabe weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
+   „Lockerung melden“ (`SPEC-005`), jeden anderen Unterschied weiter hier. PAM zeigt auch jede Regel der neuen Bindung,
+   die eine Person freigegeben hat, die das für das Notfallziel der alten nach LH-FA-09.a, „Andere Regeln“ nicht dürfte.
+   Die alte Bindung führt Entzüge bis zur Freigabe weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
 3. **Prüfen und freigeben** nach LH-FA-18.a, Schritte 5 und 6. Die BLF verlangt zusätzlich den bestandenen Fall
    `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
    PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
    ändert sich nichts; der Betreiber klärt die offenen Ressourcen oder wählt den Neuaufbau.
 4. **Übergang.** Mit der Freigabe ist die alte Bindung `RETIRED`. PAM ordnet ihre Grants, Abweichungen, Expositionen und
-   den Stand ihrer Notfallziele samt offenen Auslösungen und Sperren (`SPEC-086`) in einer Transaktion der neuen zu und
-   übersetzt Zugriffsvorgaben und Abbildungen (LH-FA-02.a, „Nachfolge einer Bindung“); bis dahin übersetzt die BLF
-   Bedarfe, die noch die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus LH-FA-18.a, Schritt 6. Ursachen, die beim
-   Anhalten der alten Bindung entstanden sind, gehen auf die neue über; PAM entfernt sie nach dieser Prüfung.
+   den Stand ihrer Notfallziele samt Sperren, offenen und noch nicht nachträglich geprüften Auslösungen (`SPEC-086`) in
+   einer Transaktion der neuen zu und übersetzt Zugriffsvorgaben und Abbildungen (LH-FA-02.a, „Nachfolge einer
+   Bindung“); bis dahin übersetzt die BLF Bedarfe, die noch die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus
+   LH-FA-18.a, Schritt 6. Ursachen, die beim Anhalten der alten Bindung entstanden sind, gehen auf die neue über; PAM
+   entfernt sie nach dieser Prüfung.
+   - Ergibt die nachträgliche Prüfung einer übertragenen Auslösung `NOT_JUSTIFIED`, sperrt PAM die Person am neuen
+     Notfallziel.
+   - Eine übertragene Sperre gilt mit dem Zeitpunkt des Übergangs als `since`, denn wer vorher eine Regel für die neue
+     Bindung freigab, sah sie nicht.
+   - Hat das neue Ziel schon einen Stand, führt PAM beide zusammen: Auslösungen, Sperren und Prüfergebnisse aus beiden
+     bleiben erhalten. `FREE` ist es nur, wenn beide es sind, mit dem späteren `freeSince`; sonst ist es `IN_USE`, wenn
+     eines es ist, und andernfalls `RESTORING`.
 
 **Dauerhaft gesperrter Adapter:** Soll ein gesperrter oder nicht mehr freigegebener Adapter nicht zurückkehren, ist die
 Nachfolge auf einen anderen Adapter der Regelweg. Sie ruft den alten nicht auf, und seine wartenden Aufträge, auch
@@ -3890,7 +3902,7 @@ ExternalPath { location: Text, account: ResourceRef? }
 ```text
 EmergencyUse {
   tenantId: TenantId, useId: UUID, requestId: UUID?, policyId: UUID, policyVersion: Long, grantId: UUID?,
-  person: ActingPerson?, reason: Text?, drill: Boolean, external: Boolean, startedAt: Instant, notAfter: Instant?,
+  target: EmergencyTarget?, person: ActingPerson?, reason: Text?, drill: Boolean, external: Boolean, startedAt: Instant, notAfter: Instant?,
   state: ACTIVE | ENDING | CLEARED | FAILED, endedAt: Instant?, clearedAt: Instant?, notifications: List<NotificationState>,
   evidence: AUDIT | SUBSTITUTE | TRANSFERRED | INCOMPLETE,
   reportedBy: ActingPerson?, review: PENDING | JUSTIFIED | NOT_JUSTIFIED | NOT_REQUIRED, reviewedBy: ActingPerson?, reviewedAt: Instant?, reviewReason: Text?,
@@ -3906,6 +3918,8 @@ NotificationState { recipient: PrincipalRef, state: PENDING | DELIVERED | FAILED
 - `external` ist wahr, wenn eine Person die Nutzung eines Wegs außerhalb von PAM gemeldet hat; sie ist dann sofort
   `ENDING`, und `reportedBy` nennt diese Person. Nur bei `external`, `reconstructed` oder `FAILED` dürfen `requestId`,
   `grantId`, `person`, `reason` und `notAfter` fehlen.
+- `target` nennt das Notfallziel (`SPEC-086`), bei externer Nutzung das genannte Konto. Es ändert sich nur durch eine
+  Nachfolge (LH-FA-18.b) und fehlt nur, wenn bei `external` oder `reconstructed` kein Konto bekannt ist.
 - `INCOMPLETE` heißt, dass Nachweise fehlen. Die nachträgliche Prüfung ist dann möglich, zeigt die Lücke aber an.
 
 ### SPEC-079 — Ersatznachweis
@@ -3967,11 +3981,12 @@ Suspension { personId: Text, useId: UUID, since: Instant }
 - Ist das Zielkonto einer Sitzung eine Ressource von PAM, auch an einer anderen Bindung, ist es das Ziel (`SPEC-065`).
   `UNMANAGED_ACCOUNT` gilt nur für andere.
 - `openUses` nennt jede offene Auslösung, die auf das Ziel wirkt (`SPEC-078`); mehr als eine entsteht nur durch
-  gemeldete externe Nutzungen oder einen Restore. `FREE` verlangt, dass die Liste leer ist. `freeSince` ist der
-  Zeitpunkt, zu dem das Ziel zuletzt `FREE` wurde, beim ersten Anlegen der des Datensatzes. `at` in `PathTest` ist der
-  Beginn der Prüfung.
-- `suspensions` setzt allein PAM nach `NOT_JUSTIFIED`, mit dem Zeitpunkt der Entscheidung als `since`. Eine Sperre
-  schließt die Person bei jeder Regel aus, deren `proposedAt` nicht nach `since` liegt. Einträge werden nie entfernt.
+  gemeldete externe Nutzungen, einen Restore oder eine Nachfolge (LH-FA-18.b). `FREE` verlangt, dass die Liste leer ist.
+  `freeSince` ist der Zeitpunkt, zu dem das Ziel zuletzt `FREE` wurde, beim ersten Anlegen der des Datensatzes. `at` in
+  `PathTest` ist der Beginn der Prüfung.
+- `suspensions` setzt allein PAM nach `NOT_JUSTIFIED`, mit dem Zeitpunkt der Entscheidung als `since`; eine Nachfolge
+  kann ihn auf den Übergang setzen (LH-FA-18.b). Eine Sperre schließt die Person bei jeder Regel aus, deren `proposedAt`
+  nicht nach `since` liegt. Einträge werden nie entfernt.
 - Der Datensatz bleibt bestehen, auch wenn keine Regel mehr für das Ziel gilt.
 
 ### SPEC-087 — Zugriffsvorgabe
