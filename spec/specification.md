@@ -921,8 +921,8 @@ weiter. Ruht eine Sitzungsregel nach einer Überprüfung, gilt LH-FA-15.a, „Ru
    - Jede weitere Bedingung des Grants ist durchgesetzt, auch das Verbot der Offenlegung (`NO_CREDENTIAL_DISCLOSURE`).
      Verlangt er ein hartes Ende, beendet der Vermittler oder das Ziel auch eine laufende Sitzung ohne PAM
      (`ABSOLUTE_EXPIRY`). Sonst ist es `GRANT_CONDITION_NOT_ENFORCED`.
-   - Verlangen Grant oder Regel eine Aufzeichnung, ist `SESSION_RECORDING` nachgewiesen und kein Ausfall offen
-     (`SESSION_RECORDING_LOST`).
+   - Verlangen Grant oder Regel eine Aufzeichnung, ist `SESSION_RECORDING` nachgewiesen, kein Ausfall offen
+     (`SESSION_RECORDING_LOST`), und die Regel nennt `recordingProtection` (sonst `GRANT_CONDITION_NOT_ENFORCED`).
    - Verlangen Grant oder Regel den alleinigen Weg, gilt „Alleiniger Weg“.
    - Die Bindung ist in PAM und in der BLF `ACTIVE`, ohne Freigabesperre, der Adapter ist zugelassen, die Zielumgebung
      eben gelesen, und `SESSION_AUTHORIZATION`, `SESSION_OBSERVATION` und `SESSION_TERMINATION` sind für die Klasse
@@ -1194,7 +1194,8 @@ sein. Bis dahin ist die Nutzung eskalierte Exposition und das Notfallziel, wenn 
 Grant oder nutzt einen anderen Notfallweg, dessen Regel die Person nennt.
 
 **Ersatznachweis:** Er tritt ein, wenn das Audit das Ereignis nicht dauerhaft annimmt. Er liegt in einer geschützten
-Ablage des Betreibers (`SPEC-079`), die die Regel vorab nennt.
+Ablage des Betreibers (`SPEC-079`), die die Regel vorab nennt. Ausstehende Nachweise oder eine offene Lücke hindern eine
+Auslösung nicht (LH-FA-16.a, „Notfall“).
 
 - PAM schreibt den Nachweis, bevor der Grant gilt, und hält seinen eigenen Stand danach ohne Audit-Ereignis fest.
   Bestätigt die Ablage ihn nicht dauerhaft, beginnt der Notfall nicht (`EMERGENCY_EVIDENCE_LOST`). Entsteht danach kein
@@ -1570,9 +1571,10 @@ abgelaufenen und nimmt keine Bestätigung an. Von einer Entscheidung und dem Abl
 **Störung:** Konnte PAM in den letzten `graceAfterOutage` vor dem Ablauf keine Bestätigung annehmen, endet die Frist
 frühestens `graceAfterOutage` nach dem Ende des Hindernisses. Schweigen bleibt auch dann keine Bestätigung.
 
-- Hindernisse sind ein Ausfall von PAM oder des Audits, eine unklare Zeit und eine nicht lesbare Mitgliedschaft oder
-  Zuordnung, wenn PAM deshalb eine Bestätigung dieses Objekts abgewiesen hat. Wegen Letzterem endet die Frist spätestens
-  `graceAfterOutage` nach dem ursprünglichen Ablauf, auch wenn sie weiter nicht lesbar ist.
+- Hindernisse sind ein Ausfall von PAM oder des Audits, auch solange danach Nachweise ausstehen oder eine Lücke offen
+  ist (LH-FA-16.a), eine unklare Zeit und eine nicht lesbare Mitgliedschaft oder Zuordnung, wenn PAM deshalb eine
+  Bestätigung dieses Objekts abgewiesen hat. Wegen Letzterem und wegen einer offenen Lücke endet die Frist spätestens
+  `graceAfterOutage` nach dem ursprünglichen Ablauf, auch wenn das Hindernis fortbesteht.
 - Fehlt nur eine zulässige Person, läuft die Frist ab.
 - PAM eskaliert ab dem ursprünglichen Ablauf und hält Hindernis und neue Frist fest. `END` nimmt es während der ganzen
   Zeit an.
@@ -1593,6 +1595,183 @@ bei der neu eröffneten Überprüfung an.
 
 **Audit:** PAM hält jede Fassung eines Plans, jede Überprüfung mit gezeigtem Digest, Person, vertretener Person,
 Entscheidung und Begründung, jede Erinnerung, jede ausgeführte Folge und jede Abweisung fest.
+
+### LH-FA-16.a — Audit und Betriebssteuerung
+
+Wie PAM festhält, was geschah, wer es sieht, was bei einer Lücke gilt und wie eine Störung eine Person erreicht. Was je
+Vorgang festzuhalten ist, sagt der Absatz „Audit“ seines Abschnitts; hier steht, wie.
+
+**Grundsätze:**
+
+- **Kein Zugang ohne Nachweis.** Was einen Zugang ermöglicht, gilt erst, wenn sein Nachweis dauerhaft gesichert ist.
+  Allein für einen Notfall genügt der Ersatznachweis (LH-FA-09.a).
+- **Schutz wartet nicht auf den Nachweis.** Was nur beendet oder einschränkt, läuft auch bei ausgefallenem Audit, soweit
+  sein Weg das erlaubt; der Nachweis folgt.
+- **Nichts wird geändert.** Ein Nachweis wird nie überschrieben. Eine Berichtigung ist ein neuer, der den alten nennt.
+- **Kein Geheimnis und kein Inhalt.** Kein Nachweis enthält ein Credential, eine `SecretRef`, einen Sitzungsinhalt oder
+  eine Aufzeichnung.
+
+**Nachweis und Ereignis:** Zu jedem Vorgang schreibt PAM einen eigenen Nachweis mit den Einzelheiten (`SPEC-108`) und
+übergibt der BLF in derselben Transaktion ein Ereignis für die Audit-Kette des Mandanten (`open-iam:SPEC-446` Nr. 7 c)).
+Das Ereignis trägt nur Kennungen und Codes; seine `recordId` bildet PAM aus dem Inhalt des Nachweises. Weil die Kette
+der BLF gegen unbemerkte Änderung gesichert ist (`open-iam:SPEC-123`), fällt auch ein geänderter oder fehlender Nachweis
+auf. Schreibt PAM in einer Transaktion, die die BLF führt, belegt zunächst nur ihr Ereignis mit derselben Korrelation
+den Vorgang. PAM merkt den Nachweis in dieser Transaktion als noch nicht gesichert vor und schreibt danach in eigener
+Transaktion einen weiteren mit eigenem Ereignis, der dessen `evidenceId` nennt. Das hält nichts Neues auf; gelingt es
+nicht bis `evidenceCheckInterval`, eskaliert PAM.
+
+**Abweisungen** hält PAM in einer eigenen Transaktion fest, bevor die Person den Code erfährt. Die erste steht für sich.
+Weitere derselben Person mit demselben Code zählt PAM in einem dauerhaften Zähler und schreibt daraus spätestens nach
+`maxEscalationTime`, auch nach einem Neustart, einen Nachweis mit Anzahl, erstem und letztem Zeitpunkt. In derselben
+Transaktion endet der Zähler.
+
+**Entscheidungskette:** Jeder Nachweis nennt die, aus denen er folgt. Zu einem beendeten Zugriff führen so ohne Lücke:
+Vorgabe und Abbildung mit Fassung, Antrag, jede Genehmigung, Grant, Bereitstellung je Teil, Herausgaben und Sitzungen,
+Anlass des Endes, jede Maßnahme des Entzugs mit Beleg und die verbleibende Exposition. Für Teile über die BLF nennt PAM
+Ressource, Sollversion und Auftrag, damit deren Ereignisse dazu auffindbar sind (`open-iam:SPEC-679` Nr. 2).
+
+**Ausfall:** Das Audit ist ausgefallen, wenn Nachweis und Ereignis nicht zusammen dauerhaft gespeichert werden.
+
+1. **Schutz läuft.** Wirksam wird, was Zugang nur beendet oder einschränkt: Widerrufen, Beenden, Sperren, jeder Entzug,
+   ein Credential-Wechsel mit schützendem Anlass, das Melden eines Verdachts oder einer externen Nutzung und das
+   Zurückziehen, soweit es keinen Zugang ermöglichen kann, ebenso das Entgegennehmen einer Eskalation. PAM hält den
+   Stand ohne Ereignis fest und merkt den fehlenden Nachweis in derselben Transaktion vor (`SPEC-109`).
+2. **Alles andere bleibt aus** (`AUDIT_UNAVAILABLE`): was Zugang ermöglichen, verlängern oder erweitern kann, ebenso
+   Anträge, Anzeigen, Ausgeben und Feststellen. Dazu zählen das Zurückziehen einer Wechselregel, eines Überprüfungsplans
+   und einer Vorgabe, wenn dafür zwei Personen nötig sind (LH-FA-02.a), und das Abbrechen eines Credential-Wechsels. Ein
+   genehmigter Grant in `SCHEDULED` beginnt nicht. Abweisungen zählt PAM nur; kann es auch das nicht, antwortet es mit
+   `AUDIT_UNAVAILABLE`.
+3. **Entzug über die BLF.** Sie schreibt ihr Audit in dieselbe Kette. Scheitert daran die Aufzeichnung des Sollzustands,
+   hält PAM das Ende des Bedarfs ohne sie fest, gleich ob ein Grant endet oder eine Teilbereitstellung zurückgenommen
+   wird, und merkt die Aufzeichnung dauerhaft vor (`PendingRecording`, `SPEC-109`), ebenso die einer neuen
+   Schutzmaßnahme. Es holt sie nach, sobald das Audit wieder annimmt; vorher zeichnet es an derselben Ressource keine
+   Erweiterung auf. Beim Aufbau nach dem Start nennt es jeden so vorgemerkten Bedarf als entfallen. Bis dahin ist der
+   Zugang eskalierte Exposition; was PAM selbst beenden kann, beendet es sofort.
+4. **Nachholen.** Sobald das Audit wieder annimmt, trägt PAM jeden vorgemerkten Nachweis in seiner Reihenfolge nach, mit
+   dem Zeitpunkt des Vorgangs und dem des Nachtrags. Bis keiner mehr aussteht, gilt Nr. 2 im Mandanten weiter, und jeder
+   weitere Nachweis reiht sich dahinter ein, außer dem einer Notfallauslösung, der sofort zu sichern ist. Einträge, die
+   eine Lücke nennt, überspringt PAM; sie zählen dafür nicht als ausstehend, und Folgenachweise nennen statt ihrer die
+   `gapId`. Zähler von Abweisungen halten das nicht auf.
+5. **Lücke.** Kann PAM einen Nachweis nicht nachholen oder nicht sagen, ob einer fehlt, hält es Zeitraum, betroffene
+   Vorgänge und Ursache als Lücke fest und eskaliert. Bis zwei Personen sie geschlossen haben („Personen“), bleibt aus,
+   was Zugang ermöglichen, verlängern oder erweitern kann. Eine schon begonnene Bereitstellung läuft weiter, weil Grant
+   und Beginn belegt sind, außer nach einem Restore; neue Grants, Herausgaben und Sitzungen warten. Alles andere ist
+   zulässig, auch Anträge, Feststellungen und Vergleiche, denn das Audit nimmt es an. Das Schließen entfernt auch die
+   Vormerkungen, die die Lücke nennt; sein eigener Nachweis tritt an ihre Stelle.
+
+**Notfall:** Er ist auch möglich, solange nachgeholt wird oder eine Lücke offen ist. Nimmt das Audit sein Ereignis an,
+braucht er keinen Ersatznachweis. Was in die Ersatzablage geht, merkt PAM nicht zusätzlich vor (LH-FA-09.a).
+
+Kann PAM auch seinen eigenen Stand nicht festhalten, beginnt nichts, und auch ein Entzug kann warten. Dann endet nur,
+was das Ziel oder der Vermittler selbst beendet (LH-FA-04.a, „Ablauf“). PAM meldet das der Anwendung als Störung, sobald
+es dazu imstande ist.
+
+**Prüfen:** Die Kette prüft die BLF; den Lauf richtet der Betreiber regelmäßig ein (`open-iam:SPEC-482`), und die
+Anwendung übergibt PAM jedes Ergebnis (`SPEC-115`). PAM rechnet mindestens einmal je `evidenceCheckInterval`
+(`SPEC-018`) und auf Verlangen in beide Richtungen nach: Zu jedem eigenen Ereignis besteht der unveränderte Nachweis,
+und jeder Nachweis ist durch ein Ereignis gesichert. Ausgenommen sind vorgemerkte, nach Ablauf gelöschte und solche,
+deren Ereignis die BLF nach ihrer Frist entfernt hat. Dafür gibt der Betreiber der technischen Identität von PAM
+`audit.read`. Gelingt in dieser Zeit keine vollständige Prüfung oder bleibt so lange ein Ergebnis der BLF aus, bei dem
+sie die Kette wirklich geprüft hat, eskaliert PAM.
+
+**Ungültiger Nachweis:** Fehlt einer, weicht er ab oder meldet die BLF `MANIPULATION`, ist das `EVIDENCE_INVALID`. PAM
+eskaliert sofort, zeigt den betroffenen Vorgang als nicht belegt und berichtigt nichts. Laufende Zugriffe und neue
+Grants hält das, anders als eine Lücke, nicht auf; wer berechtigt ist, sperrt sie (LH-FA-10.a, „Zugangssperre“). Den
+Befund schließen zwei Personen mit Begründung („Personen“); der Nachweis bleibt als ungültig gekennzeichnet. Findet eine
+spätere Prüfung denselben Befund unverändert wieder, zeigt PAM ihn an, ohne ihn neu zu öffnen.
+
+**Ansehen und Ausgeben:** Jede Sicht gilt nur für den eigenen Mandanten.
+
+- **Ansehen** zeigt Nachweise ohne Begründungen und ohne Aufzeichnungsreferenzen. Für beide braucht es je eine weitere
+  Berechtigung; ohne sie zeigt PAM auch den Prüfwert einer Begründung nicht. PAM hält jede Anzeige mit Person und
+  Suchangaben fest, und eine Abweisung ebenso.
+- **Ausgeben** (Export) verlangt eine eigene Berechtigung und eine Begründung. PAM hält Umfang und Prüfwert der Ausgabe
+  fest. Aufzeichnungsreferenzen gibt es nie mit aus.
+- **Aufzeichnungen** selbst liegen nicht in PAM. Zugriff, Ausgabe und Löschung muss das System, in dem sie liegen,
+  getrennt autorisieren und auditieren; wer eine Sitzungsregel vorlegt, unter der aufgezeichnet wird, nennt dafür einen
+  Beleg (`recordingProtection`, `SPEC-065`), und wer sie freigibt, sieht ihn.
+- **Grenze:** Ereignisse der BLF liest eine Person mit deren Berechtigung `audit.read`; das hält die BLF nicht fest
+  (`open-iam:SPEC-481` Nr. 6).
+
+**Aufbewahren und Löschen:** Der Betreiber legt `evidenceRetention` fest (`SPEC-018`); PAM hält jeden Wert mit seinem
+Beginn fest. Ohne Angabe gibt PAM nichts frei.
+
+- Vor Ablauf löscht niemand einen Nachweis, auch nicht mit einer Berechtigung (`EVIDENCE_IMMUTABLE`). Danach löscht PAM
+  ihn von selbst. Das Löschen ist ein eigener Nachweis, der jede gelöschte `evidenceId` nennt und bleibt, solange die
+  Kette eines ihrer Ereignisse führt.
+- Mit dem letzten Nachweis eines Vorgangs löscht PAM auch dessen Begründungen und Aufzeichnungsreferenzen. Was davon
+  noch für eine Prüfung zählt, etwa für die gemeinsame Höchstdauer (LH-FA-03.a), bleibt ohne beide.
+- Länger bleibt, worauf ein nicht beendeter Grant, eine geltende Fassung, ein ruhendes oder beanstandetes Objekt, eine
+  offene Exposition, eine Zugangssperre oder eine Sperre am Notfallziel, eine ungeprüfte Auslösung, ein offener Befund
+  oder ein anderer offener Vorgang beruht, samt der Kette dorthin und den Nachweisen, die sie in `secures` nennen.
+- Eine kürzere Frist gilt nur für Nachweise, die danach entstehen, eine längere für alle vorhandenen.
+- Mitglieder und Werte eines Übernahmeantrags (`SPEC-037`) löscht PAM, sobald der Antrag beendet ist und keiner seiner
+  Aufrufe mehr wirken kann. Im Nachweis steht nur ihr Prüfwert.
+- **Löschen eines Mandanten:** Löscht der Betreiber den Mandanten, entfernt die BLF auch die Nachweise. Ab dem Sperren
+  des Mandanten kann PAM dort nichts mehr beenden oder ausgeben; Zugänge beendet und Nachweise gibt der Betreiber
+  deshalb vorher aus. Die Anwenderdokumentation nennt diese Pflicht.
+
+**Eskalation:** Wo ein Abschnitt „eskaliert“ sagt, entsteht eine Meldung (`SPEC-110`) mit Anlass, betroffenem Zugang,
+Ursache, Frist und zulässigen Schritten.
+
+- PAM stellt sie den Empfängern der ersten Stufe zu, die der Betreiber je Mandant festlegt. Nimmt sie niemand in
+  `acknowledgeWithin` entgegen oder scheitert die Zustellung, geht sie zusätzlich an die nächste Stufe, nach der letzten
+  wieder an alle.
+- **Entgegennehmen** darf jeder Empfänger, auch ein begünstigter. Es hält nur das Weitergeben an die nächste Stufe auf,
+  nicht den Vorgang. Besteht der Anlass `maxEscalationTime` nach dem Entgegennehmen noch, beginnt die Meldung wieder mit
+  der ersten Stufe.
+- Sie endet allein, wenn ihr Anlass endet. Mehrere gleiche Anlässe desselben Gegenstands sind eine Meldung mit Anzahl.
+- Ohne mindestens einen Empfänger, der eine Person ist oder eine besetzte Stelle nennt, entsteht im Mandanten kein neuer
+  Grant, und PAM gibt keine Regel und keine Bindung frei (`ESCALATION_NOT_CONFIGURED`). Genehmigte Grants beginnen und
+  laufen weiter, und ein Notfall bleibt möglich, weil seine Regel eigene Empfänger nennt.
+- Meldungen gehen auch bei ausgefallenem Audit hinaus. Kann PAM keine zustellen, ist das selbst eine Störung, die es der
+  Anwendung anzeigt.
+
+**Betriebssteuerung:** PAM zeigt jeden Vorgang, der wartet, scheitert oder ungeklärt ist, mit Ursache, Dauer,
+betroffenen Grants und den Schritten, die der Person erlaubt sind. Andere Schritte bietet es nicht an.
+
+| Lage | Zulässige Schritte |
+|---|---|
+| Einschränkender Auftrag in `QUARANTINED` | PAM nimmt ihn selbst wieder auf; eine Person kann das früher anstoßen, verwerfen nur nach „Wiederaufnahme von Entzügen“ und „Fehlende Ressource nach einem Wechsel“ (LH-FA-18.a) |
+| Erweiternder oder neutraler Auftrag in `QUARANTINED` | fortsetzen oder verwerfen durch eine berechtigte Person; fortsetzen nur, solange `ReleaseCheck` für ihn `RELEASED` ergibt (LH-FA-18.a) |
+| Ausgang eines Aufrufs unbekannt | Ziel lesen; nie ungeprüft wiederholen |
+| Entzug nicht belegt | erneut anstoßen, Ende feststellen (LH-FA-10.a) |
+| Credential-Wechsel offen | nach LH-FA-07.a, auch „Aufgeben“ |
+| Lücke oder `EVIDENCE_INVALID` | prüfen und schließen durch zwei Personen |
+
+Für Aufträge einer offenen Übernahme gilt allein LH-FA-18.a, „Übernahme einer vorhandenen Ressource“, Nr. 5. Fortsetzen
+darf auch dort keine Person, die durch den Auftrag begünstigt wird; Verwerfen darf sie. Jeder Schritt verlangt eine
+eigene Berechtigung, eine Begründung und einen Nachweis.
+
+**Personen:** „Begünstigt“ gilt wie unter „Fehlen im Ziel feststellen“ (LH-FA-18.a).
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Nachweise ansehen | eine | zulässig |
+| Begründungen ansehen | eine, eigene Berechtigung | zulässig |
+| Nachweise ausgeben | eine, eigene Berechtigung | zulässig |
+| Aufzeichnungsreferenz anzeigen | eine (LH-FA-08.a) | ausgeschlossen |
+| Eskalation entgegennehmen | eine | zulässig |
+| Erweiternden oder neutralen Auftrag fortsetzen | eine | ausgeschlossen |
+| Lücke oder ungültigen Nachweis schließen | zwei verschiedene | ausgeschlossen, ebenso jede im Vorgang handelnde Person |
+| Lücke nach einem Restore schließen | zwei verschiedene | zulässig, mit Angabe eigener Handlungen und Vorteile |
+| Nachweis vor Ablauf löschen | niemand | – |
+
+Kennt PAM bei einem ungültigen Nachweis oder einer anderen Lücke als der nach einem Restore die Beteiligten nicht,
+erklärt jede der beiden schließenden Personen ausdrücklich, weder begünstigt zu sein noch gehandelt zu haben.
+
+**Restore:** Nachweise, Vormerkungen, Lücken, Befunde und Meldungen seit der Sicherung fehlen. PAM hält diese Zeit in
+jedem wiederhergestellten Mandanten je `restoreId` als eine Lücke fest und eskaliert offene Anlässe neu.
+
+- Der Abgleich nach LH-FA-18.a, „Restore“, läuft trotz der Lücke. Die Restore-Sperre gibt PAM erst frei, wenn sie
+  geschlossen ist.
+- Diese Lücke schließen zwei verschiedene berechtigte Personen nach dem Abgleich. Sie dürfen in dieser Zeit gehandelt
+  haben oder begünstigt sein, denn sonst könnte es oft niemand. Jede gibt eigene Handlungen und Vorteile an, soweit sie
+  sie kennt; PAM zeigt sie der anderen Person und hält sie im Nachweis fest.
+
+**Grenzen:** Ereignisse seit dem letzten Prüfpunkt der Kette sind gegen jemanden mit Schreibzugriff auf die Datenbank
+nicht gesichert (`open-iam:SPEC-123`). Ob eine Begründung vertrauliche Angaben enthält, kann PAM nicht prüfen; die
+Eingabe weist darauf hin.
 
 ### LH-FA-18.a — Einbindung eines Adapters
 
@@ -1630,6 +1809,8 @@ Sitzungsoperationen.
   - `OWNERSHIP_RELEASE` nach „Übernahme einer vorhandenen Ressource“;
   - `IDENTITY_DISCLOSE` nach „Verlorene Kennung“;
   - `BINDING_RETIRE` bei Bindungen ohne BLF-Anteil;
+  - `ORDER_DECISION` für eine Person nach „Fehlende Ressource nach einem Wechsel“, „Übernahme einer vorhandenen
+    Ressource“, „Neuaufbau“ (LH-FA-18.b) und LH-FA-16.a, „Betriebssteuerung“;
   - `BINDING_ABANDON` nach „Mit Rest stilllegen“ (LH-FA-18.b);
 - den **Aufbau** der Bedarfe nach `open-iam:SPEC-676` Nr. 1 a) (1): Nach dem Start übergibt PAM je Mandant alle lebenden
   Bedarfe aus seinem eigenen Bestand in einer konsistenten Transaktion. Kann PAM Bedarfe nicht vollständig ermitteln,
@@ -1640,7 +1821,8 @@ Sitzungsoperationen.
   tragende Freigabe, etwa der Sollzustand nach dem letzten Entzug, ist `RELEASED`. Das gilt ebenso für eine Sollversion,
   die die BLF ohne neue Aufzeichnung ableitet, etwa nach einer Löschfreigabe (`open-iam:SPEC-674` Nr. 3 b)). Endet eine
   Freigabe, zeichnet PAM in derselben Transaktion den Sollzustand aus den verbleibenden Freigaben neu auf, damit der
-  Entzug nicht mit dem alten Auftrag endet. Stellt erst `ReleaseCheck` den Ablauf fest, holt PAM das unmittelbar nach;
+  Entzug nicht mit dem alten Auftrag endet; die Ausnahme bei ausgefallenem Audit nennt LH-FA-16.a, „Ausfall“. Stellt
+  erst `ReleaseCheck` den Ablauf fest, holt PAM das unmittelbar nach;
 - `DriftHandler` mit den Antworten nach „Abweichungen“;
 - `ConnectorAdmission` (`open-iam:SPEC-674` Nr. 3 g)) nach „Zulassung des Adapters“ und `SPEC-024`;
 - `InitializationHoldCheck` (`open-iam:SPEC-674` Nr. 3 e)): Bei jeder Initialisierung nennt PAM für jede `ACTIVE`
@@ -2054,9 +2236,9 @@ Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
   einer Zugriffsvorgabe, einer Abbildung oder einer Herausgabe-, Sitzungs-, Notfall- oder Wechselregel, eines Ersatzes
   und einer Übernahme, das Genehmigen eines Antrags (Umfang nach LH-FA-03.a, „Personen“), das Freigeben und Zurückziehen
   eines Überprüfungsplans, das Bestätigen einer Überprüfung außer der einer Bindung, das Aufheben einer Zugangssperre,
-  `RESET_VALUE` und `RECREATE` und das Anzeigen einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch
-  eines Credential-Wechsels und das Zurückziehen einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch
-  länger gelten kann.
+  `RESET_VALUE` und `RECREATE`, das Fortsetzen eines erweiternden oder neutralen Auftrags (LH-FA-16.a) und das Anzeigen
+  einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines Credential-Wechsels und das Zurückziehen
+  einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger gelten kann.
 - **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben und Zulassungen festgehaltenen
   Zuordnungen. PAM weist auf die fehlende Angabe hin, und jede handelnde Person erklärt ausdrücklich, nicht begünstigt
   zu sein. PAM hält die Erklärung an der Handlung und im Audit fest. Die Zahl der Personen bleibt gleich. So laufen
@@ -2375,10 +2557,10 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Zugriffsvorgaben, Abbildungen,
    Anträge, Grants samt Entzügen, Zugangssperren, Übergaben, Credential-Generationen, offene Verdachtsmeldungen zu
    Credentials, Sitzungen, Notfallregeln samt Auslösungen und Sperren, Überprüfungspläne, Überprüfungen und ruhende
-   Objekte (LH-FA-15.a), Übernahmen, aufgegebene Zuordnungen, Stilllegungen mit Rest, Feststellungen (`SPEC-039`,
-   `SPEC-041`) und Vergleiche früherer Restores samt `hiddenObjectsPossible` (`SPEC-052`, `SPEC-006`) des
-   wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17). Der
-   Istzustand des Ziels genügt nicht.
+   Objekte (LH-FA-15.a), Lücken und ungültige Nachweise (LH-FA-16.a), Übernahmen, aufgegebene Zuordnungen, Stilllegungen
+   mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche früherer Restores samt `hiddenObjectsPossible`
+   (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise außerhalb des
+   Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
 3. Eine verlorene Sperre wird wieder gesetzt, außer sie diente allein einer verlorenen Stilllegung mit Rest; eine
    Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht belegt ist, behält `RESTORE_UNVERIFIED`, bis eine
    andere Person einen nachgereichten Beleg bestätigt. Jeder offene Freigabeantrag des wiederhergestellten Stands ist
@@ -3335,13 +3517,17 @@ Legt der Betreiber je Komposition fest (LH-QA-10). Das Framework setzt keine Vor
 ```text
 OperatingLimits {
   maxRevocationTime: Duration, maxEscalationTime: Duration, maxClockSkew: Duration, maxEvidenceAge: Duration,
-  maxEnvironmentAge: Duration, loadProfile: LoadProfile
+  maxEnvironmentAge: Duration, evidenceRetention: Duration, evidenceCheckInterval: Duration,
+  loadProfile: LoadProfile
 }
 LoadProfile { bindings: Int, activeGrants: Int, operationsPerMinute: Int }
 ```
 
 Jeder Wert ist positiv. Fehlt einer oder ist er nicht positiv, gibt PAM keine Bindung und keinen Grant frei; für
 bestehende Bindungen gilt die Freigabesperre `OPERATING_LIMITS_MISSING`.
+
+`evidenceCheckInterval` berücksichtigt, dass jede Prüfung die ganze Kette des Mandanten liest, weil die BLF keinen
+Filter anbietet (`open-iam:SPEC-481` Nr. 2).
 
 ### SPEC-024 — Adapterquelle und Adaptersperre
 
@@ -3688,8 +3874,8 @@ FieldChange { field: Text, current: TypedValue?, desired: TypedValue?, secret: B
   Allein wenn im wiederhergestellten Stand schon alle verifiziert sind und der Eigentumsnachweis besteht, ist er
   `ADOPTED`; dann gehört er zum Abgleich nach „Restore“ (LH-FA-18.a).
 - Mitglieder und Werte zeigt PAM allein den Personen, die stellen oder freigeben dürfen. Sie stehen in keinem
-  Audit-Ereignis, Fehler, Log, Trace und Metrikwert. Wie lange PAM sie nach dem Ende des Antrags aufbewahrt, ist noch
-  nicht festgelegt.
+  Audit-Ereignis, Fehler, Log, Trace und Metrikwert. Nach dem Ende des Antrags löscht PAM sie nach LH-FA-16.a,
+  „Aufbewahren und Löschen“.
 
 ### SPEC-052 — Vergleich der Stände nach einem Restore
 
@@ -4096,7 +4282,8 @@ AssignmentResult = ASSIGNED { personIds: Set<Text> } | NOT_FOUND | UNREADABLE { 
 SessionPolicy {
   tenantId: TenantId, policyId: UUID, bindingId: Text, class: Text, resourceKeys: Set<Text>?, accounts: List<SessionAccount>,
   operations: Set<Text>, version: Long, maxAuthenticationAge: Duration, admissionTime: Duration, maxSessionTime: Duration, maxParallel: Int,
-  observationInterval: Duration, maxObservationGap: Duration, recording: RecordingRule, exclusivePath: Boolean,
+  observationInterval: Duration, maxObservationGap: Duration, recording: RecordingRule,
+  recordingProtection: Text?, exclusivePath: Boolean,
   mediatorConsumerId: Text?, unknownSessions: REPORT | TERMINATE, state: PROPOSED | ACTIVE | RETIRED,
   proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?,
   confirmedDistinct: List<DistinctAccount>
@@ -4129,6 +4316,9 @@ RecordingRule = NOT_REQUIRED | REQUIRED { onRecordingLoss: TERMINATE | LIMIT { m
   ist positiv.
 - Eine Änderung ist eine neue `version` und verlangt eine neue Freigabe; bis dahin gilt die bisherige. Das Framework
   setzt keine Vorgabewerte ein.
+- `recordingProtection` nennt den Beleg, dass das System der Aufzeichnungen Zugriff, Ausgabe und Löschung getrennt
+  autorisiert und auditiert (LH-FA-16.a). Bei `REQUIRED` ist es Pflicht; fehlt es, lässt PAM unter der Regel keine
+  Sitzung zu, deren Grant eine Aufzeichnung verlangt.
 
 ### SPEC-066 — Sitzungszulassung
 
@@ -4664,6 +4854,99 @@ BlockTarget = PERSON { personId: Text } | WORKLOAD { principal: PrincipalRef } |
   keinen Notfall aus.
 - Mehrere Sperren desselben Ziels bestehen nebeneinander; jede endet für sich.
 
+### SPEC-108 — Nachweis
+
+```text
+PamEvidence {
+  evidenceId: UUID, tenantId: TenantId, recordType: Text, transition: Text, outcome: EXECUTED | REJECTED,
+  code: ErrorCode?, subjectId: Text, actor: EvidenceActor, occurredAt: Instant, recordedAt: Instant, correlationId: Text,
+  causedBy: List<UUID>, versions: List<VersionRef>, bindingId: Text?, grantId: UUID?, orders: List<OrderRef>,
+  anchor: OWN_EVENT | BLF_EVENT, count: Int, lastAt: Instant?, facts: Map<Text, Text>, secures: List<UUID>, removed: List<UUID>,
+  reasonDigest: Text?, nonce: Text
+}
+EvidenceActor { principal: PrincipalRef, personId: Text?, representedPersonId: Text? }
+VersionRef { kind: Text, objectId: Text, version: Long }
+OrderRef { resourceId: UUID, desiredVersion: Long?, orderId: UUID? }
+```
+
+- `evidenceId` ist eine UUID der Version 8 (RFC 9562) aus den ersten 122 Bits des SHA-256 über alle übrigen Felder in
+  der kanonischen Form nach RFC 8785; leere Felder fehlen darin. `nonce` ist zufällig, damit niemand aus der Kennung auf
+  den Inhalt schließt.
+- Das Ereignis der BLF (`ModuleAuditEvent`) übernimmt `recordType`, `transition`, `outcome`, `code` und `correlationId`;
+  `actor` ist `principal`, `recordId` ist `evidenceId`. Bei `BLF_EVENT` gibt es kein eigenes, und `correlationId` nennt
+  das der BLF; ein späterer Nachweis mit `OWN_EVENT` nennt ihn in `secures`. `removed` nennt nach Ablauf gelöschte.
+- `recordType`, `transition` und `code` bestehen aus Großbuchstaben, Ziffern und Unterstrich, höchstens 64 Zeichen
+  (`open-iam:SPEC-446` Nr. 7 c)). Die beiden ersten stammen aus einer festen Liste des Kerns.
+- `facts` enthält allein Codes, Zahlen, Zeitpunkte und Kennungen. Eine Begründung steht getrennt; der Nachweis nennt
+  ihren Prüfwert, gebildet mit `nonce`.
+- `occurredAt` und `recordedAt` weichen nur bei einem Nachtrag voneinander ab. `count` ist 1, außer bei
+  zusammengefassten Abweisungen; nur dann steht `lastAt`.
+
+### SPEC-109 — Vorgemerkter Nachweis und Lücke
+
+```text
+PendingEvidence {
+  tenantId: TenantId, sequence: Long?, kind: MISSING_EVENT | UNSECURED, evidence: PamEvidence, causedBySequence: List<Long>, gapId: UUID?,
+  since: Instant
+}
+PendingRecording {
+  tenantId: TenantId, kind: REMOVED | PROTECTIVE, bindingId: Text, resourceId: UUID, demandId: UUID, grantId: UUID?,
+  since: Instant
+}
+RejectionCounter { tenantId: TenantId, principal: PrincipalRef, code: ErrorCode, count: Int, firstAt: Instant, lastAt: Instant }
+EvidenceGap {
+  tenantId: TenantId, gapId: UUID, kind: MISSING | INVALID, restoreId: Text?, from: Instant, to: Instant?, subjects: List<Text>, cause: ErrorCode,
+  state: OPEN | CLOSED, closedBy: List<ActingPerson>, closedAt: Instant?, closeReason: Text?
+}
+```
+
+- `sequence` steht nur bei `MISSING_EVENT` und zählt je Mandant lückenlos. `UNSECURED` trägt schon seine `evidenceId`
+  und braucht keine Reihenfolge.
+- `PendingRecording` endet in der Transaktion, die die Aufzeichnung in der BLF schreibt. Bis dahin hält es Erweiterungen
+  an derselben Ressource auf. PAM entfernt einen Eintrag nur in der Transaktion, die Nachweis und Ereignis schreibt oder
+  die Lücke schließt, die ihn nennt; `recordedAt` und damit `evidenceId` setzt es bei `MISSING_EVENT` dabei.
+  `causedBySequence` nennt Auslöser, die selbst noch ausstehen; beim Nachtragen ersetzt PAM sie durch deren
+  `evidenceId`, bei einem übersprungenen durch die `gapId` seiner Lücke. `gapId` steht, sobald eine Lücke den Eintrag
+  nennt. Allein `MISSING_EVENT` hält Neues im ganzen Mandanten auf. So trägt kein zweiter Prozess ihn doppelt nach.
+- `CLOSED` verlangt zwei verschiedene Personen in `closedBy`; allein `MISSING` in `OPEN` hält Neues auf. `INVALID`
+  gehört zu `EVIDENCE_INVALID`.
+- `restoreId` steht nur bei der Lücke nach einem Restore; je Mandant und `restoreId` gibt es eine. Allein für sie gilt
+  die eigene Personenregel (LH-FA-16.a, „Restore“).
+
+### SPEC-110 — Eskalation
+
+```text
+PamEscalationChannel { send(message: EscalationMessage): DELIVERED | FAILED }
+EscalationPlan { tenantId: TenantId, stages: List<List<EscalationRecipient>>, acknowledgeWithin: Duration }
+EscalationRecipient { principal: PrincipalRef, personId: Text?, staffed: Boolean }
+Escalation {
+  tenantId: TenantId, escalationId: UUID, cause: Text, code: ErrorCode?, deadline: Instant?, subjectId: Text, grantId: UUID?, since: Instant, count: Int,
+  stage: Int, stageSince: Instant, deliveries: List<EscalationDelivery>, state: OPEN | ACKNOWLEDGED | ENDED, acknowledgedBy: ActingPerson?, acknowledgedAt: Instant?, endedAt: Instant?
+}
+EscalationDelivery { messageId: UUID, recipient: PrincipalRef, stage: Int, state: PENDING | DELIVERED | FAILED, at: Instant? }
+EscalationMessage { messageId: UUID, escalation: Escalation, recipient: PrincipalRef, allowedSteps: Set<Text> }
+```
+
+- Kanal und Plan stellt die Anwendung; den Plan legt der Betreiber fest. Jede Ausnahme und jede Zeitüberschreitung zählt
+  als `FAILED`. Eine Wiederholung trägt dieselbe `messageId`. PAM hält jede Zustellung vor dem Senden fest und setzt
+  nach einem Neustart fort.
+- `ACKNOWLEDGED` wird `maxEscalationTime` nach `acknowledgedAt` wieder `OPEN` mit der ersten Stufe. `ENDED` ist
+  endgültig; ein neuer Anlass ist eine neue Meldung.
+- `staffed` heißt, dass der Betreiber zusichert, dass hinter dem Empfänger eine besetzte Stelle steht.
+  `acknowledgeWithin` ist positiv und nicht größer als `maxEscalationTime`.
+- Keine Meldung enthält ein Geheimnis, eine `SecretRef` oder eine Begründung.
+- `PamEmergencyNotifier` (`SPEC-085`) bleibt für die Empfänger einer Notfallregel zuständig.
+
+### SPEC-115 — Ergebnis der Kettenprüfung
+
+```text
+PamChainReport { submit(tenantId: TenantId, verification: ChainVerification, checkedAt: Instant) }
+```
+
+- Die Anwendung übergibt damit jedes Ergebnis, das sie für einen Mandanten aus `AuditVerifier`, `AuditRetention` oder
+  dem Bericht der Initialisierung erhält (`open-iam:SPEC-482`). `ChainVerification` ist der Typ der BLF.
+- `NOT_EXECUTED` zählt nicht als Prüfung. Ein Befund `MANIPULATION` ist `EVIDENCE_INVALID`.
+- Aufrufen darf das nur die Anwendung unter ihrer technischen Identität.
 ## 3. Defaults und Konstanten
 
 Regeln dieser Sektion: Die ADR, die einen Wert festlegt, deklariert das
@@ -4750,6 +5033,10 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-105` | `REVOCATION_INCOMPLETE` | Entzug nach `maxRevocationTime` nicht vollständig belegt (LH-FA-10.a) | Verbleibende Exposition; Eskalation; Maßnahmen laufen weiter |
 | `SPEC-106` | `DEMAND_CONFLICT` | Bedarfe mehrerer Grants an einer Ressource sind unvereinbar (LH-FA-11.a) | Kein neuer Grant; bestehende unverändert |
 | `SPEC-107` | `ACCESS_BLOCKED` | Zugangssperre für Person, Workload oder Ressource (LH-FA-10.a) | Grants enden; keine Anträge, Handlungen oder Freigaben |
+| `SPEC-111` | `AUDIT_UNAVAILABLE` | Nachweis und Ereignis lassen sich nicht dauerhaft speichern (LH-FA-16.a) | Nur Schutzmaßnahmen und Notfälle, bis alles nachgeholt und jede Lücke geschlossen ist; Eskalation |
+| `SPEC-112` | `EVIDENCE_INVALID` | Nachweis fehlt oder weicht vom Ereignis ab (LH-FA-16.a) | Vorgang gilt als nicht belegt; Eskalation; zwei Personen schließen den Befund |
+| `SPEC-113` | `EVIDENCE_IMMUTABLE` | Ändern oder vorzeitiges Löschen eines Nachweises verlangt (LH-FA-16.a) | Abgewiesen und festgehalten |
+| `SPEC-114` | `ESCALATION_NOT_CONFIGURED` | Kein Empfänger für Eskalationen im Mandanten (LH-FA-16.a) | Kein neuer Grant und keine Freigabe von Regel oder Bindung; Bestehendes und Notfälle laufen |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -4762,7 +5049,7 @@ Noch keine Festlegungen.
 
 | ID | System | Version | Vertrag |
 |---|---|---|---|
-| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `061dc64fe` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-119`, `open-iam:SPEC-164`, `open-iam:SPEC-202`, `open-iam:SPEC-267`, `open-iam:SPEC-276`, `open-iam:SPEC-277`, `open-iam:SPEC-293`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446`, `open-iam:SPEC-1005`, `open-iam:SPEC-1008` |
+| `SPEC-017` | `blf-provisioning-api`, `blf-api` | open-iam `061dc64fe` | `open-iam:SPEC-674` bis `open-iam:SPEC-682`, `open-iam:SPEC-095`, `open-iam:SPEC-119`, `open-iam:SPEC-123`, `open-iam:SPEC-164`, `open-iam:SPEC-202`, `open-iam:SPEC-267`, `open-iam:SPEC-276`, `open-iam:SPEC-277`, `open-iam:SPEC-293`, `open-iam:SPEC-357`, `open-iam:SPEC-428`, `open-iam:SPEC-443`, `open-iam:SPEC-446`, `open-iam:SPEC-481`, `open-iam:SPEC-482`, `open-iam:SPEC-1005`, `open-iam:SPEC-1008` |
 
 Der Stand ist der open-iam-Commit, gegen den diese Spezifikation geschrieben ist; Nummern und Abschnitte der zitierten
 Kennungen gelten für ihn. Ein neuerer Stand wird vor Übernahme gegen alle `open-iam:`-Zitate dieser Datei gehalten. Ohne
@@ -4804,3 +5091,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Zugriffsvorgaben, Grant, Antrag und Genehmigung (LH-FA-02.a, LH-FA-03.a) |
 | 2026-12-25 | Rezertifizierung (LH-FA-15.a) |
 | 2026-12-25 | Bereitstellung, Entzug und Sollzustand (LH-FA-04.a, LH-FA-10.a, LH-FA-11.a) |
+| 2026-12-25 | Audit und Betriebssteuerung (LH-FA-16.a) |
