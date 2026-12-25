@@ -99,8 +99,8 @@ begonnene laufen bis zu ihrem Ende weiter, und PAM eskaliert.
 
 **Beginn:** Ein Grant in `SCHEDULED` wird erst `ACTIVE`, wenn das Fenster beginnt und alle Prüfungen bestehen. Lässt
 sich eine nicht feststellen oder besteht ein vorübergehendes Hindernis nach „Neubewertung“, etwa eine Freigabesperre,
-wartet er, und PAM wiederholt sie. Jede andere nicht bestandene Prüfung beendet ihn. Sein Ende verschiebt sich nicht;
-danach ist er `ENDED` mit `EXPIRED`.
+oder ein unvereinbarer Bedarf (LH-FA-11.a), wartet er, und PAM wiederholt sie. Jede andere nicht bestandene Prüfung
+beendet ihn. Sein Ende verschiebt sich nicht; danach ist er `ENDED` mit `EXPIRED`.
 
 **Neubewertung:** PAM prüft einen Grant neu, sobald sich eine Vorgabe, eine Abbildung oder die Mitgliedschaft ändert,
 sein Empfänger nicht mehr besteht oder eine Bindung neu freigegeben wird. Er bleibt nur, wenn er mit seinen vorhandenen
@@ -117,7 +117,9 @@ Anwendung es meldet; ohne Meldung laufen ihre Grants bis zu ihrem Ende. Ruht ein
 - Eine `SUPERSEDED` Abbildung ist dabei zulässig, solange ihre Bedingungen durchsetzbar sind und ihre Rollen nicht zu
   weit reichen.
 - Vorübergehende Hindernisse beenden keinen Grant: Freigabesperren, fehlende Lesungen, unvollständige Betriebsgrenzen,
-  unklare Zeit oder ein Ausfall des Audits. Was nicht feststellbar ist, holt PAM nach.
+  unklare Zeit oder ein Ausfall des Audits. Was nicht feststellbar ist, holt PAM nach. Was bei einer Freigabesperre oder
+  einer nicht mehr durchgesetzten Bedingung mit einem begonnenen Grant geschieht, bestimmt allein die Entzugsvorgabe
+  (LH-FA-10.a).
 - Bei einem Notfall-Grant zählen nur Abbildung und die Prüfung nach Schritt 6, nicht der Stand der Notfallregel
   (LH-FA-09.a, „Beenden“).
 
@@ -207,8 +209,9 @@ Antrag durchläuft dann alle übrigen Schritte, und der Grant nennt die Vorgabe 
   Genehmigungen verfallen.
 
 **Verlängern:** Ein laufender Grant wird durch einen neuen Antrag verlängert, der ihn nennt und dieselben Genehmigungen
-verlangt. Es entsteht ein neuer Grant; PAM hält den Zugang dabei ohne Unterbrechung, wenn der neue vor dem Ende des
-alten entsteht. Ein beendeter lebt nie wieder auf. Er hat denselben Empfänger und keinen größeren Umfang.
+verlangt. Es entsteht ein neuer Grant; ohne Unterbrechung bleibt der Zugang nur, wenn sich die Fenster überschneiden
+(LH-FA-04.a, „Verlängerung“). Ein beendeter lebt nie wieder auf. Der neue hat denselben Empfänger und keinen größeren
+Umfang.
 
 **Gemeinsame Höchstdauer:** Zu einer Kette gehören alle Grants desselben Empfängers für mindestens eine gleiche
 Ressource und Operation, zwischen denen weniger als `cooldown` der Vorgabe liegt, frühere wie spätere, auch noch nicht
@@ -228,9 +231,10 @@ der Kette bestehen. Treffen mehrere Vorgaben zu, gilt die längste Pause.
 Workload handelt dabei und beim Widerruf jede ihm zugeordnete Person allein (`SPEC-063`). Einen Grant beendet eine
 Person allein: sein Empfänger, wer ihn genehmigt hat oder wer die Berechtigung zum Widerrufen hat, auch begünstigt. Der
 Widerruf wirkt sofort und wird nicht zurückgenommen. Endet ein Grant aus einem anderen Grund als `EXPIRED` oder
-`SUPERSEDED`, endet auch jede noch nicht begonnene Verlängerung, und ein offener Antrag darauf wird `STALE`. Weitere
-Grants und Anträge des Empfängers an denselben Ressourcen zeigt PAM der widerrufenden Person. Den Zugang entzieht PAM
-nach LH-FA-10; bis das bestätigt ist, bleibt er verbleibende Exposition.
+`SUPERSEDED`, endet auch jede noch nicht begonnene Verlängerung, und ein offener Antrag darauf wird `STALE`. Ein
+Widerruf (`REVOKED`) beendet auch eine begonnene Verlängerung. Weitere Grants und Anträge des Empfängers an denselben
+Ressourcen zeigt PAM der widerrufenden Person. Den Zugang entzieht PAM nach LH-FA-10; bis das bestätigt ist, bleibt er
+verbleibende Exposition.
 
 **Ausfall und Neustart:** Jeder Prozess der Installation führt Fristen, Beginn und Ende nach dem festgehaltenen Stand
 weiter. Zwei gleichzeitige Entscheidungen zählen beide nur, wenn der Antrag bei der zweiten noch offen ist.
@@ -257,6 +261,78 @@ lesbar“ (LH-FA-18.a). Beim Genehmigen zählt dabei nur die Zuordnung des Empf�
 
 **Audit:** PAM hält jede Fassung von Vorgabe und Abbildung, jeden Antrag, jede Entscheidung mit Person, vertretener
 Person, Begründung und Digest, jede Neubewertung mit Ergebnis und jede Abweisung fest.
+
+### LH-FA-04.a — Bereitstellung im Zeitfenster
+
+Wie PAM aus einem Grant einen nutzbaren Zugang macht und wann er bereit ist. Maßgeblich ist `parts` des Grants
+(`SPEC-090`); den Stand führt PAM in `SPEC-101`.
+
+**Grundsätze:**
+
+- **Nichts vor dem Beginn.** PAM stellt kein Recht bereit und lässt nichts zu, bevor `notBefore` sicher erreicht ist,
+  also um `maxClockSkew` (`SPEC-018`) später nach der eigenen Uhr.
+- **Alles oder nicht bereit.** Bereit ist ein Grant erst, wenn jeder Teil im Ziel bestätigt ist. Vorher gibt PAM kein
+  Credential heraus und lässt keine Sitzung zu (`GRANT_NOT_READY`).
+- **Der Zugang entsteht zuletzt.** Was eine Bedingung durchsetzt oder begrenzt, ist bestätigt, bevor PAM einen Teil
+  bereitstellt, der allein schon Zugang gibt.
+- **Verspätung verlängert nichts.** Das Ende bleibt, gleich wann der Zugang wirkt.
+
+**Schritte:**
+
+1. **Prüfen** nach LH-FA-18.a, Schritt 7, für jede Bindung des Grants. Scheitert eine Prüfung vorübergehend, wartet der
+   Grant (LH-FA-02.a, „Beginn“).
+2. **Aufzeichnen.** PAM leitet den Sollzustand ab (LH-FA-11.a) und zeichnet ihn in derselben Transaktion auf wie den
+   Wechsel zu `ACTIVE`.
+3. **Bereitstellen** in der Reihenfolge, die sich aus den Grundsätzen ergibt. Teile, die nicht voneinander abhängen,
+   laufen nebeneinander.
+4. **Bestätigen.** Jeder Teil `PROVISIONED` ist im Ziel nachgelesen; für `RELEASE` und `SESSION` sind die
+   Voraussetzungen nach LH-FA-06.a oder LH-FA-08.a erfüllt, die PAM ohne eine Anforderung prüfen kann: Regel, Bindung,
+   Nachweise, Bedingungen und bei einem verwalteten Credential dessen Stand (LH-FA-07.a, „Bezug zu Grants“). Eine
+   Ausgabe löst das nicht aus, und eine Belegung durch andere hindert nur die einzelne Nutzung. Erst dann meldet PAM den
+   Grant als bereit. Bei jeder Anforderung prüft es alles.
+
+**Unvollständig:** Ist der Grant `provisionWithin` nach Beginn eines Versuchs nicht bereit oder scheitert ein Teil
+endgültig, nimmt PAM die schon bereitgestellten Teile zurück, die Zugang geben, und eskaliert. Mit der Abbildung haben
+zwei Personen das freigegeben.
+
+- Für die Rücknahme gelten Belege, `maxRevocationTime` und Eskalation wie für einen Entzug (LH-FA-10.a); bis zum Beleg
+  ist sie verbleibende Exposition. Teile, die nur begrenzen, bleiben. Überlebendes hält einen neuen Versuch nicht auf;
+  es bleibt Exposition und geht in den späteren Entzug des Grants ein.
+- Der Grant bleibt gültig. Ist das Fehlen der zurückgenommenen Rechte belegt, beginnt PAM von selbst neu, sobald das
+  Hindernis behoben ist, höchstens bis zum Ende des Grants. Ist keines bekannt, versucht es das höchstens einmal je
+  `maxEnvironmentAge` (`SPEC-018`), oder eine berechtigte Person stößt es an.
+- `provisionWithin` gilt nur bis zur Bereitschaft. Fällt ein bestätigter Teil später aus, ist der Grant nicht mehr
+  bereit (`IN_PROGRESS`), aber PAM nimmt nichts zurück; über einen fehlenden Zugang entscheidet eine Person (LH-FA-18.a,
+  „Abweichungen“).
+
+**Ablauf:** Zwei Arten sind zu unterscheiden, und wer genehmigt, sieht, welche gilt:
+
+- **Hart:** Verlangt der Grant `ABSOLUTE_EXPIRY`, beendet das Ziel oder der Vermittler jeden Teil selbst, auch wenn PAM
+  ausfällt. PAM setzt das Ende dort um `maxClockSkew` früher als `notAfter`. Eine relative Laufzeit genügt nur, wenn sie
+  bei jeder Ausstellung auf die verbleibende Zeit begrenzt ist. Ist die Durchsetzung für einen Teil nicht nachgewiesen,
+  entsteht der Grant nicht (`GRANT_CONDITION_NOT_ENFORCED`).
+- **Durch PAM:** Sonst entzieht PAM mit dem Ende (LH-FA-10.a). Fällt PAM aus, kann der Zugang bis zur Wiederkehr
+  bestehen; danach entzieht es ihn vor jeder erweiternden Arbeit.
+
+**Verspätete Wirkung:** Wird eine Bereitstellung erst nach dem Ende wirksam, auch durch einen Aufruf mit ungeklärtem
+Ausgang, ist das verbleibende Exposition. PAM gibt nichts darauf frei und entzieht sie.
+
+**Verlängerung:** Der alte Grant bleibt bis zu seinem eigenen Ende `ACTIVE`, auch wenn die Verlängerung schon begonnen
+hat; ihr Beginn bricht keine Sitzung und keine Lease ab. Ist sie bereit, beginnen neue Sitzungen und Herausgaben unter
+ihr. An seinem Ende ist der alte `ENDED`, mit `SUPERSEDED`, wenn die Verlängerung bereit ist, sonst mit `EXPIRED`; seine
+Sitzungen und Leases enden mit ihm, gemeinsame Rechte bleiben (LH-FA-11.a). Wo nur eine Lease oder Sitzung zugleich
+zulässig ist (LH-FA-06.a, „Erneute Herausgabe“; `maxParallel`), beginnt die neue erst nach dem Ende der alten. Ein
+gemeinsamer Teil bleibt bestehen; PAM setzt sein Ende im Ziel erst neu, wenn der neue Grant `ACTIVE` ist. Bis dahin gilt
+das alte. Ohne Unterbrechung bleibt der Zugang deshalb nur, wenn sich beide Fenster überschneiden, bei hartem Ende um
+mindestens die doppelte `maxClockSkew`. PAM zeigt beim Antrag, ob das der Fall ist; in der Kette zählt die
+Überschneidung einmal (LH-FA-03.a).
+
+**Zu kurzes Fenster:** Ist ein Fenster mit hartem Ende nicht länger als die doppelte `maxClockSkew`, wäre es nie
+nutzbar; PAM weist den Antrag ab (`ACCESS_REQUEST_DENIED`). Sonst zeigt es die nutzbare Zeit.
+
+**Zeit, Neustart, Restore:** Ist die Zeit unklar, stellt PAM nichts bereit (`CLOCK_SKEW_EXCEEDED`) und entzieht weiter
+nach der eigenen Uhr. Nach einem Neustart setzt es jeden Vorgang nach dem festgehaltenen Stand fort, zuerst Entzüge.
+Nach einem Restore gilt LH-FA-18.a, „Restore“.
 
 ### LH-FA-06.a — Herausgabe eines Credentials
 
@@ -530,7 +606,7 @@ freigegebenen Fassung der Regel, die die neue Kennung zeigt.
 | `DUE` | Die Generation erreicht `maxAge` der Regel | wartet auf Grants, die den Wert verwenden, höchstens bis `latestAge`; ohne Freigabesperre |
 | `GRANT_END` | Ein Grant endet, dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants, die den Wert verwenden oder deren Empfänger ihn kennen kann, höchstens `maxGrantWait`; nach einem Notfall sofort (LH-FA-09.a) |
 | `TAKEOVER` | Ein vorhandenes Konto ist übernommen oder aufgenommen | sofort |
-| `COMPROMISE` | Eine berechtigte Person meldet einen Verdacht | sofort |
+| `COMPROMISE` | Eine berechtigte Person meldet einen Verdacht, oder eine Zugangssperre entsteht (LH-FA-10.a) | sofort |
 | `ORDERED` | Eine berechtigte Person ordnet nach einem gescheiterten oder aufgegebenen Vorgang oder bei unbekanntem Stand einen neuen an | sofort; ohne offenen schützenden Anlass nur ohne Freigabesperre |
 
 `GRANT_END`, `TAKEOVER` und `COMPROMISE` sind **schützende** Anlässe: Sie laufen wie ein Entzug auch unter einer
@@ -1089,8 +1165,8 @@ das Notfallziel ist. Kann PAM nichts wechseln, etwa weil kein Konto genannt ist,
 1. **Anfordern.** Die Person löst für sich selbst aus, mit eigener `requestId`, Notfallweg und Begründung. Für eine
    andere Person oder einen Workload löst niemand aus. Eine schon bekannte `requestId` liefert nur den Stand.
 2. **Prüfen.** Schlägt eine Prüfung fehl, entsteht kein Zugang, und PAM hält die Abweisung fest:
-   - Die Regel gilt, nennt die Person, und keine Sperre schließt sie aus; Mandant und Anmeldung stimmen mit ihr überein
-     (`EMERGENCY_DENIED`).
+   - Die Regel gilt, nennt die Person, und keine Sperre schließt sie aus, auch keine Zugangssperre für sie oder für den
+     Notfallweg (`ACCESS_BLOCKED`, LH-FA-10.a); Mandant und Anmeldung stimmen mit ihr überein (`EMERGENCY_DENIED`).
    - Die Anmeldung erfüllt die in der Regel verlangte Stärke und Aktualität. Ein Notfall senkt sie nicht; soll bei
      Ausfall eines Anmeldeverfahrens ein anderes genügen, nennt die Regel es vorab.
    - Der Weg ist bereit („Bereitschaft“; `EMERGENCY_PATH_NOT_READY`).
@@ -1205,6 +1281,156 @@ lesbar“ (LH-FA-18.a); das Freigeben einer Notfallregel kann Zugang ermögliche
 
 **Audit:** PAM hält Regel und Fassung, Person, Begründung, Umfang, Beginn und Ende, Benachrichtigungen, Aufräumen,
 Prüfungen des Wegs, die nachträgliche Entscheidung und jede Abweisung fest, nie ein Credential.
+
+### LH-FA-10.a — Entzug und verbleibende Exposition
+
+Wie PAM einen Zugang beendet und wann das als belegt gilt. Ein **Entzug** (`SPEC-102`) gehört zu genau einem Grant und
+besteht aus einzelnen **Maßnahmen**. **Verbleibende Exposition** ist jeder Zugang, dessen Ende verlangt, aber nicht
+belegt ist; ob er besteht, kann dabei unbekannt sein.
+
+**Grundsätze:**
+
+- **Nur Belege zählen.** Die Erfolgsmeldung eines Adapters genügt nicht. Ein Zugang ist entzogen, wenn sein Fehlen
+  nachgelesen ist oder zwei Personen es feststellen (LH-FA-18.a, „Fehlen im Ziel feststellen“).
+- **Eine Sperre ist kein Entzug.** Sie verhindert Neues; Bestehendes bleibt Exposition, bis sein Ende belegt ist.
+- **Ein Entzug wird nicht aufgeschoben.** Niemand kann ihn anhalten, um Arbeit abzuschließen; dafür ist ein neuer Grant
+  nötig.
+- **Aus Exposition entsteht kein Recht.** PAM gibt nichts frei, weil ein Zugang ohnehin noch besteht.
+
+**Anlässe:** jedes Ende eines Grants (`endReason`, `SPEC-090`), eine Zugangssperre (unten) und ein Grund aus der
+Entzugsvorgabe. Ende oder Grund und der Beginn des Entzugs stehen in derselben Transaktion.
+
+**Entzugsvorgabe:** Die Abbildung legt vorab fest (`SPEC-088`), was über das Ende des Grants hinaus gilt. Wer sie
+freigibt und wer den Antrag genehmigt, sieht sie:
+
+- **Bedingung nicht mehr durchgesetzt** oder Vorgabe durch das Profil eingeschränkt (`GRANT_CONDITION_NOT_ENFORCED`,
+  `CAPABILITY_RESTRICTED`; `onConditionLost`): Der Grant endet, oder der Zugang bleibt mit sofortiger Eskalation.
+- **Freigabesperre der Bindung** (`onHold`): Der Zugang bleibt bis zum Ende des Grants, oder der Grant endet, sobald die
+  Sperre länger als `holdTolerance` besteht. Für einen begonnenen Grant bestimmt allein die Entzugsvorgabe, was in
+  diesen beiden Fällen geschieht, nicht die Neubewertung (LH-FA-02.a).
+- **Überlebendes** (`survivors`): Je Teil nennt sie, was dessen Ende überleben kann, etwa Sitzungen, die mit einem
+  herausgegebenen Passwort geöffnet wurden, abgeleitete Token, Delegationen oder in einer Sitzung Gestartetes, und wie
+  es endet: PAM beendet es über eine genannte Bindung, es läuft nach einer nachgewiesenen Höchstdauer ab, oder es ist
+  nicht beendbar. Dass nichts überlebt, verlangt einen Nachweis; ohne ihn gilt `UNKNOWN`. Bei `RELEASE` und `SESSION`
+  zählt das nur, wenn etwas herausgegeben oder zugelassen wurde.
+
+Nutzt ein Grant mehrere Abbildungen, gilt das Strengste: Enden vor Bleiben, die kürzeste Frist. Ein Notfall-Grant ohne
+Abbildung bleibt bei einer weggefallenen Bedingung oder einer Freigabesperre bis zu seinem Ende bestehen, und PAM
+eskaliert sofort; Überlebendes nennt bei ihm die Notfallregel (`SPEC-077`). Wer sie freigibt, sieht das auch, weil ein
+Notfallweg erst wieder bereit ist, wenn nichts Überlebendes mehr offen ist (LH-FA-09.a, „Aufräumen“).
+
+**Maßnahmen,** soweit der Grant sie braucht. PAM beginnt jede, sobald ihre Voraussetzung erfüllt ist; scheitert eine,
+laufen die anderen weiter:
+
+1. **Neues verhindern:** keine Herausgabe, keine Zulassung; offene Zulassungen zurückziehen (LH-FA-08.a).
+2. **Rechte entziehen** (LH-FA-11.a) und **Leases widerrufen** (LH-FA-06.a).
+3. **Sitzungen beenden** (LH-FA-08.a) und Überlebendes beenden oder ablaufen lassen. Eine Höchstdauer zählt ab dem
+   belegten Ende des Rechts.
+4. **Bekannte Credentials wechseln** (LH-FA-07.a, `GRANT_END`). Wartet der Wechsel auf andere Grants, bleibt der alte
+   Wert so lange Exposition.
+
+Nicht nötige Maßnahmen weist PAM mit Grund aus, etwa weil kein Wert herausgegeben wurde oder ein anderer gültiger Bedarf
+dasselbe Recht verlangt. Im zweiten Fall zeigt PAM, durch welchen Grant der Empfänger weiter Zugang hat.
+
+**Stand eines Entzugs:**
+
+| Stand | Bedeutung |
+|---|---|
+| `REQUESTED` | verlangt, noch keine Maßnahme bestätigt |
+| `PARTIAL` | mindestens eine bestätigt, mindestens eine offen |
+| `UNKNOWN` | der Ausgang mindestens einer Maßnahme ist ungeklärt, oder es kann Unbekanntes überlebt haben; geht `PARTIAL` vor |
+| `REVOKED` | jede geforderte Maßnahme ist bestätigt oder das Fehlen festgestellt, und nichts Überlebendes ist offen |
+
+`REVOKED` ist kein Ende für immer: Beobachtet PAM den Zugang wieder, ohne ihn neu bereitgestellt zu haben, ist der
+Entzug wieder offen.
+
+**Fristen und Eskalation:** Jeder Entzug ist nach `maxRevocationTime` überfällig (`REVOCATION_INCOMPLETE`), und PAM
+eskaliert spätestens `maxEscalationTime` danach (`SPEC-018`). Kennt PAM vorher ein Hindernis, eskaliert es sofort und
+nennt Zugang, Empfänger, Ursache und zulässige Schritte. Solange Exposition besteht, wiederholt es die Eskalation je
+`maxEscalationTime`. Wer sie entgegennimmt, wird festgehalten; das beendet sie nicht. PAM versucht jede Maßnahme weiter,
+bis sie bestätigt ist, soweit ihr Abschnitt das erlaubt; Aufträge der BLF nach LH-FA-18.a, „Wiederaufnahme von
+Entzügen“.
+
+**Nicht beendbar:** Kann etwas überleben, das niemand beenden oder ablaufen sehen kann, bleibt der Entzug `UNKNOWN`, bis
+zwei nicht begünstigte Personen das Ende feststellen (`EXPOSURE_END`, `SPEC-039`). Wer die Abbildung freigibt und den
+Antrag genehmigt, sieht das vorher.
+
+**Zugangssperre:** Bei einem Sicherheitsereignis sperrt eine berechtigte Person oder die Anwendung unter ihrer
+technischen Identität einen Empfänger oder eine Ressource (`SPEC-103`), mit Begründung. Die Sperre wirkt sofort. Die
+Sperre einer Ressource betrifft jeden Grant und Antrag, der sie selbst oder in einem Teil seiner Abbildung nennt, und
+jeden Notfall, dessen Ziel sie ist.
+
+- Jeder betroffene Grant endet, jeder offene Antrag wird `STALE`, und neue nimmt PAM nicht an (`ACCESS_BLOCKED`).
+  Herausgegebene Credentials gelten als verdächtig (`COMPROMISE`, LH-FA-07.a).
+- Die Sperre einer Person umfasst jeden Grant, der sie begünstigt, außer den eines Workloads; diese zeigt PAM an, damit
+  sie einzeln gesperrt werden können.
+- Die gesperrte Person handelt in PAM nicht mehr: Sie genehmigt nichts, gibt nichts frei, stellt nichts fest und löst
+  keinen Notfall aus. Auch in ihrer Vertretung handelt niemand (`representedPersonId`). Was sie genehmigt oder
+  freigegeben hat, bleibt gültig, soweit es schon gewirkt hat; PAM zeigt es an. Was zur Wirkung noch eine weitere Person
+  braucht, etwa die erste von zwei Genehmigungen, eine vorgelegte Fassung oder eine erste Feststellung, zählt nicht mehr
+  und ist neu zu beginnen.
+- Die Sperre einer Ressource beendet auch laufende Notfälle, lässt neue aber zu, denn dafür kann der Notfallweg gerade
+  nötig sein. Wer sperrt, kann ihn ausdrücklich mit sperren.
+- Aufheben verlangt zwei verschiedene, nicht betroffene und nicht begünstigte Personen. Wer gesperrt hat, darf eine
+  davon sein. Kein beendeter Grant lebt dadurch wieder auf.
+- PAM meldet jede Sperre sofort über die Anwendung, auch den Personen, die sie aufheben dürfen, soweit es sie kennt.
+  Bleiben davon weniger als zwei übrig, zeigt es das vorher an; die Sperre wirkt trotzdem, und die Anwendung vergibt die
+  Berechtigung an andere.
+- Bei ausgefallenem Audit lässt sich eine Sperre setzen, aber nicht aufheben.
+
+**Nachfolge einer Bindung:** Zugangssperren, offene Entzüge und die Bindungen in `survivors` gehen im Übergang auf die
+neuen Ressourcen über (LH-FA-18.b). Sperren an beiden Seiten bestehen nebeneinander. Bei einem Neuaufbau geht nichts
+über; PAM zeigt beim Vorlegen und Freigeben der neuen Bindung jede bestehende Zugangssperre an Ressourcen anderer
+Bindungen mit demselben `targetSystemId` oder Endpunkt, auch stillgelegter, damit eine berechtigte Person sie dort neu
+setzt.
+
+**Ende während einer Rücknahme** (LH-FA-04.a): Der Entzug übernimmt deren offene Maßnahmen mit ihrer bisherigen Frist
+und, was schon belegt ist, als `CONFIRMED`.
+
+**Neustart und Restore:** PAM setzt offene Entzüge vor jeder erweiternden Arbeit fort. Fristen laufen ab dem
+ursprünglichen Beginn. Nach einem Restore gehören Zugangssperren und Entzüge zum Abgleich (LH-FA-18.a, „Restore“).
+
+**Personen:** Jede Handlung verlangt eine eigene Berechtigung. Für nicht lesbare Zuordnungen gilt „Zuordnung nicht
+lesbar“ (LH-FA-18.a).
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Entzugsvorgabe freigeben | zwei verschiedene, mit der Abbildung | wie dort |
+| Entzug auslösen (Widerruf) | eine (LH-FA-03.a) | zulässig |
+| Hängenden Entzug erneut anstoßen | eine | zulässig |
+| Ende feststellen | zwei verschiedene | ausgeschlossen |
+| Zugangssperre setzen | eine oder die Anwendung | zulässig |
+| Zugangssperre aufheben | zwei verschiedene | ausgeschlossen, ebenso die gesperrte Person |
+
+**Audit:** PAM hält Anlass, jede Maßnahme mit Ergebnis und Beleg, jede nicht nötige mit Grund, jeden Wechsel des Stands,
+jede Eskalation und jede Zugangssperre fest. Fällt das Audit aus, läuft ein Entzug weiter, soweit sein Weg das erlaubt,
+und PAM eskaliert die Lücke (LH-FA-16).
+
+### LH-FA-11.a — Sollzustand aus mehreren Bedarfen
+
+Wie PAM aus allen gültigen Grants ableitet, was im Ziel bestehen soll. Ein **Bedarf** ist, was ein Teil `PROVISIONED`
+eines Grants an einer Ressource verlangt; dazu kommt der Grundbedarf (LH-FA-18.a, „Letzter Bedarf“).
+
+- **Ableiten:** Der Sollzustand einer Ressource ist die Vereinigung aller Bedarfe von Grants in `ACTIVE`. Ist deren
+  Bereitstellung `WITHDRAWING` oder `WITHDRAWN` (`SPEC-101`), zählt nur, was keinen Zugang gibt, etwa Begrenzungen. PAM
+  leitet ihn bei jeder Änderung vollständig neu ab, nie aus dem Istzustand. Gleiche Grants ergeben immer dasselbe.
+- **Gemeinsames Recht:** Verlangen mehrere Grants dasselbe Recht, besteht es, bis der letzte endet. Endet einer, ist
+  sein Entzug insoweit belegt, wenn der Bedarf nachweislich entfallen ist (`OTHER_DEMAND`).
+- **Gemeinsame Rolle:** Sie darf niemandem mehr geben, als sein Grant erfasst (LH-FA-02.a, „Abbildung“). Das gilt auch
+  für Rechte, die erst durch mehrere Grants zusammen entstehen, soweit die Abbildungen sie nennen (`combined`,
+  `SPEC-088`). Hält eine zugesagte Begrenzung zusammen mit bestehenden Grants nicht, entsteht der neue nicht
+  (`GRANT_CONDITION_NOT_ENFORCED`).
+- **Unvereinbare Bedarfe:** Verlangen zwei Grants verschiedene Werte desselben Felds, entsteht der neue nicht
+  (`DEMAND_CONFLICT`); der bestehende bleibt unverändert. Verglichen wird mit jedem Grant in `SCHEDULED` oder `ACTIVE`,
+  dessen Fenster sich überschneidet, in derselben unteilbaren Einheit wie das Entstehen. Beim Beginn wiederholt PAM das;
+  besteht dann ein Konflikt, wartet der Grant, und PAM eskaliert. Eine Person löst das, indem sie einen Grant beendet
+  oder eine andere Abbildung freigeben lässt. PAM wählt keinen Wert aus.
+- **Verschiedene Enden:** Kennt das Ziel nur ein Ende für die ganze Ressource, gilt das späteste, wenn keiner der Grants
+  `ABSOLUTE_EXPIRY` verlangt. Verlangt es einer, ist ein abweichendes Ende ein unvereinbarer Bedarf, außer zwischen
+  einem Grant und seiner Verlängerung: Dort gilt ab deren Beginn das neue Ende.
+- **Vorrang:** Allein eine Zugangssperre und eine von der BLF geführte Schutzmaßnahme übersteuern Bedarfe, und nur im
+  festgehaltenen Umfang. Wer sie auslöst, sieht vorher, welche anderen Grants betroffen sind.
+- **Mehrere Bindungen:** PAM führt den Stand je Teil. Scheitert einer, gilt „Unvollständig“ (LH-FA-04.a).
 
 ### LH-FA-15.a — Rezertifizierung
 
@@ -1818,11 +2044,12 @@ Fehlen zwei Personen, die nicht begünstigt sind, bleibt sie bestehen.
 Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
 
 - **Sie kann Zugang ermöglichen:** PAM nimmt sie nicht an (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Das sind das Freigeben
-  einer Zugriffsvorgabe, einer Abbildung oder einer Herausgabe-, Sitzungs-, Notfall- oder Wechselregel, das Genehmigen
-  eines Antrags (Umfang nach LH-FA-03.a, „Personen“), das Freigeben und Zurückziehen eines Überprüfungsplans, das
-  Bestätigen einer Überprüfung außer der einer Bindung, eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE`
-  und das Anzeigen einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines Credential-Wechsels und
-  das Zurückziehen einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger gelten kann.
+  einer Zugriffsvorgabe, einer Abbildung oder einer Herausgabe-, Sitzungs-, Notfall- oder Wechselregel, eines Ersatzes
+  und einer Übernahme, das Genehmigen eines Antrags (Umfang nach LH-FA-03.a, „Personen“), das Freigeben und Zurückziehen
+  eines Überprüfungsplans, das Bestätigen einer Überprüfung außer der einer Bindung, das Aufheben einer Zugangssperre,
+  `RESET_VALUE` und `RECREATE` und das Anzeigen einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch
+  eines Credential-Wechsels und das Zurückziehen einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch
+  länger gelten kann.
 - **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben und Zulassungen festgehaltenen
   Zuordnungen. PAM weist auf die fehlende Angabe hin, und jede handelnde Person erklärt ausdrücklich, nicht begünstigt
   zu sein. PAM hält die Erklärung an der Handlung und im Audit fest. Die Zahl der Personen bleibt gleich. So laufen
@@ -2139,11 +2366,12 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
    (`SPEC-005`). Auf den Vergleich wartet das nicht, weil PAM damit allein liest und Vorgänge des Wegs `PAM` ausführt.
    Die Einträge der BLF stehen in den Zuordnungen und kommen mit ihnen zurück.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Zugriffsvorgaben, Abbildungen,
-   Anträge, Grants, Übergaben, Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen,
-   Notfallregeln samt Auslösungen und Sperren, Überprüfungspläne, Überprüfungen und ruhende Objekte (LH-FA-15.a),
-   Übernahmen, aufgegebene Zuordnungen, Stilllegungen mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche
-   früherer Restores samt `hiddenObjectsPossible` (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands vor. Sie
-   gleichen sie gegen Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
+   Anträge, Grants samt Entzügen, Zugangssperren, Übergaben, Credential-Generationen, offene Verdachtsmeldungen zu
+   Credentials, Sitzungen, Notfallregeln samt Auslösungen und Sperren, Überprüfungspläne, Überprüfungen und ruhende
+   Objekte (LH-FA-15.a), Übernahmen, aufgegebene Zuordnungen, Stilllegungen mit Rest, Feststellungen (`SPEC-039`,
+   `SPEC-041`) und Vergleiche früherer Restores samt `hiddenObjectsPossible` (`SPEC-052`, `SPEC-006`) des
+   wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17). Der
+   Istzustand des Ziels genügt nicht.
 3. Eine verlorene Sperre wird wieder gesetzt, außer sie diente allein einer verlorenen Stilllegung mit Rest; eine
    Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht belegt ist, behält `RESTORE_UNVERIFIED`, bis eine
    andere Person einen nachgereichten Beleg bestätigt. Jeder offene Freigabeantrag des wiederhergestellten Stands ist
@@ -2423,12 +2651,13 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
    PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
    ändert sich nichts; der Betreiber klärt die offenen Ressourcen oder wählt den Neuaufbau.
-4. **Übergang.** Mit der Freigabe ist die alte Bindung `RETIRED`. PAM ordnet ihre Grants, Abweichungen, Expositionen und
-   den Stand ihrer Notfallziele samt Sperren, offenen und noch nicht nachträglich geprüften Auslösungen (`SPEC-086`) in
-   einer Transaktion der neuen zu und übersetzt Zugriffsvorgaben, Abbildungen (LH-FA-02.a, „Nachfolge einer Bindung“)
-   und Überprüfungspläne samt offenen Überprüfungen und ruhenden Objekten (LH-FA-15.a); bis dahin übersetzt die BLF
-   Bedarfe, die noch die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus LH-FA-18.a, Schritt 6. Ursachen, die beim
-   Anhalten der alten Bindung entstanden sind, gehen auf die neue über; PAM entfernt sie nach dieser Prüfung.
+4. **Übergang.** Mit der Freigabe ist die alte Bindung `RETIRED`. PAM ordnet ihre Grants samt Entzügen, Zugangssperren,
+   Abweichungen, Expositionen und den Stand ihrer Notfallziele samt Sperren, offenen und noch nicht nachträglich
+   geprüften Auslösungen (`SPEC-086`) in einer Transaktion der neuen zu und übersetzt Zugriffsvorgaben, Abbildungen
+   (LH-FA-02.a, „Nachfolge einer Bindung“) und Überprüfungspläne samt offenen Überprüfungen und ruhenden Objekten
+   (LH-FA-15.a); bis dahin übersetzt die BLF Bedarfe, die noch die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus
+   LH-FA-18.a, Schritt 6. Ursachen, die beim Anhalten der alten Bindung entstanden sind, gehen auf die neue über; PAM
+   entfernt sie nach dieser Prüfung.
    - Ergibt die nachträgliche Prüfung einer übertragenen Auslösung `NOT_JUSTIFIED`, sperrt PAM die Person am neuen
      Notfallziel.
    - Eine übertragene Sperre gilt mit dem Zeitpunkt des Übergangs als `since`, denn wer vorher eine Regel für die neue
@@ -4029,6 +4258,7 @@ EmergencyPolicy {
   operations: Set<Text>, triggerPersons: Set<Text>, authentication: List<AuthenticationRequirement>,
   conditions: Set<GrantCondition>, maxDuration: Duration, notify: List<NotifyRecipient>, reviewWithin: Duration,
   testInterval: Duration, evidenceStoreId: Text, dependencies: List<EmergencyDependency>, externalPath: ExternalPath?,
+  survivors: Survivors?,
   state: PROPOSED | ACTIVE | RETIRED, proposedBy: ActingPerson, proposedAt: Instant, approvedBy: ActingPerson?,
   approvedAt: Instant?, retiredBy: ActingPerson?
 }
@@ -4047,6 +4277,7 @@ ExternalPath { location: Text, account: ResourceRef? }
 - `mappingId` und `mappingVersion` nennen die freigegebene Abbildung, nach der das Recht entsteht (LH-FA-18.a, Schritt
   7). Sie enthält nur Teile `PROVISIONED`. Wer freigibt, sieht das Recht. Ändert sich die Abbildung, verlangt das eine
   neue Fassung.
+- `survivors` (`SPEC-088`) ist Pflicht, außer bei `PROVISIONED`; dort gilt die Abbildung.
 - `rotateAfterSession` ist nur zulässig, wenn für das Zielkonto eine Wechselregel gilt; sonst weist PAM die Regel ab.
 - `notify` enthält mindestens einen Empfänger mit `personId`, der nicht in `triggerPersons` steht. Ohne `personId` ist
   er keine Person, etwa eine Leitstelle.
@@ -4192,17 +4423,28 @@ ApprovalRule {
 GrantMapping {
   tenantId: TenantId, mappingId: UUID, version: Long, resource: ResourceSelector, operations: Set<Text>,
   access: Set<RELEASE | SESSION | PROVISIONED>,
-  parts: List<MappingPart>, enforcement: List<ConditionEnforcement>, state: PROPOSED | ACTIVE | SUPERSEDED | RETIRED,
+  parts: List<MappingPart>, enforcement: List<ConditionEnforcement>, combined: List<CombinedRight>,
+  provisionWithin: Duration, revocation: RevocationRule, state: PROPOSED | ACTIVE | SUPERSEDED | RETIRED,
   proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?
 }
-MappingPart = PROVISIONED { bindingId: Text, class: Text, target: Text, conveys: Set<Text> }
-            | RELEASE { bindingId: Text, class: Text, account: Text?, role: Text? }
-            | SESSION { bindingId: Text, class: Text, accountName: Text? }
+MappingPart = PROVISIONED { bindingId: Text, class: Text, target: Text, conveys: Set<Text>, survivors: Survivors }
+            | RELEASE { bindingId: Text, class: Text, account: Text?, role: Text?, survivors: Survivors }
+            | SESSION { bindingId: Text, class: Text, accountName: Text?, survivors: Survivors }
+CombinedRight { withMapping: UUID, conveys: Set<Text> }
 ConditionEnforcement { condition: GrantCondition, bindingId: Text, class: Text }
+RevocationRule { onConditionLost: END | KEEP_ESCALATED, onHold: KEEP | END, holdTolerance: Duration? }
+Survivors { items: List<Survivor>, noneEvidence: Text? }
+Survivor { kind: SESSION | TOKEN | DELEGATION | STARTED | UNKNOWN, ending: SurvivorEnding }
+SurvivorEnding = TERMINATED_BY { bindingId: Text, class: Text } | EXPIRES { maxLifetime: Duration, evidence: Text }
+               | NOT_ENDABLE
 ```
 
 - Je Ressource, Operation und Menge `access` gilt höchstens eine Abbildung; eine zweite weist PAM bei der Freigabe ab.
   Sie gilt nur für Anträge mit genau dieser Menge `access`.
+- `revocation` und `survivors` sind die Entzugsvorgabe (LH-FA-10.a). `holdTolerance` ist nur bei `onHold = END` gesetzt
+  und dann Pflicht. Bei `UNKNOWN` ist `ending` immer `NOT_ENDABLE`. `items` ist nur leer, wenn `noneEvidence` den
+  Nachweis nennt, dass nichts überlebt. `STARTED` ist, was in einer Sitzung gestartet oder angelegt wurde. `combined`
+  nennt Rechte, die erst zusammen mit einer anderen Abbildung entstehen. Das Framework setzt keine Vorgabewerte ein.
 - `target` ist die technische Rolle oder Mitgliedschaft, `conveys` nennt alles, was sie im Ziel verschafft. Weicht das
   Gelesene davon ab, gilt „Abweichungen“ (LH-FA-18.a), und PAM gibt keinen neuen Grant mit ihr frei.
 - Führt PAM die Rolle, die Mitgliedschaft oder das Konto selbst als Ressource, ist `target` oder `account` deren
@@ -4263,6 +4505,7 @@ GrantBasis = REQUEST { requestId: UUID, policies: List<PolicyVersionRef> }
            | EMERGENCY { useId: UUID, policyId: UUID, policyVersion: Long }
 GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED | BINDING_RETIRED
                | RESTORE | RETURNED | ACCESS_MISSING | REVIEW_LAPSED
+               | BLOCKED | CONDITION_LOST | BINDING_HELD
 ```
 
 - Er enthält kein Geheimnis und keine `SecretRef` und nennt kein Zielprodukt. Nach dem Entstehen ändern sich nur `state`
@@ -4279,7 +4522,8 @@ GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED |
   keiner.
 - `SUPERSEDED` nennt einen Grant, den seine Verlängerung ersetzt hat, `RETURNED` die Rückgabe durch den Empfänger,
   `ACCESS_MISSING` das Ende nach `END_MISSING` (LH-FA-18.a), `REVIEW_LAPSED` das Ende, weil eine Überprüfung ohne
-  Entscheidung ablief (LH-FA-15.a). Nach `END` ist es `REVOKED`.
+  Entscheidung ablief (LH-FA-15.a). Nach `END` ist es `REVOKED`. `BLOCKED` nennt eine Zugangssperre, `CONDITION_LOST`
+  und `BINDING_HELD` nennen Gründe aus der Entzugsvorgabe (LH-FA-10.a).
 
 ### SPEC-091 — Gruppenmitgliedschaft
 
@@ -4345,6 +4589,64 @@ ReviewStatus {
   Stand der Bindung (`SPEC-006`) samt den Ausnahmen aus dem letzten freigegebenen Antrag, der `blfVersion` nennt
   (`SPEC-034`).
 - `version` fehlt nur bei Grant und Bindung. `digest` und `reason` sind bei jeder Entscheidung Pflicht.
+
+### SPEC-101 — Bereitstellung
+
+```text
+Provisioning {
+  tenantId: TenantId, grantId: UUID, state: WAITING | IN_PROGRESS | READY | WITHDRAWING | WITHDRAWN,
+  startedAt: Instant?, readyAt: Instant?, dueBy: Instant?, hardExpiry: Boolean, parts: List<PartState>
+}
+PartState {
+  index: Int, state: PENDING | REQUESTED | CONFIRMED | FAILED | UNRESOLVED | WITHDRAWN, confirmedAt: Instant?,
+  code: ErrorCode?
+}
+```
+
+- `index` ist die Stelle in `parts` des Grants. `READY` verlangt `CONFIRMED` für jeden Teil.
+- `startedAt` ist der Beginn des laufenden Versuchs, `dueBy` dieser zuzüglich `provisionWithin`, bei einer Rücknahme
+  deren Beginn zuzüglich `maxRevocationTime`. `hardExpiry` ist wahr, wenn der Grant `ABSOLUTE_EXPIRY` verlangt.
+- `WITHDRAWN` gilt nach „Unvollständig“ (LH-FA-04.a); von dort beginnt PAM neu, solange der Grant `ACTIVE` ist. Mit
+  seinem Ende gilt allein `SPEC-102`.
+
+### SPEC-102 — Entzug
+
+```text
+Revocation {
+  tenantId: TenantId, grantId: UUID, cause: GrantEndReason, startedAt: Instant, dueBy: Instant,
+  state: REQUESTED | PARTIAL | UNKNOWN | REVOKED, measures: List<RevocationMeasure>, revokedAt: Instant?,
+  escalatedAt: Instant?, acknowledgedBy: ActingPerson?
+}
+RevocationMeasure {
+  kind: PREVENT_NEW | REMOVE_RIGHT | REVOKE_LEASE | TERMINATE_SESSION | END_SURVIVOR | ROTATE, reference: Text,
+  required: Boolean, notRequiredReason: OTHER_DEMAND | NOTHING_ISSUED | NOT_IN_GRANT | null,
+  state: OPEN | CONFIRMED | UNRESOLVED | STATED, dueBy: Instant?, evidence: Text?, confirmedAt: Instant?, code: ErrorCode?
+}
+```
+
+- Je Grant besteht höchstens ein Entzug. `dueBy` ist `startedAt` zuzüglich `maxRevocationTime`; an einer Maßnahme steht
+  es nur, wenn sie aus einer Rücknahme stammt und früher fällig ist.
+- `reference` nennt Ressource, Übergabe, Zulassung oder Credential, nie ein Geheimnis. `exposures` in `SPEC-039` nennt
+  dieselbe Angabe.
+- `STATED` heißt, dass zwei Personen das Ende festgestellt haben (`EXPOSURE_END`). `notRequiredReason` ist genau dann
+  gesetzt, wenn `required` falsch ist.
+- Wird ein Zugang wieder beobachtet, ist die Maßnahme wieder `OPEN`, und `revokedAt` entfällt.
+
+### SPEC-103 — Zugangssperre
+
+```text
+AccessBlock {
+  tenantId: TenantId, blockId: UUID, target: BlockTarget, includesEmergency: Boolean, reason: Text,
+  blockedBy: Blocker, blockedAt: Instant, state: ACTIVE | LIFTED, liftRequestedBy: ActingPerson?,
+  liftedBy: ActingPerson?, liftedAt: Instant?, liftReason: Text?
+}
+Blocker = PERSON { person: ActingPerson } | APPLICATION { principal: PrincipalRef }
+BlockTarget = PERSON { personId: Text } | WORKLOAD { principal: PrincipalRef } | RESOURCE { resource: ResourceRef }
+```
+
+- `includesEmergency` ist bei einer Person immer wahr, bei einer Ressource nur auf ausdrückliche Angabe. Workloads lösen
+  keinen Notfall aus.
+- Mehrere Sperren desselben Ziels bestehen nebeneinander; jede endet für sich.
 
 ## 3. Defaults und Konstanten
 
@@ -4428,6 +4730,10 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-096` | `GRANT_MAPPING_TOO_BROAD` | Technische Rolle verschafft mehr, als der Grant erfasst | Abbildung abgewiesen |
 | `SPEC-099` | `REVIEW_OVERDUE` | Überprüfung ohne Entscheidung abgelaufen, oder das Objekt ruht nach einer Überprüfung (LH-FA-15.a) | Folge nach Plan; unter einem ruhenden Objekt nichts Neues; Eskalation |
 | `SPEC-100` | `REVIEW_STALE` | Objekt hat sich seit der Anzeige geändert | Entscheidung zählt nicht; Objekt neu ansehen |
+| `SPEC-104` | `GRANT_NOT_READY` | Nicht jeder Teil des Grants ist bestätigt (LH-FA-04.a) | Keine Nutzung |
+| `SPEC-105` | `REVOCATION_INCOMPLETE` | Entzug nach `maxRevocationTime` nicht vollständig belegt (LH-FA-10.a) | Verbleibende Exposition; Eskalation; Maßnahmen laufen weiter |
+| `SPEC-106` | `DEMAND_CONFLICT` | Bedarfe mehrerer Grants an einer Ressource sind unvereinbar (LH-FA-11.a) | Kein neuer Grant; bestehende unverändert |
+| `SPEC-107` | `ACCESS_BLOCKED` | Zugangssperre für Person, Workload oder Ressource (LH-FA-10.a) | Grants enden; keine Anträge, Handlungen oder Freigaben |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -4481,3 +4787,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Notfallzugriff (LH-FA-09.a) |
 | 2026-12-24 | Zugriffsvorgaben, Grant, Antrag und Genehmigung (LH-FA-02.a, LH-FA-03.a) |
 | 2026-12-25 | Rezertifizierung (LH-FA-15.a) |
+| 2026-12-25 | Bereitstellung, Entzug und Sollzustand (LH-FA-04.a, LH-FA-10.a, LH-FA-11.a) |
