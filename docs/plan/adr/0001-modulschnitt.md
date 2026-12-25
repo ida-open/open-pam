@@ -100,11 +100,12 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher und, für technische Dienste als
    Empfänger oder Verbraucher, die Abfrage der ihnen zugeordneten Personen ein, für Notfallregeln Ersatznachweis und
    Benachrichtigung, den Kanal für Eskalationen samt ihren Empfängern, das Wiederherstellungsprotokoll, für Vorgaben mit
-   Gruppen die Abfrage der Mitgliedschaft und, für Rechte an Konten der Empfänger, die Abfrage dieser Konten, und
-   übergibt PAM nach jedem Start den Bericht der Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim
-   Erzeugen einen eigenen `SecretProvider` für die Aufträge der BLF. Ohne `open-pam-provisioning` und `blf-provisioning`
-   ist keine Bindung freigebbar, auch keine ohne BLF-Anteil; ohne `TransportSecurityFactory`, `SecretProvider` für
-   Aufrufe von PAM oder Adapterquelle ist die Komposition nicht betriebsbereit.
+   Gruppen die Abfrage der Mitgliedschaft, für Rechte an Konten der Empfänger, die Abfrage dieser Konten und, für
+   Voraussetzungen anderer Fachdomänen, je Quelle deren Anschluss, und übergibt PAM nach jedem Start den Bericht der
+   Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen `SecretProvider` für die
+   Aufträge der BLF. Ohne `open-pam-provisioning` und `blf-provisioning` ist keine Bindung freigebbar, auch keine ohne
+   BLF-Anteil; ohne diese beiden, `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder Adapterquelle
+   ist die Komposition nicht betriebsbereit.
 6. **Tests.** `open-pam-testkit` prüft die PAM-Verträge eines Adapters, auch über gesicherte Verbindungen. Der Testlauf
    ist ein eigenes Testmodul neben dem Adapter: Es verwendet `open-pam-testkit`, `blf-testing` und, für die Umsetzung
    der `TransportSecurityFactory`, `blf-security`. Der Adapter selbst hängt davon nicht ab, und das Testkit kennt nur
@@ -165,6 +166,10 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-122`](../../../spec/specification.md#spec-122--konten-eines-empfängers-im-ziel)) gehört zu `open-pam-api`, die
   Rechteabfrage ([`SPEC-123`](../../../spec/specification.md#spec-123--rechteabfrage)) zu `open-pam-adapter-api`.
   Vergleichen und Einordnen liegen im Kern.
+- Bindung: Der Vertrag für Voraussetzungen anderer Fachdomänen
+  ([`SPEC-130`](../../../spec/specification.md#spec-130--voraussetzung-außerhalb-von-pam)) gehört zu `open-pam-api`; die
+  einbettende Anwendung übersetzt ihn in den Vertrag der jeweiligen Domäne. Kein PAM-Modul bekommt dadurch eine Kante
+  auf IAM oder NET. Gesamtstatus und Maßnahmen liegen im Kern.
 - Bindung: Das Wiederherstellungsprotokoll
   ([`SPEC-116`](../../../spec/specification.md#spec-116--wiederherstellungsprotokoll)) gehört zu `open-pam-api`; die
   einbettende Anwendung setzt es außerhalb des Restore-Bereichs um. Ohne es gibt PAM nichts frei. Schreiben und
