@@ -106,7 +106,8 @@ danach ist er `ENDED` mit `EXPIRED`.
 sein Empfänger nicht mehr besteht oder eine Bindung neu freigegeben wird. Er bleibt nur, wenn er mit seinen vorhandenen
 Genehmigungen auch jetzt so entstehen dürfte. Sonst endet er, und PAM entzieht den Zugang (LH-FA-10). Er wird nie
 stillschweigend verkleinert oder erweitert. **Grenze:** Dass eine Person nicht mehr besteht, erfährt PAM nur, wenn die
-Anwendung es meldet; ohne Meldung laufen ihre Grants bis zu ihrem Ende.
+Anwendung es meldet; ohne Meldung laufen ihre Grants bis zu ihrem Ende. Ruht eine Vorgabe oder Abbildung nach einer
+Überprüfung, gilt LH-FA-15.a, „Ruhen“.
 
 - Es zählen Vorgaben, Mitgliedschaft und Bestehen des Empfängers, Genehmigungen, Abbildung und die Prüfung nach
   LH-FA-18.a, Schritt 6. Dass Beginn und Genehmigung zurückliegen, zählt nicht.
@@ -294,7 +295,8 @@ heraus (`CREDENTIAL_RELEASE_DENIED`). Beide sehen, wer den Wert zugleich kennen 
 nach dem Ende eines Grants gelten kann. Zurückziehen darf eine Person allein, auch eine begünstigte, denn es beendet nur
 neue Herausgaben. Bis zum Verbrauchen muss die Fassung, unter der eine Übergabe begann, die geltende sein. Danach gelten
 ihre Fristen für die Übergabe und ihre Lease weiter, auch für eine Lease ohne Verbrauch; ist die Fassung nicht bekannt,
-tritt `maxEnvironmentAge` an die Stelle von `retryInterval`.
+tritt `maxEnvironmentAge` an die Stelle von `retryInterval`. Ruht eine Herausgaberegel nach einer Überprüfung, gilt
+LH-FA-15.a, „Ruhen“.
 
 **Schritte:**
 
@@ -828,7 +830,7 @@ und von keiner Notfallregel dafür als auslösende Person genannt (LH-FA-09.a, �
 `FOUR_EYES_VIOLATION`. Beide sehen, was bei einem Ausfall der Aufzeichnung geschieht. Zurückziehen darf eine Person
 allein, auch eine begünstigte, denn es beendet nur neue Zulassungen. Bis `authorize` muss die Fassung, unter der eine
 Zulassung begann, die geltende sein; danach gelten ihre Vorgaben für die Zulassung und ihre Sitzung bis zu deren Ende
-weiter.
+weiter. Ruht eine Sitzungsregel nach einer Überprüfung, gilt LH-FA-15.a, „Ruhen“.
 
 **Schritte:**
 
@@ -1053,7 +1055,8 @@ Beide Personen sehen, wovon der Weg abhängt und welche anderen Regeln für dens
 eine Person allein, denn es beendet nur neue Auslösungen; PAM meldet es sofort allen, die die Regel als zu
 benachrichtigen nennt. Solange an einem Notfallziel eine Auslösung offen ist, gibt PAM für dieses Ziel keine
 Notfallregel frei, außer bei einer gemeldeten externen Nutzung. Die auslösende Person darf bis zur Prüfung der Auslösung
-für das Ziel keine vorlegen oder freigeben.
+für das Ziel keine vorlegen oder freigeben. Ruht eine Notfallregel oder eine Regel oder Abbildung, die der Weg braucht,
+nach einer Überprüfung, gilt LH-FA-15.a, „Ruhen“.
 
 Freigeben setzt voraus, dass der Zugang selbst möglich ist: Die Herausgabe-, Sitzungs- und Wechselregel, die er braucht,
 gilt, oder das bereitzustellende Recht ist nach LH-FA-18.a freigebbar. Entfällt das später, meldet und eskaliert PAM es
@@ -1202,6 +1205,160 @@ lesbar“ (LH-FA-18.a); das Freigeben einer Notfallregel kann Zugang ermögliche
 
 **Audit:** PAM hält Regel und Fassung, Person, Begründung, Umfang, Beginn und Ende, Benachrichtigungen, Aufräumen,
 Prüfungen des Wegs, die nachträgliche Entscheidung und jede Abweisung fest, nie ein Credential.
+
+### LH-FA-15.a — Rezertifizierung
+
+Wie PAM bestehende Berechtigungen und dauerhafte Freigaben regelmäßig von Personen überprüfen lässt. Ein
+**Überprüfungsplan** (`SPEC-097`) legt fest, was wie oft von wem überprüft wird und was gilt, wenn niemand entscheidet.
+Eine **Überprüfung** (`SPEC-098`) ist der einzelne Vorgang zu genau einem Objekt.
+
+**Was überprüft wird:** Grants, Zugriffsvorgaben, Abbildungen, Herausgabe-, Sitzungs-, Wechsel- und Notfallregeln sowie
+freigegebene Bindungen samt ihren Ausnahmen (`unprovenOperations`, `unguardedClasses`, LH-FA-18.a, Schritt 6).
+Notfall-Grants gehören nicht dazu; für sie gilt die nachträgliche Prüfung (LH-FA-09.a).
+
+**Grundsätze:**
+
+- **Schweigen ist keine Bestätigung.** Bleibt die Entscheidung aus, führt PAM die Folge aus, die der Plan nennt.
+- **Bestätigen erweitert nichts.** Es verlängert keinen Grant, ändert keine Regel und hebt keine Sperre auf. Ein Grant
+  endet weiter zu seinem Zeitpunkt.
+- **Jedes Objekt wird einzeln entschieden.** Eine gemeinsame Bestätigung für mehrere nimmt PAM nicht an.
+- **PAM setzt keine Frist ein.** Objekte ohne Plan laufen weiter; PAM weist sie berechtigten Personen aus,
+  Notfallregeln, Vorgaben ohne Genehmigung und Bindungen mit Ausnahmen zuerst.
+
+**Plan freigeben:** Eine Person legt vor, eine andere gibt frei. Die freigebende ist durch kein erfasstes Objekt
+begünstigt und in keiner erfassten Notfallregel als auslösende Person genannt; sonst ist das `FOUR_EYES_VIOLATION`. Sie
+sieht die erfassten Objekte, wie viele davon sofort fällig werden, die Folgen, die Notfallwege, die von einem erfassten
+Objekt abhängen, und alle Objekte, für die keine zulässige prüfende Person übrig bleibt. Das stellt PAM nur für einzeln
+genannte Personen fest; nennt der Plan eine Gruppe, zeigt es „nicht feststellbar“. Jede Änderung ist eine neue Fassung.
+Eine offene Überprüfung behält dabei ihr `dueAt` oder bekommt ein früheres, frühestens das neue `decideWithin` nach der
+Freigabe; dasselbe gilt, wenn ein weiterer Plan hinzukommt; prüfende Personen und Folgen richten sich nach der geltenden
+Fassung. Erfasst diese das Objekt nicht mehr, ist die Überprüfung `CLOSED`; das sieht, wer freigibt. Auch das
+Zurückziehen verlangt zwei Personen, denn danach überprüft niemand mehr.
+
+Erfassen mehrere Pläne ein Objekt, gilt die kürzeste Frist, und die Folgen gelten zusammen. Prüfen darf nur, wen jeder
+von ihnen zulässt; bleibt feststellbar niemand übrig, weist PAM die Freigabe ab.
+
+**Schritte:**
+
+1. **Fällig werden.** PAM eröffnet die Überprüfung nach Ablauf von `interval`, gerechnet ab der letzten Bestätigung oder
+   Freigabe des Objekts, bei einem Grant ab der letzten Genehmigung durch eine Person. Bei einem Grant ohne Genehmigung
+   zählt die letzte Bestätigung eines Grants seiner Kette, sonst ihr Beginn (LH-FA-03.a). Ist ein Objekt beim Freigeben
+   des Plans schon länger ungeprüft, eröffnet PAM sofort, und `decideWithin` beginnt dann.
+   - **Bindung:** Als Freigabe zählt nur eine der Art `APPROVAL` oder `CONFIGURATION`. PAM zeigt dabei beiden Personen
+     die geltenden Ausnahmen immer vollständig, auch ohne Plan. Eine `CONFIRMATION` ändert weder die Frist noch eine
+     Beanstandung und schließt keine Überprüfung ab.
+2. **Zeigen.** Die prüfende Person sieht Umfang, Empfänger, Zweck, Begründung, wer genehmigt oder freigegeben hat,
+   frühere Überprüfungen, offene Abweichungen und Verdachtsmeldungen, was sich seither geändert hat und wann das Objekt
+   zuletzt genutzt wurde. Kann PAM die Nutzung nicht feststellen, steht das dabei; fehlende Nutzung ist nie eine
+   Entscheidung.
+3. **Entscheiden,** immer mit Begründung:
+   - `CONFIRM`: Das Objekt bleibt unverändert, und die Frist beginnt neu.
+   - `END`: Einen Grant widerruft PAM (LH-FA-03.a). Eine Vorgabe, Abbildung, Herausgabe-, Sitzungs- oder Notfallregel
+     ruht sofort (unten), bis sie nach ihren eigenen Regeln zurückgezogen oder neu freigegeben ist. `endGrants` des
+     Plans gilt dabei ebenso; die Person sieht vorher, welche Grants enden. Eine Wechselregel und eine Bindung gelten
+     als beanstandet weiter, und PAM eskaliert je `decideWithin`, bis zwei Personen die Wechselregel zurückziehen
+     (LH-FA-07.a), die Bindung stillgelegt oder das Objekt neu freigegeben ist. Eine Sperre der Bindung setzt nur, wer
+     dazu berechtigt ist (LH-FA-18.a).
+4. **Festhalten.** Entscheidung, Audit-Ereignis und Wirkung stehen in derselben unteilbaren Einheit. Lässt sich das
+   Ereignis nicht dauerhaft sichern, nimmt PAM keine Bestätigung an. `END` wirkt trotzdem, und PAM eskaliert die Lücke
+   (LH-FA-16).
+
+Die Entscheidung bindet den Digest des Objekts. Hat es sich seit der Anzeige geändert, weist PAM sie ab (`REVIEW_STALE`)
+und zeigt es neu. Eine neue, von zwei Personen freigegebene Fassung schließt die offene Überprüfung ab.
+
+**Wer prüfen darf:** wen der Plan nennt, mit eigener Berechtigung und der verlangten Anmeldung; jeden anderen weist PAM
+ab und hält das fest. Bestätigen darf nicht, wer durch das Objekt begünstigt ist, den Antrag gestellt hat oder in der
+Notfallregel als auslösende Person genannt ist, auch nicht über eine Gruppe, einen zugeordneten Workload oder eine
+genannte Vertretung (`FOUR_EYES_VIOLATION`). Außerdem gelten dieselben Ausschlüsse wie beim Freigeben des Objekts oder,
+bei einem Grant, beim Genehmigen seines Antrags. Für „Gegenseitige Freigabe“ (LH-FA-02.a) zählt eine Bestätigung wie
+eine Freigabe, auch wenn später jemand anderes freigibt oder bestätigt. Durch eine Vorgabe ist begünstigt, wer zu ihren
+Empfängern gehört, durch eine Abbildung, wen LH-FA-02.a dafür vom Freigeben ausschließt. Durch eine Bindung ist niemand
+begünstigt; sie bestätigt jede Person, die der Plan nennt, außer der, die den zuletzt freigegebenen Antrag gestellt hat.
+Ebenso bestätigt niemand eine Fassung, die er selbst vorgelegt hat. Wer das Objekt genehmigt oder freigegeben hat, darf
+prüfen, außer der Plan schließt das mit `excludeApprovers` aus. `END` dürfen auch diese Personen entscheiden, denn es
+schränkt nur ein. Ist eine nötige Mitgliedschaft nicht lesbar, nimmt PAM keine Bestätigung an
+(`GROUP_MEMBERSHIP_UNREADABLE`), und `END` nur von einer Person, die der Plan einzeln nennt.
+
+**Ausbleibende Entscheidung:** PAM erinnert vorher über die Anwendung und eskaliert, sobald feststellbar niemand mehr
+zulässig prüfen kann. Die Frist läuft dabei weiter. Nach `decideWithin` ist die Überprüfung `LAPSED` (`REVIEW_OVERDUE`),
+und PAM eskaliert und führt die Folge aus:
+
+| Objekt | Zulässige Folge |
+|---|---|
+| Grant | endet, PAM entzieht den Zugang (LH-FA-10) |
+| Zugriffsvorgabe, Abbildung | ruht; der Plan legt fest, ob ihre Grants enden oder bis zu ihrem Ende laufen |
+| Herausgabe- und Sitzungsregel | ruht |
+| Notfallregel | ruht oder gilt weiter und eskaliert, wie der Plan es festlegt |
+| Wechselregel | gilt weiter und eskaliert, denn ohne sie bliebe ein bekannter Wert länger gültig |
+| Bindung | gilt weiter und eskaliert, denn sonst fiele das ganze Zielsystem aus |
+
+Gilt das Objekt weiter, ist es als überfällig ausgewiesen, und PAM eröffnet mit dem Ablauf sofort eine neue Überprüfung.
+Läuft auch sie ab, eskaliert PAM erneut.
+
+**Ruhen:** Ein ruhendes Objekt gilt nicht, wo in dieser Spezifikation etwas Neues eine geltende Vorgabe, Abbildung oder
+Regel verlangt. Überall sonst gilt es weiter: für „trifft zu“, für Ausschlüsse von Personen, für die Eindeutigkeit, für
+das Beobachten und Beenden von Sitzungen, für laufende Vorgänge und bei der Neubewertung. So tritt keine laxere Vorgabe
+an seine Stelle, und kein Schutz fällt weg.
+
+- **Vorgabe, Abbildung:** Kein Antrag wird angenommen oder genehmigt, kein Grant entsteht (`REVIEW_OVERDUE`); offene
+  Anträge werden `STALE`. Bestehende Grants, auch in `SCHEDULED`, enden mit `endGrants`; sonst bleiben sie bis zu ihrem
+  Ende voll nutzbar.
+- **Herausgabe-, Sitzungsregel:** Keine neue Herausgabe oder Sitzung beginnt, auch nicht unter einem bestehenden Grant.
+  Laufende bleiben: eine Übergabe ab dem Verbrauchen, eine Sitzung ab `authorize`, wie beim Zurückziehen.
+- **Ausnahme für den Notfall:** Ruht eine Herausgabe- oder Sitzungsregel oder eine Abbildung, weil die Entscheidung
+  ausblieb, bleibt sie für Auslösungen einer geltenden, nicht ruhenden Notfallregel und für die Prüfungen dieses Wegs
+  nutzbar; PAM eskaliert jede Auslösung darüber. `endGrants` beendet dann keinen Notfall-Grant. Hat eine Person sie mit
+  `END` beendet, gilt das nicht. PAM meldet den Weg dann sofort allen, die die Notfallregel in `notify` nennt, als nicht
+  bereit (`EMERGENCY_PATH_NOT_READY`).
+- **Notfallregel:** Niemand löst über sie aus. PAM meldet das Ruhen sofort allen, die sie in `notify` nennt, wie beim
+  Zurückziehen.
+
+Zurückgezogen ist das Objekt damit nicht. Für ein ruhendes oder beanstandetes Objekt eröffnet PAM keine weitere
+Überprüfung. Ruht es, weil die Entscheidung ausblieb, darf eine prüfende Person `END` nachholen; die abgelaufene
+Überprüfung wechselt von `LAPSED` zu `ENDED`, und die Ausnahme für den Notfall entfällt.
+
+**Verspätete Entscheidung:** Sie macht die Folge nicht rückgängig. Ein beendeter Grant braucht einen neuen Antrag. Ein
+ruhendes Objekt gilt erst wieder, wenn zwei Personen es wie eine neue Fassung freigegeben haben. Gilt es weiter, genügt
+eine Bestätigung in der neu eröffneten Überprüfung. Wer ein ruhendes Objekt neu freigibt, sieht, wer es warum beendet
+hat oder dass die Entscheidung ausblieb. Eine vor dem Ruhen vorgelegte Fassung zählt dafür nicht; sie ist neu
+vorzulegen.
+
+**Nachfolge einer Bindung:** Im Übergang (LH-FA-18.b) übersetzt PAM auch den Umfang der Pläne nach derselben Zuordnung
+wie Vorgaben und Abbildungen. Offene Überprüfungen, Fristen und das Ruhen gehen auf das übersetzte Objekt über und
+beginnen nicht neu. Nennt ein Plan die alte Bindung, tritt die neue an ihre Stelle; ihre Frist beginnt mit ihrer
+Freigabe. Regeln, die PAM nicht übersetzt, erfasst der Plan ab ihrer Freigabe für die neue Bindung, außer er nennt die
+alte Regel einzeln. PAM zeigt beim Vorlegen und Freigeben der Nachfolge jeden Planeintrag, der danach nichts mehr
+erfasst, und jede ruhende oder beanstandete Regel der alten Bindung samt Grund.
+
+**Ausfall und Neustart:** Fristen laufen nach dem festgehaltenen Stand weiter; ist die Zeit unklar, wartet PAM mit
+abgelaufenen und nimmt keine Bestätigung an. Von einer Entscheidung und dem Ablauf gilt, was zuerst festgeschrieben ist.
+
+**Störung:** Konnte PAM in den letzten `graceAfterOutage` vor dem Ablauf keine Bestätigung annehmen, endet die Frist
+frühestens `graceAfterOutage` nach dem Ende des Hindernisses. Schweigen bleibt auch dann keine Bestätigung.
+
+- Hindernisse sind ein Ausfall von PAM oder des Audits, eine unklare Zeit und eine nicht lesbare Mitgliedschaft oder
+  Zuordnung, wenn PAM deshalb eine Bestätigung dieses Objekts abgewiesen hat. Wegen Letzterem endet die Frist spätestens
+  `graceAfterOutage` nach dem ursprünglichen Ablauf, auch wenn sie weiter nicht lesbar ist.
+- Fehlt nur eine zulässige Person, läuft die Frist ab.
+- PAM eskaliert ab dem ursprünglichen Ablauf und hält Hindernis und neue Frist fest. `END` nimmt es während der ganzen
+  Zeit an.
+
+**Restore:** Bestätigungen nach der Sicherung fehlen. Eine im wiederhergestellten Stand abgelaufene Frist löst deshalb
+keine Folge aus: PAM eröffnet die Überprüfung nach dem Abgleich neu, einmal mit `decideWithin`. Dass ein Objekt vor dem
+Restore ruhte, gleichen die Personen nach LH-FA-18.a, „Restore“ ab. Ist nicht belegt, dass es nicht ruhte, zeigt PAM das
+bei der neu eröffneten Überprüfung an.
+
+**Personen:** Für nicht lesbare Zuordnungen gilt „Zuordnung nicht lesbar“ (LH-FA-18.a).
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Überprüfungsplan freigeben oder zurückziehen | zwei verschiedene | dürfen vorlegen, nicht freigeben |
+| Bestätigen | eine, die der Plan nennt | ausgeschlossen, ebenso wer das Objekt nicht freigeben oder genehmigen dürfte |
+| Beenden oder beanstanden | eine, die der Plan nennt | zulässig |
+| Ruhendes Objekt wieder zulassen | zwei verschiedene | wie beim Freigeben des Objekts |
+
+**Audit:** PAM hält jede Fassung eines Plans, jede Überprüfung mit gezeigtem Digest, Person, vertretener Person,
+Entscheidung und Begründung, jede Erinnerung, jede ausgeführte Folge und jede Abweisung fest.
 
 ### LH-FA-18.a — Einbindung eines Adapters
 
@@ -1661,7 +1818,8 @@ Ressource, Regel oder Bindung begünstigt ist, hängt es von der Handlung ab:
 
 - **Sie kann Zugang ermöglichen:** PAM nimmt sie nicht an (`WORKLOAD_ASSIGNMENT_UNREADABLE`). Das sind das Freigeben
   einer Zugriffsvorgabe, einer Abbildung oder einer Herausgabe-, Sitzungs-, Notfall- oder Wechselregel, das Genehmigen
-  eines Antrags (Umfang nach LH-FA-03.a, „Personen“), eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE`
+  eines Antrags (Umfang nach LH-FA-03.a, „Personen“), das Freigeben und Zurückziehen eines Überprüfungsplans, das
+  Bestätigen einer Überprüfung außer der einer Bindung, eines Ersatzes und einer Übernahme, `RESET_VALUE` und `RECREATE`
   und das Anzeigen einer verlorenen oder erwarteten Kennung. Ebenso lehnt PAM den Abbruch eines Credential-Wechsels und
   das Zurückziehen einer Wechselregel ab (LH-FA-07.a), weil ein bekannter Wert dadurch länger gelten kann.
 - **Jede andere,** für die Begünstigte ausgeschlossen sind: Es zählen die an Übergaben und Zulassungen festgehaltenen
@@ -1981,10 +2139,10 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
    Die Einträge der BLF stehen in den Zuordnungen und kommen mit ihnen zurück.
 2. PAM legt berechtigten Personen Bindungen samt Sperren, Sperren der Adapterinstanzen, Zugriffsvorgaben, Abbildungen,
    Anträge, Grants, Übergaben, Credential-Generationen, offene Verdachtsmeldungen zu Credentials, Sitzungen,
-   Notfallregeln samt Auslösungen und Sperren, Übernahmen, aufgegebene Zuordnungen, Stilllegungen mit Rest,
-   Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche früherer Restores samt `hiddenObjectsPossible` (`SPEC-052`,
-   `SPEC-006`) des wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise außerhalb des Restore-Bereichs ab
-   (LH-FA-17). Der Istzustand des Ziels genügt nicht.
+   Notfallregeln samt Auslösungen und Sperren, Überprüfungspläne, Überprüfungen und ruhende Objekte (LH-FA-15.a),
+   Übernahmen, aufgegebene Zuordnungen, Stilllegungen mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche
+   früherer Restores samt `hiddenObjectsPossible` (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands vor. Sie
+   gleichen sie gegen Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
 3. Eine verlorene Sperre wird wieder gesetzt, außer sie diente allein einer verlorenen Stilllegung mit Rest; eine
    Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht belegt ist, behält `RESTORE_UNVERIFIED`, bis eine
    andere Person einen nachgereichten Beleg bestätigt. Jeder offene Freigabeantrag des wiederhergestellten Stands ist
@@ -2257,18 +2415,19 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    vorher unter der neuen `bindingId` ein und startet neu, sonst gelten die allgemeinen Werte (`SPEC-005`). PAM meldet
    beim Vorlegen, wenn die Werte beider Bindungen verschieden sind. Eine Lockerung meldet PAM dabei allein nach
    „Lockerung melden“ (`SPEC-005`), jeden anderen Unterschied weiter hier. PAM zeigt auch jede Regel der neuen Bindung,
-   die eine Person freigegeben hat, die das für das Notfallziel der alten nach LH-FA-09.a, „Andere Regeln“ nicht dürfte.
-   Die alte Bindung führt Entzüge bis zur Freigabe weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
+   die eine Person freigegeben hat, die das für das Notfallziel der alten nach LH-FA-09.a nicht dürfte, auch
+   Notfallregeln, und wiederholt das bei der Freigabe der Nachfolge. Die alte Bindung führt Entzüge bis zur Freigabe
+   weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
 3. **Prüfen und freigeben** nach LH-FA-18.a, Schritte 5 und 6. Die BLF verlangt zusätzlich den bestandenen Fall
    `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
    PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
    ändert sich nichts; der Betreiber klärt die offenen Ressourcen oder wählt den Neuaufbau.
 4. **Übergang.** Mit der Freigabe ist die alte Bindung `RETIRED`. PAM ordnet ihre Grants, Abweichungen, Expositionen und
    den Stand ihrer Notfallziele samt Sperren, offenen und noch nicht nachträglich geprüften Auslösungen (`SPEC-086`) in
-   einer Transaktion der neuen zu und übersetzt Zugriffsvorgaben und Abbildungen (LH-FA-02.a, „Nachfolge einer
-   Bindung“); bis dahin übersetzt die BLF Bedarfe, die noch die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus
-   LH-FA-18.a, Schritt 6. Ursachen, die beim Anhalten der alten Bindung entstanden sind, gehen auf die neue über; PAM
-   entfernt sie nach dieser Prüfung.
+   einer Transaktion der neuen zu und übersetzt Zugriffsvorgaben, Abbildungen (LH-FA-02.a, „Nachfolge einer Bindung“)
+   und Überprüfungspläne samt offenen Überprüfungen und ruhenden Objekten (LH-FA-15.a); bis dahin übersetzt die BLF
+   Bedarfe, die noch die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus LH-FA-18.a, Schritt 6. Ursachen, die beim
+   Anhalten der alten Bindung entstanden sind, gehen auf die neue über; PAM entfernt sie nach dieser Prüfung.
    - Ergibt die nachträgliche Prüfung einer übertragenen Auslösung `NOT_JUSTIFIED`, sperrt PAM die Person am neuen
      Notfallziel.
    - Eine übertragene Sperre gilt mit dem Zeitpunkt des Übergangs als `since`, denn wer vorher eine Regel für die neue
@@ -4102,7 +4261,7 @@ AccessGrant {
 GrantBasis = REQUEST { requestId: UUID, policies: List<PolicyVersionRef> }
            | EMERGENCY { useId: UUID, policyId: UUID, policyVersion: Long }
 GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED | BINDING_RETIRED
-               | RESTORE | RETURNED | ACCESS_MISSING
+               | RESTORE | RETURNED | ACCESS_MISSING | REVIEW_LAPSED
 ```
 
 - Er enthält kein Geheimnis und keine `SecretRef` und nennt kein Zielprodukt. Nach dem Entstehen ändern sich nur `state`
@@ -4118,7 +4277,8 @@ GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED |
   Beendete hält es dafür mindestens so lange fest, wie sie zu einer Kette zählen können. Ein Notfall-Grant zählt in
   keiner.
 - `SUPERSEDED` nennt einen Grant, den seine Verlängerung ersetzt hat, `RETURNED` die Rückgabe durch den Empfänger,
-  `ACCESS_MISSING` das Ende nach `END_MISSING` (LH-FA-18.a).
+  `ACCESS_MISSING` das Ende nach `END_MISSING` (LH-FA-18.a), `REVIEW_LAPSED` das Ende, weil eine Überprüfung ohne
+  Entscheidung ablief (LH-FA-15.a). Nach `END` ist es `REVOKED`.
 
 ### SPEC-091 — Gruppenmitgliedschaft
 
@@ -4131,6 +4291,59 @@ MembershipResult = MEMBER | NOT_MEMBER | GROUP_UNKNOWN | UNREADABLE { code: Erro
   Komposition betriebsbereit, PAM gibt aber keine Vorgabe frei, die eine Gruppe nennt.
 - `GROUP_UNKNOWN` zählt als `NOT_MEMBER`, und PAM meldet es. Jeder Zweifel, jede Ausnahme und jede Zeitüberschreitung
   ist `UNREADABLE`.
+
+### SPEC-097 — Überprüfungsplan
+
+```text
+ReviewPlan {
+  tenantId: TenantId, planId: UUID, version: Long, scope: Set<ReviewScope>, interval: Duration, decideWithin: Duration,
+  remindBefore: Duration, graceAfterOutage: Duration, reviewers: Set<SubjectSelector>, authentication: List<AuthenticationRequirement>,
+  excludeApprovers: Boolean, delegationAllowed: Boolean, onLapse: LapseAction, state: PROPOSED | ACTIVE | RETIRED,
+  proposedBy: ActingPerson, proposedAt: Instant, approvedBy: ActingPerson?, approvedAt: Instant?,
+  retireRequestedBy: ActingPerson?, retiredBy: ActingPerson?, retiredAt: Instant?
+}
+ReviewScope { kind: ReviewObjectKind, bindingId: Text?, class: Text?, objectId: Text? }
+ReviewObjectKind = GRANT | ACCESS_POLICY | GRANT_MAPPING | RELEASE_POLICY | SESSION_POLICY | ROTATION_POLICY
+                 | EMERGENCY_POLICY | BINDING
+LapseAction { endGrants: Boolean, suspendEmergency: Boolean }
+```
+
+- `scope` ist nicht leer. Ohne `bindingId`, `class` und `objectId` erfasst ein Eintrag alle Objekte der Art im
+  Mandanten, auch später entstehende.
+- `reviewers` nennt Personen und Gruppen, keine Workloads, und ist nicht leer. `authentication` ist nicht leer und gilt
+  wie in `SPEC-087`. Ohne `delegationAllowed` zählt keine Entscheidung in Vertretung.
+- `endGrants` gilt für ruhende Vorgaben und Abbildungen, `suspendEmergency` für Notfallregeln. Alle übrigen Folgen
+  stehen fest (LH-FA-15.a).
+- Jede Dauer ist positiv, `remindBefore` ist kleiner als `decideWithin`, und `graceAfterOutage` ist nicht größer.
+  Erfassen mehrere Pläne ein Objekt, gilt davon die kürzeste. Das Framework setzt keine Vorgabewerte ein.
+
+### SPEC-098 — Überprüfung
+
+```text
+Review {
+  tenantId: TenantId, reviewId: UUID, plans: List<ReviewPlanRef>, object: ReviewObjectRef, openedAt: Instant,
+  dueAt: Instant, extendedUntil: Instant?, outage: Text?, state: OPEN | CONFIRMED | ENDED | LAPSED | CLOSED, decidedBy: ActingPerson?, decidedAt: Instant?,
+  digest: Text?, reason: Text?
+}
+ReviewPlanRef { planId: UUID, version: Long }
+ReviewObjectRef { kind: ReviewObjectKind, objectId: Text, version: Long? }
+ReviewStatus {
+  tenantId: TenantId, object: ReviewObjectRef, lastConfirmedAt: Instant, suspendedSince: Instant?,
+  suspendedBy: UUID?, overdue: Boolean, contested: Boolean
+}
+```
+
+- Je Objekt ist höchstens eine Überprüfung `OPEN`. `CLOSED` heißt, dass das Objekt vorher endete oder eine neue Fassung
+  bekam oder dass kein Plan es mehr erfasst.
+- `ReviewStatus` besteht je Objekt. `suspendedSince` ist gesetzt, solange es ruht; `suspendedBy` nennt die Überprüfung,
+  die das ausgelöst hat; `LAPSED` wird dort `ENDED`, wenn jemand `END` nachholt, mit Person, Zeitpunkt und Begründung.
+  `overdue` und `contested` gelten nur für Objekte, die weiter gelten: nach Ablauf und, bei Wechselregel und Bindung,
+  nach `END`.
+- `extendedUntil` und `outage` nennen neue Frist und Hindernis nach einer Störung (LH-FA-15.a).
+- Bei `BINDING` ist `objectId` die `bindingId`, sonst die UUID des Objekts als Text. `digest` erfasst dort den geltenden
+  Stand der Bindung (`SPEC-006`) samt den Ausnahmen aus dem letzten freigegebenen Antrag, der `blfVersion` nennt
+  (`SPEC-034`).
+- `version` fehlt nur bei Grant und Bindung. `digest` und `reason` sind bei jeder Entscheidung Pflicht.
 
 ## 3. Defaults und Konstanten
 
@@ -4212,6 +4425,8 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-094` | `ACCESS_REQUEST_STALE` | Vorgabe oder Abbildung hat sich während des Antrags geändert | Antrag endet; neuer Antrag nötig |
 | `SPEC-095` | `GROUP_MEMBERSHIP_UNREADABLE` | Mitgliedschaft einer Gruppe nicht lesbar (`SPEC-091`) | Kein neuer Grant und keine Freigabe einer Vorgabe oder Abbildung; Eskalation |
 | `SPEC-096` | `GRANT_MAPPING_TOO_BROAD` | Technische Rolle verschafft mehr, als der Grant erfasst | Abbildung abgewiesen |
+| `SPEC-099` | `REVIEW_OVERDUE` | Überprüfung ohne Entscheidung abgelaufen, oder das Objekt ruht nach einer Überprüfung (LH-FA-15.a) | Folge nach Plan; unter einem ruhenden Objekt nichts Neues; Eskalation |
+| `SPEC-100` | `REVIEW_STALE` | Objekt hat sich seit der Anzeige geändert | Entscheidung zählt nicht; Objekt neu ansehen |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -4264,3 +4479,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-24 | Vermittelte Sitzung (LH-FA-08.a) |
 | 2026-12-24 | Notfallzugriff (LH-FA-09.a) |
 | 2026-12-24 | Zugriffsvorgaben, Grant, Antrag und Genehmigung (LH-FA-02.a, LH-FA-03.a) |
+| 2026-12-25 | Rezertifizierung (LH-FA-15.a) |
