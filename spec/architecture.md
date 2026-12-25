@@ -636,7 +636,7 @@ sequenceDiagram
     alt Voraussetzung fällt weg
         App-->>Life: Stand nicht mehr bestätigt
         Life-->>App: nicht mehr bereit, Eskalation
-        Life->>Cred: nichts Neues; Bestehendes nach freigegebener Regel
+        Life->>Cred: nichts Neues, Bestehendes nach freigegebener Regel
         Life->>Prov: je nach Regel Rechte zurücknehmen
     else Grant endet
         Life->>Prov: eigene Rechte entziehen
