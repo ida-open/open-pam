@@ -7,6 +7,7 @@
 **Autor:** Claude (Architect)
 
 **Bezug:** [`LH-QA-06`](../../../spec/lastenheft.md#lh-qa-06--architektur-und-unabhängigkeit),
+[`LH-FA-01`](../../../spec/lastenheft.md#lh-fa-01--privilegierte-ressourcen-und-subjekte),
 [`LH-FA-02`](../../../spec/lastenheft.md#lh-fa-02--privilegierte-zugriffsvorgaben),
 [`LH-FA-03`](../../../spec/lastenheft.md#lh-fa-03--beantragung-und-genehmigung),
 [`LH-FA-04`](../../../spec/lastenheft.md#lh-fa-04--just-in-time-access),
@@ -162,6 +163,11 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-068`](../../../spec/specification.md#spec-068--sitzungsverträge)) gehören zu `open-pam-adapter-api`, je
   Fähigkeit eine eigene Schnittstelle. Den Vermittler spricht allein der Adapter an; eine weitere Kante brauchen sie
   nicht.
+- Bindung: Der authentisierte Kontext
+  ([`SPEC-135`](../../../spec/specification.md#spec-135--authentisierter-kontext)) gehört zu `open-pam-api`; der
+  Sicherheitskontext und der Nachweis darin sind Typen aus `blf-api`. Die Registrierung von Ressourcen liegt im Kern und
+  liest Kennungen über die vorhandenen Verträge der Adapter und die Provisionierungsanbindung. Eine weitere Kante
+  braucht beides nicht.
 - Bindung: Die Abfrage der Konten eines Empfängers
   ([`SPEC-122`](../../../spec/specification.md#spec-122--konten-eines-empfängers-im-ziel)) gehört zu `open-pam-api`, die
   Rechteabfrage ([`SPEC-123`](../../../spec/specification.md#spec-123--rechteabfrage)) zu `open-pam-adapter-api`.
