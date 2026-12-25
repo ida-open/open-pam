@@ -1273,10 +1273,11 @@ genannte Vertretung (`FOUR_EYES_VIOLATION`). Außerdem gelten dieselben Ausschl�
 bei einem Grant, beim Genehmigen seines Antrags. Für „Gegenseitige Freigabe“ (LH-FA-02.a) zählt eine Bestätigung wie
 eine Freigabe, auch wenn später jemand anderes freigibt oder bestätigt. Durch eine Vorgabe ist begünstigt, wer zu ihren
 Empfängern gehört, durch eine Abbildung, wen LH-FA-02.a dafür vom Freigeben ausschließt. Durch eine Bindung ist niemand
-begünstigt; sie bestätigt jede Person, die der Plan nennt, außer der, die den zuletzt freigegebenen Antrag gestellt hat.
-Ebenso bestätigt niemand eine Fassung, die er selbst vorgelegt hat. Wer das Objekt genehmigt oder freigegeben hat, darf
-prüfen, außer der Plan schließt das mit `excludeApprovers` aus. `END` dürfen auch diese Personen entscheiden, denn es
-schränkt nur ein. Ist eine nötige Mitgliedschaft nicht lesbar, nimmt PAM keine Bestätigung an
+begünstigt; sie bestätigt jede Person, die der Plan nennt, außer wer den zuletzt freigegebenen Antrag der Art `APPROVAL`
+oder `CONFIGURATION` oder den Antrag gestellt hat, aus dem die geltenden Ausnahmen stammen. Eine `CONFIRMATION` zählt
+dabei nicht. Ebenso bestätigt niemand eine Fassung, die er selbst vorgelegt hat. Wer das Objekt genehmigt oder
+freigegeben hat, darf prüfen, außer der Plan schließt das mit `excludeApprovers` aus. `END` dürfen auch diese Personen
+entscheiden, denn es schränkt nur ein. Ist eine nötige Mitgliedschaft nicht lesbar, nimmt PAM keine Bestätigung an
 (`GROUP_MEMBERSHIP_UNREADABLE`), und `END` nur von einer Person, die der Plan einzeln nennt.
 
 **Ausbleibende Entscheidung:** PAM erinnert vorher über die Anwendung und eskaliert, sobald feststellbar niemand mehr
