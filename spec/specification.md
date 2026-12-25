@@ -1157,8 +1157,12 @@ dafür auf einen Weg außerhalb von PAM verweisen; diesen setzt PAM nicht durch.
 **Externe Nutzung:** Meldet eine Person die Nutzung eines Wegs außerhalb von PAM, hält PAM die meldende Person fest,
 benachrichtigt alle in der Regel genannten Empfänger, behandelt das genannte Konto wie bei einem Verdacht (`COMPROMISE`,
 LH-FA-07.a) und verlangt die Prüfung wie bei einer Auslösung. Auf die Bereitschaft wirkt die Meldung nur, wenn das Konto
-das Notfallziel ist. Kann PAM nichts wechseln, etwa weil kein Konto genannt ist, eskaliert es, und die Nutzung ist
-`CLEARED`, sobald zwei nicht begünstigte Personen `EXPOSURE_END` feststellen (`SPEC-039`).
+das Notfallziel ist. Der Wechsel allein räumt sie nicht auf, denn Sitzungen und Token, die dabei entstanden sind, können
+ihn überleben: `CLEARED` ist sie erst, wenn das Konto gewechselt ist und zwei verschiedene, nicht begünstigte Personen
+auch deren Ende feststellen (`EXPOSURE_END`, `SPEC-039`). Diese Feststellung entfällt nur, wenn die Notfallregel für
+diesen Weg nachweist, dass nichts überlebt (`externalPath`, `SPEC-077`). Kann PAM nichts wechseln, etwa weil kein Konto
+genannt ist, tritt die Feststellung, die auch das Ende dieses Zugangs umfasst, an die Stelle des Wechsels und ist immer
+nötig. Bis dahin ist die Nutzung eskalierte Exposition und das Notfallziel, wenn es das Konto ist, nicht `FREE`.
 
 **Auslösen:**
 
@@ -3555,7 +3559,10 @@ AbsenceStatement {
 - **`EXPOSURE_END`** steht für die Fälle ohne Aufruf der BLF, auch für Vorgänge des Wegs `PAM`. Bei ungeklärtem Aufruf
   nimmt PAM sie nicht an (LH-FA-18.a, „Fehlen im Ziel feststellen“). `resource` ist nur gesetzt, wenn es eine gibt;
   Versionen, Zugangskennung und `commandId` bleiben leer. Sie ist mit dem Festhalten `RECORDED`. Kommt zwischen beiden
-  Feststellungen ein neuer Entzug oder Zugang an der Ressource hinzu, beginnt es neu.
+  Feststellungen ein neuer Entzug oder Zugang an der Ressource hinzu, beginnt es neu. Eine Feststellung zu Überlebendem
+  (LH-FA-10.a) zählt erst, wenn das Ende des Rechts oder der Wechsel des Credentials belegt ist, aus dem es entstand;
+  ist kein Wechsel möglich, umfasst sie beides und ist sofort zulässig. Bei externer Nutzung nennt `exposures` die
+  `useId` (`SPEC-078`).
 - **`PROCESS_ENDED`** sagt, dass die in `exposures` genannten Vorgänge des Wegs `PAM` im Ziel nicht mehr wirken können.
   PAM hält sie ohne Aufruf der BLF fest; sie ist sofort `RECORDED` und beendet selbst keine Exposition.
 - **`PROCESS_ABANDONED`** gibt die in `exposures` genannten Credential-Wechsel auf, deren Aufrufe nicht mehr wirken
@@ -4268,7 +4275,7 @@ EmergencyAccess = RELEASE { resourceKey: Text } | RELEASE_DYNAMIC { role: Text }
 AuthenticationRequirement { method: Text, maxAge: Duration }
 NotifyRecipient { principal: PrincipalRef, personId: Text? }
 EmergencyDependency { system: Text, onFailure: Text }
-ExternalPath { location: Text, account: ResourceRef? }
+ExternalPath { location: Text, account: ResourceRef?, noneEvidence: Text? }
 ```
 
 - `triggerPersons` nennt einzelne Personen, keine Gruppen und keine Workloads, und ist nicht leer.
@@ -4282,7 +4289,9 @@ ExternalPath { location: Text, account: ResourceRef? }
 - `notify` enthält mindestens einen Empfänger mit `personId`, der nicht in `triggerPersons` steht. Ohne `personId` ist
   er keine Person, etwa eine Leitstelle.
 - `location` beschreibt, wo der Weg außerhalb von PAM beschrieben ist, und enthält kein Geheimnis. Fehlt `account`,
-  bekommt das angezeigt, wer freigibt.
+  bekommt das angezeigt, wer freigibt. `noneEvidence` nennt den Nachweis, dass bei diesem Weg nichts den Wechsel des
+  Kontos überlebt; es setzt `account` voraus und zählt nur, wenn das gemeldete Konto dieses ist. Fehlt es, sieht das,
+  wer freigibt.
 - Mehrere Regeln für dasselbe Notfallziel sind zulässig; Stand und Sperren gelten für alle (`SPEC-086`). Wer freigibt,
   sieht die anderen. Jede Dauer ist positiv.
 - Eine Änderung ist eine neue `version` und verlangt eine neue Freigabe; bis dahin gilt die bisherige. Das Framework
@@ -4305,7 +4314,8 @@ NotificationState { recipient: PrincipalRef, state: PENDING | DELIVERED | FAILED
 - Sie ist offen, bis sie `CLEARED` oder `FAILED` ist. `FAILED` heißt, dass nur ein Ersatznachweis, aber kein Grant
   entstand; eine nachträgliche Prüfung entfällt, und nur dann ist `review` `NOT_REQUIRED`. `CLEARED` heißt, dass jeder
   Zugang aus ihr nachweislich beendet und jedes geforderte Credential gewechselt ist, bei externer Nutzung ohne
-  möglichen Wechsel, dass zwei Personen das Ende festgestellt haben.
+  möglichen Wechsel oder ohne `noneEvidence` (`SPEC-077`) außerdem, dass zwei Personen das Ende festgestellt haben. Es
+  gilt die Fassung der Regel, unter der die Nutzung gemeldet wurde.
 - `external` ist wahr, wenn eine Person die Nutzung eines Wegs außerhalb von PAM gemeldet hat; sie ist dann sofort
   `ENDING`, und `reportedBy` nennt diese Person. Nur bei `external`, `reconstructed` oder `FAILED` dürfen `requestId`,
   `grantId`, `person`, `reason` und `notAfter` fehlen.
