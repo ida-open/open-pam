@@ -104,13 +104,14 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    Außerdem bindet die Anwendung die Umsetzung der `TransportSecurityFactory`, den `SecretProvider` für Aufrufe von PAM,
    die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher und, für technische Dienste als
    Empfänger oder Verbraucher, die Abfrage der ihnen zugeordneten Personen ein, für Notfallregeln Ersatznachweis und
-   Benachrichtigung, den Kanal für Eskalationen samt ihren Empfängern, das Wiederherstellungsprotokoll, für Vorgaben mit
-   Gruppen die Abfrage der Mitgliedschaft, für Rechte an Konten der Empfänger, die Abfrage dieser Konten und, für
+   Benachrichtigung, den Kanal für Eskalationen samt ihren Empfängern, das Wiederherstellungsprotokoll, die
+   Zeitquelle, die Meldung überschrittener Grenzen an den Betreiber, für Vorgaben mit Gruppen die Abfrage der
+   Mitgliedschaft, für Rechte an Konten der Empfänger die Abfrage dieser Konten und, für
    Voraussetzungen anderer Fachdomänen, je Quelle deren Anschluss, und übergibt PAM nach jedem Start den Bericht der
    Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen `SecretProvider` für die
    Aufträge der BLF. Ohne `open-pam-provisioning` und `blf-provisioning` ist keine Bindung freigebbar, auch keine ohne
-   BLF-Anteil; ohne diese beiden, `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder Adapterquelle
-   ist die Komposition nicht betriebsbereit.
+   BLF-Anteil; ohne diese beiden, `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM, Adapterquelle,
+   Zeitquelle oder Meldung an den Betreiber ist die Komposition nicht betriebsbereit.
 6. **Tests.** `open-pam-testkit` prüft die PAM-Verträge eines Adapters, auch über gesicherte Verbindungen. Der Testlauf
    ist ein eigenes Testmodul neben dem Adapter: Es verwendet `open-pam-testkit`, `blf-testing` und, für die Umsetzung
    der `TransportSecurityFactory`, `blf-security`. Der Adapter selbst hängt davon nicht ab, und das Testkit kennt nur
