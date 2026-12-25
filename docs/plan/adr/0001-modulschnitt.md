@@ -19,6 +19,7 @@
 [`LH-FA-12`](../../../spec/lastenheft.md#lh-fa-12--provisionierung-und-interaktive-operationen),
 [`LH-FA-15`](../../../spec/lastenheft.md#lh-fa-15--rezertifizierung),
 [`LH-FA-16`](../../../spec/lastenheft.md#lh-fa-16--audit-und-betriebssteuerung),
+[`LH-FA-17`](../../../spec/lastenheft.md#lh-fa-17--neustart-und-restore),
 [`LH-FA-18`](../../../spec/lastenheft.md#lh-fa-18--produktunabhängige-integration),
 [`LH-FA-19`](../../../spec/lastenheft.md#lh-fa-19--einbettung-und-komposition),
 [`LH-QA-08`](../../../spec/lastenheft.md#lh-qa-08--adapterkonformität),
@@ -96,9 +97,9 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    Außerdem bindet die Anwendung die Umsetzung der `TransportSecurityFactory`, den `SecretProvider` für Aufrufe von PAM,
    die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher und, für technische Dienste als
    Empfänger oder Verbraucher, die Abfrage der ihnen zugeordneten Personen ein, für Notfallregeln Ersatznachweis und
-   Benachrichtigung, den Kanal für Eskalationen samt ihren Empfängern, für Vorgaben mit Gruppen die Abfrage der
-   Mitgliedschaft, und übergibt PAM nach jedem Start den Bericht der Initialisierung der BLF. Einem Adapter mit
-   Connector gibt sie beim Erzeugen einen eigenen `SecretProvider` für die Aufträge der BLF. Ohne
+   Benachrichtigung, den Kanal für Eskalationen samt ihren Empfängern, das Wiederherstellungsprotokoll, für Vorgaben mit
+   Gruppen die Abfrage der Mitgliedschaft, und übergibt PAM nach jedem Start den Bericht der Initialisierung der BLF.
+   Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen `SecretProvider` für die Aufträge der BLF. Ohne
    `open-pam-provisioning` und `blf-provisioning` ist keine Bindung freigebbar, auch keine ohne BLF-Anteil; ohne
    `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder Adapterquelle ist die Komposition nicht
    betriebsbereit.
@@ -158,6 +159,10 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-068`](../../../spec/specification.md#spec-068--sitzungsverträge)) gehören zu `open-pam-adapter-api`, je
   Fähigkeit eine eigene Schnittstelle. Den Vermittler spricht allein der Adapter an; eine weitere Kante brauchen sie
   nicht.
+- Bindung: Das Wiederherstellungsprotokoll
+  ([`SPEC-116`](../../../spec/specification.md#spec-116--wiederherstellungsprotokoll)) gehört zu `open-pam-api`; die
+  einbettende Anwendung setzt es außerhalb des Restore-Bereichs um. Ohne es gibt PAM nichts frei. Schreiben und
+  Vergleichen liegen im Kern; eine weitere Kante braucht er dafür nicht.
 - Bindung: Der Kanal für Eskalationen ([`SPEC-110`](../../../spec/specification.md#spec-110--eskalation)) gehört zu
   `open-pam-api`; die einbettende Anwendung setzt ihn um. Ohne Empfänger entsteht kein neuer Grant. Ebenso gehört die
   Übergabe der Ergebnisse der Kettenprüfung

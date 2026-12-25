@@ -1579,10 +1579,11 @@ frühestens `graceAfterOutage` nach dem Ende des Hindernisses. Schweigen bleibt 
 - PAM eskaliert ab dem ursprünglichen Ablauf und hält Hindernis und neue Frist fest. `END` nimmt es während der ganzen
   Zeit an.
 
-**Restore:** Bestätigungen nach der Sicherung fehlen. Eine im wiederhergestellten Stand abgelaufene Frist löst deshalb
-keine Folge aus: PAM eröffnet die Überprüfung nach dem Abgleich neu, einmal mit `decideWithin`. Dass ein Objekt vor dem
-Restore ruhte, gleichen die Personen nach LH-FA-18.a, „Restore“ ab. Ist nicht belegt, dass es nicht ruhte, zeigt PAM das
-bei der neu eröffneten Überprüfung an.
+**Restore:** Bestätigungen nach der Sicherung fehlen im wiederhergestellten Stand. Belegt das
+Wiederherstellungsprotokoll eine (LH-FA-17.a), gilt sie mit ihrer Frist. Eine andere abgelaufene Frist löst keine Folge
+aus: PAM eröffnet die Überprüfung nach dem Abgleich neu, einmal mit `decideWithin`. Dass ein Objekt vor dem Restore
+ruhte, gleichen die Personen nach LH-FA-18.a, „Restore“ ab. Ist nicht belegt, dass es nicht ruhte, zeigt PAM das bei der
+neu eröffneten Überprüfung an.
 
 **Personen:** Für nicht lesbare Zuordnungen gilt „Zuordnung nicht lesbar“ (LH-FA-18.a).
 
@@ -1761,7 +1762,9 @@ Kennt PAM bei einem ungültigen Nachweis oder einer anderen Lücke als der nach 
 erklärt jede der beiden schließenden Personen ausdrücklich, weder begünstigt zu sein noch gehandelt zu haben.
 
 **Restore:** Nachweise, Vormerkungen, Lücken, Befunde und Meldungen seit der Sicherung fehlen. PAM hält diese Zeit in
-jedem wiederhergestellten Mandanten je `restoreId` als eine Lücke fest und eskaliert offene Anlässe neu.
+jedem wiederhergestellten Mandanten je `restoreId` als eine Lücke fest und eskaliert offene Anlässe neu. War zugleich
+das Wiederherstellungsprotokoll zurückgesetzt oder verändert (LH-FA-17.a), nennt die Lücke auch das; wer sie schließt,
+sieht und bestätigt es.
 
 - Der Abgleich nach LH-FA-18.a, „Restore“, läuft trotz der Lücke. Die Restore-Sperre gibt PAM erst frei, wenn sie
   geschlossen ist.
@@ -1772,6 +1775,167 @@ jedem wiederhergestellten Mandanten je `restoreId` als eine Lücke fest und eska
 **Grenzen:** Ereignisse seit dem letzten Prüfpunkt der Kette sind gegen jemanden mit Schreibzugriff auf die Datenbank
 nicht gesichert (`open-iam:SPEC-123`). Ob eine Begründung vertrauliche Angaben enthält, kann PAM nicht prüfen; die
 Eingabe weist darauf hin.
+
+### LH-FA-17.a — Neustart und Restore
+
+Wie PAM nach einem Neustart weiterarbeitet und woran es nach einem Restore erkennt, was noch gilt. Was je Gegenstand
+abzugleichen ist, sagt der Absatz „Restore“ seines Abschnitts, den Ablauf insgesamt LH-FA-18.a, „Restore“. Hier stehen
+die Nachweise dafür.
+
+**Grundsätze:**
+
+- **Der eigene Stand genügt nur nach einem Neustart.** Nach einem Restore kann er veraltet sein; dann zählt allein, was
+  Nachweise außerhalb des Restore-Bereichs belegen.
+- **Unbelegt heißt beendet, verbraucht oder gesperrt.** Weder der wiederhergestellte Stand noch das Ziel belegt, dass
+  ein Zugang noch erlaubt ist.
+- **Kein Zugang lebt auf.** PAM stellt nach einem Restore keinen Zugang von selbst wieder her. Sperren bildet es dagegen
+  aus dem Protokoll nach. Wer den Zugang braucht, beantragt ihn neu.
+- **Entzüge zuerst.** Nach jedem Start laufen einschränkende Arbeiten vor jeder erweiternden.
+
+**Wiederherstellungsprotokoll:** Die äußeren Nachweise liegen in einem eigenen Protokoll (`SPEC-116`), das die Anwendung
+anbindet. Es wird nicht zusammen mit der Datenhaltung gesichert oder zurückgesetzt, nimmt Einträge nur an und schützt
+sie gegen fremdes Lesen und unbemerkte Änderung. Es enthält kein Credential, keine `SecretRef` und keine Begründung, nur
+Kennungen, Fassungen, Zustände, Zeitpunkte und Prüfwerte.
+
+PAM schreibt einen Eintrag für jede Änderung, die ein Abgleich später braucht:
+
+| Gegenstand | Eingetragen wird |
+|---|---|
+| Grant | Beginn der Geltung mit Empfänger, Zeitfenster, Prüfwert und jedem Teil (Bindung, Klasse, Ressource, Konto oder Rolle); jedes vorzeitige Ende |
+| Vorgabe, Abbildung, Herausgabe-, Sitzungs-, Wechsel- und Notfallregel, Überprüfungsplan | jede freigegebene Fassung mit Prüfwert; Zurückziehen; Ruhen und neue Zulassung |
+| Überprüfung | Bestätigung mit neuer Frist |
+| Übergabe und Zulassung | Verbrauch mit Empfänger, Generation oder Lease; belegtes Ende |
+| Credential | geltende Generation, Verdacht, `unknownHolders` |
+| Sperren | Setzen und Aufheben jeder Zugangssperre, Freigabesperre und Sperre an einem Notfallziel, mit Person oder Ressource und Umfang |
+| Notfall | Auslösung, Ende, Aufräumen, Ergebnis der Prüfung |
+| Adapterinstanz | Sperren und Aufheben; jeder Wechsel von Konfiguration oder Zugangsdaten mit Fassung |
+| Bindung | jede Freigabe und Bestätigung mit Prüfwert über Stand und Bereich, gleich auf welchem Weg; dazu, was LH-FA-18.a, „Erst vergleichen, dann Zugänge zuordnen“ verlangt; Stilllegung, auch mit Rest; Übernahme und aufgegebene Zuordnung |
+| Feststellungen | jede nach `SPEC-039` und `SPEC-041` |
+| Lücke, ungültiger Nachweis (LH-FA-16.a) | Feststellen und Schließen |
+
+**Schreiben:**
+
+1. PAM merkt jeden Eintrag in der Transaktion der Änderung vor (`SPEC-117`) und überträgt ihn danach. Eine Änderung
+   wartet nicht auf die Übertragung. Nur eine Übergabe oder Zulassung beginnt ihren ersten Aufruf erst, wenn der
+   Verbrauch vorgemerkt ist. Fehlt später ein öffnender Eintrag, endet der Zugang; das ist sicher.
+2. Fehlt dagegen ein schließender Eintrag, etwa ein Widerruf, könnte ein beendeter Zugang als belegt gelten. Deshalb
+   schreibt PAM regelmäßig eine **Marke**: Bis zu diesem Zeitpunkt ist alles übertragen.
+3. Liegt die letzte Marke länger als `maxRecoveryLogDelay` (`SPEC-018`) zurück, entsteht im Mandanten nichts Neues, bis
+   alles übertragen ist (`RECOVERY_LOG_UNAVAILABLE`). Schutzmaßnahmen und Notfälle bleiben möglich, und PAM eskaliert.
+   **Nichts Neues** heißt hier wie bei einer Lücke (LH-FA-16.a, „Ausfall“, Nr. 5): Neue Grants, Herausgaben, Sitzungen
+   und Freigaben warten, eine begonnene Bereitstellung läuft weiter.
+4. Ohne angebundenes Protokoll gibt PAM keine Regel und keine Bindung frei, und es entsteht kein Grant.
+5. **Schlussmarke:** Vor einem geordneten Ende lässt der Betreiber PAM abschließen. Kein Prozess nimmt dann noch eine
+   Änderung an; PAM überträgt alles und schreibt zuletzt die Schlussmarke. Der Abschluss gilt für alle Prozesse, auch
+   neu gestartete, bis der Betreiber ihn beendet oder einen Restore angibt. Beendet er ihn, schreibt PAM zuerst eine
+   gewöhnliche Marke und lässt erst dann Neues zu; Notfälle warten darauf nicht. Nach einem Restore steht an ihrer
+   Stelle der Beginn des neuen Abschnitts. Entzüge und Schutzmaßnahmen laufen auch während des Abschlusses; PAM
+   überträgt sie und schreibt danach eine neue Schlussmarke. Erklären darf der Betreiber den Abschluss
+   (`RecoveryDeclaration`) nur, wenn danach jeder Prozess geordnet geendet und der letzte dabei gemeldet hat, dass seit
+   der letzten Schlussmarke nichts lief. Fällt vorher ein Prozess oder die Datenhaltung aus, gilt das als Absturz.
+
+**Neustart:** Jeder Prozess hält sich an diese Reihenfolge; keiner setzt voraus, dass die anderen beendet sind.
+
+1. Offene Entzüge, Rücknahmen, Schutzmaßnahmen und das Beenden von Sitzungen fortsetzen. Darauf wartet nichts, auch wenn
+   das Protokoll nicht lesbar ist.
+2. Eigenen Stand und Protokoll vergleichen (unten). Bis der Vergleich ohne Befund ist, beginnt nichts Neues außer
+   Notfällen, auch keine schon genehmigte Erweiterung: Die BLF hält sie seit der Initialisierung mit der Ursache
+   `RECOVERY_CHECK_PENDING` an (LH-FA-18.a, `InitializationHoldCheck`). Ist das Protokoll nicht lesbar, wiederholt PAM
+   den Vergleich und eskaliert. Notfälle sind bis dahin nur über Wege möglich, deren Recht nicht erst die BLF
+   bereitstellt; andere sind nicht bereit (`EMERGENCY_PATH_NOT_READY`).
+3. Vorgänge mit ungeklärtem Ausgang nach ihrem Abschnitt klären. PAM wiederholt keinen Aufruf, der gewirkt haben kann.
+4. Ausstehende Nachweise und Einträge nachholen (LH-FA-16.a).
+5. Übrige fällige Fristen ausführen und erst danach Erweiterungen fortsetzen, jede nach erneuter Prüfung.
+
+**Restore erkennen:** Der Betreiber gibt jeden Restore an (`RestoreNotice`). Zusätzlich vergleicht PAM bei jedem Start
+und danach mindestens einmal je `maxRecoveryLogDelay`:
+
+- **Reihenfolge:** PAM liest zuerst, was der eigene Stand als übertragen führt, dann das Protokoll und zuletzt alle
+  vergebenen Nummern des eigenen Stands. Eine Abweichung zählt erst, wenn ein danach begonnener zweiter Vergleich sie
+  bestätigt; bis dahin beginnt nichts Neues, auch kein Notfall.
+- **Restore nicht angegeben** (`RESTORE_UNDECLARED`): Das Protokoll kennt einen Eintrag, den der eigene Stand nicht
+  vergeben hat. PAM setzt das als Freigabesperre an jeder Bindung des Mandanten und eskaliert, bis der Betreiber den
+  Restore angibt. Es beginnt nichts Neues, auch keinen Notfall. Von den offenen Vorgängen laufen allein Entzüge,
+  Schutzmaßnahmen und das Beenden von Sitzungen. `change`, `promote`, `invalidate`, `destroy`, `issue` und `authorize`
+  ruhen, ebenso jede begonnene Bereitstellung, und keine Frist beendet oder vernichtet eine Generation. Einträge merkt
+  PAM weiter vor und überträgt sie erst im neuen Abschnitt.
+- **Protokoll zurückgesetzt oder verändert** (`RECOVERY_LOG_INVALID`): Ihm fehlt, was der eigene Stand als übertragen
+  führt, oder ein Prüfwert passt nicht. Der eigene Stand gilt weiter, denn er ist nicht zurückgesetzt. Nichts Neues
+  entsteht, bis zwei Personen das bestätigt haben und der neue Abschnitt vollständig ist. Notfälle bleiben möglich, seit
+  einem Start mit derselben Grenze wie in Nr. 2 von „Neustart“. Danach vergleicht PAM ältere Abschnitte nicht mehr auf
+  Fehlendes und Prüfwerte; der erste Eintrag des neuen hält den bestätigten Befund fest.
+- **Beides** (`BOTH`) oder unklar: Ohne Angabe gilt `RESTORE_UNDECLARED`. Auch bei einem angegebenen Restore prüft PAM
+  vor dem neuen Abschnitt, ob dem Protokoll etwas fehlt oder ein Prüfwert nicht passt. In beiden Fällen belegt es keine
+  Geltung, und der Zeitraum bis zum Ausfall ist nicht gedeckt. Enden, Verbrauch, Verdacht, Sperren, Auslösungen, Lücken
+  und ungültige Nachweise, die es nennt, zählen trotzdem. Der erste Eintrag des neuen Abschnitts hält den Befund fest;
+  PAM nimmt ihn in die Lücke nach dem Restore auf (LH-FA-16.a). Mit deren Schließen haben ihn zwei Personen bestätigt,
+  und PAM meldet ihn nicht erneut.
+- **Unbekannter Mandant:** Kennt das Protokoll einen Mandanten, den die BLF nicht führt, meldet PAM das der Anwendung;
+  ohne Mandant gibt es dort niemanden, dem es eskalieren könnte. Der Betreiber beendet dessen Zugänge im Ziel und
+  entfernt die Einträge, bevor die Kennung wieder verwendet wird.
+
+**Abschnitte des Protokolls:** Ein Restore macht vergebene Nummern wieder frei. Deshalb beginnt PAM in jedem
+wiederhergestellten Mandanten je `restoreId` einmal einen neuen Abschnitt (`epoch`), vor jedem anderen Eintrag, und
+ebenso nach der Bestätigung eines zurückgesetzten Protokolls.
+
+- Der erste Eintrag nennt den vorigen Abschnitt, dessen letzte Nummer, deren Prüfwert und ob sein Zeitraum gedeckt war
+  (unten). Einträge bis dorthin gelten beim Vergleich als bekannt.
+- Mit der Freigabe der Restore-Sperre, sonst sofort, trägt PAM alles ein, was gilt, sperrt oder noch offen ist, und
+  vermerkt den Abschnitt als vollständig. Bis dahin belegen auch die vorigen.
+- Ein vollständiger Abschnitt ersetzt alle älteren für Geltung und Sperren: Was weder er noch ein späterer Eintrag
+  nennt, gilt als beendet oder aufgehoben. Verbrauch, Enden, Auslösungen, Verdacht und Feststellungen aus älteren zählen
+  weiter, solange sie aufbewahrt sind. War das Protokoll zurückgesetzt, trägt PAM auch diese aus dem eigenen Stand nach.
+
+**Abgleich nach einem Restore:** PAM vergleicht jeden Gegenstand des wiederhergestellten Stands selbst mit dem Protokoll
+und legt den Personen das Ergebnis vor:
+
+| Protokoll | Folge |
+|---|---|
+| Geltung belegt, Prüfwert gleich, Zeitraum bis zum Ausfall gedeckt | gilt weiter, nach Prüfung wie beim Entstehen. Fehlt dem wiederhergestellten Stand eine Vorgabe oder Abbildung, die das Protokoll als geltend nennt, verlangt jede andere des Mandanten eine neue Freigabe (LH-FA-02.a) |
+| Geltung belegt, Zeitraum bis zum Ausfall nicht gedeckt | Ein Grant gilt nur weiter, wenn eine Person ihn einzeln bestätigt. Regel, Vorgabe, Abbildung und Überprüfungsplan verlangen eine neue Freigabe, Bindung und Adapterinstanz einen anderen Beleg |
+| Ende, Verbrauch oder Sperre belegt, gleich ob der wiederhergestellte Stand den Gegenstand kennt | beendet, verbraucht oder gesperrt; PAM setzt das selbst |
+| Verdacht, Auslösung, Lücke oder ungültiger Nachweis belegt | PAM bildet den Gegenstand nach |
+| Nicht belegt, oder der Prüfwert weicht ab | endet, gilt als verbraucht oder verlangt eine neue Freigabe, je nach Abschnitt |
+| Geltung im Protokoll, aber nicht im wiederhergestellten Stand | wird nicht wiederhergestellt; ein Zugang, der daraus im Ziel bestehen kann, ist verbleibende Exposition |
+
+- **Gedeckt** ist der Zeitraum bis zum Ausfall allein, wenn der letzte Eintrag vor dem Restore eine Schlussmarke ist und
+  der Betreiber beim Start angibt, dass der Abschluss nach „Schreiben“, Nr. 5 vollständig war (`RecoveryDeclaration`,
+  `SPEC-117`). Zählt für die Geltung noch ein früherer Abschnitt, muss auch dessen Zeitraum gedeckt gewesen sein, außer
+  der jüngere nennt schon die Bestätigung des Gegenstands. Nach einem Absturz ist er nie gedeckt. Eine gewöhnliche Marke
+  genügt nicht, weil danach noch etwas geschehen sein kann.
+- **Nicht gedeckt** belegt das Protokoll auch nicht, dass etwas unterblieben ist: etwa dass ein Notfallziel ungenutzt
+  blieb, niemand sonst eine Generation erhielt oder kein Verdacht gemeldet wurde.
+- **Übergabe und Zulassung:** Sie gelten nach jedem Restore als verbraucht, sofern der Abgleich ihres Abschnitts nichts
+  Strengeres sagt.
+- **Anderer Beleg:** Was das Protokoll nicht belegt, kann eine Person mit einem anderen Nachweis außerhalb des
+  Restore-Bereichs belegen, etwa einer Ausgabe des Audits. Eine andere bestätigt ihn. Eine Übergabe wird dadurch nie
+  wieder nutzbar.
+- **Verlorene Zugänge:** PAM liest jeden Teil, den der Eintrag nennt, im Ziel und entzieht, was es entziehen darf. Sonst
+  gilt „Fehlen im Ziel feststellen“ (LH-FA-18.a).
+
+**Aufbewahren:** Ein Eintrag bleibt, solange sein Gegenstand gilt oder offen ist, und danach mindestens `maxBackupAge`
+(`SPEC-018`), also so lange, wie der Betreiber eine Sicherung noch einspielen kann. Eine ältere darf er nicht
+einspielen; tut er es, gilt nichts als belegt. Danach entfernt PAM ihn. Beginn und Vollständigkeit eines Abschnitts
+bleiben, solange er oder ein älterer andere Einträge führt; von den Marken genügt die letzte. Nach dem Löschen eines
+Mandanten entfernt der Betreiber dessen Einträge; dabei bleibt nichts zurück, auch keine Nummern.
+
+**Personen:** „Begünstigt“ gilt wie unter „Fehlen im Ziel feststellen“ (LH-FA-18.a). Die Freigabe der Restore-Sperre
+regelt LH-FA-18.a.
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Restore angeben, Abschluss vor dem Restore erklären | der Betreiber | – |
+| Grant bei nicht gedecktem Zeitraum einzeln bestätigen | eine; eine andere gibt danach die Restore-Sperre frei | ausgeschlossen |
+| Anderen Beleg vorlegen und bestätigen | zwei verschiedene | dürfen vorlegen, nicht bestätigen |
+| Zurückgesetztes Protokoll bestätigen | zwei verschiedene | zulässig |
+
+**Audit:** PAM hält jeden Vergleich mit Ergebnis, jede Bestätigung mit Beleg, jeden beendeten Gegenstand und jeden neuen
+Abschnitt des Protokolls fest.
+
+**Grenzen:** Einen nicht angegebenen Restore erkennt PAM nur, wenn das Protokoll nicht mit zurückgesetzt ist und seit
+der Sicherung etwas übertragen wurde. Bis zum Vergleich beim Start kann in diesem Fall ein Notfallzugriff nach einer
+inzwischen zurückgezogenen Regel beginnen und ein vor dem Start gesendeter Aufruf noch wirken. Jede Installation braucht
+ein eigenes Protokoll, auch eine Testinstallation aus einer Kopie der Daten.
 
 ### LH-FA-18.a — Einbindung eines Adapters
 
@@ -1826,9 +1990,14 @@ Sitzungsoperationen.
 - `DriftHandler` mit den Antworten nach „Abweichungen“;
 - `ConnectorAdmission` (`open-iam:SPEC-674` Nr. 3 g)) nach „Zulassung des Adapters“ und `SPEC-024`;
 - `InitializationHoldCheck` (`open-iam:SPEC-674` Nr. 3 e)): Bei jeder Initialisierung nennt PAM für jede `ACTIVE`
-  Bindung mit BLF-Anteil die Ursache `TARGET_ENVIRONMENT_STALE` und für jede andere mit einem Freigabeantrag in
-  `EXECUTING` die Ursache `BINDING_REVALIDATION`. Damit läuft nach einem Start keine Erweiterung, bevor PAM die
-  Zielumgebung gelesen hat.
+  Bindung mit BLF-Anteil die Ursache `RECOVERY_CHECK_PENDING` und für jede andere mit einem Freigabeantrag in
+  `EXECUTING` die Ursache `BINDING_REVALIDATION`. `RECOVERY_CHECK_PENDING` ist allein eine Ursache in der BLF, keine
+  Freigabesperre. Ein Prozess beendet sie, sobald ein Vergleich mit dem Wiederherstellungsprotokoll, den er selbst nach
+  seinem Start und nach dem Setzen der Ursache begonnen hat, ohne Befund ist (LH-FA-17.a), bei `RECOVERY_LOG_INVALID`
+  also erst nach dem vollständigen neuen Abschnitt, oder sobald `RESTORE_UNDECLARED` oder `RESTORE_UNVERIFIED` an ihre
+  Stelle getreten ist, und die BLF das Anhalten wegen jeder dann bestehenden Freigabesperre bestätigt hat, auch wegen
+  `TARGET_ENVIRONMENT_STALE` oder `RESTORE_UNDECLARED`; vor dem Vergleich beendet es auch `BINDING_REVALIDATION` in der
+  BLF nicht. Damit läuft nach einem Start keine Erweiterung, bevor PAM verglichen und die Zielumgebung gelesen hat.
 
 **Freigabeantrag:** Nichts erweitert einen Zugang, bevor zwei verschiedene Personen denselben vollständigen Stand
 gesehen und getragen haben. Freigabe, Bestätigung und Übernahme einer Konfiguration geschehen deshalb allein über einen
@@ -2087,6 +2256,7 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
 | Merkmal mit Reichweite `INSTANCE` weicht ab | Bindungen der Adapterinstanz | `TARGET_ENVIRONMENT_CHANGED` | Bestätigung |
 | Instanz gesperrt oder Zugangsdaten geändert | Bindungen der Adapterinstanz | `ADAPTER_INSTANCE_CHANGED` | Bestätigung |
 | Artefakt des Adapters geändert bei gleicher Version | Bindungen dieses Adapters | `ADAPTER_ARTIFACT_CHANGED` | Bestätigung |
+| Restore erkannt, aber nicht angegeben (LH-FA-17.a) | alle Bindungen des Mandanten | `RESTORE_UNDECLARED` | mit der Angabe, nachdem `RESTORE_UNVERIFIED` gesetzt ist |
 | Restore angegeben | alle Bindungen | `RESTORE_UNVERIFIED` | mit dem Abgleich („Restore“) |
 | Nachweis abgelaufen, zu alt oder nicht mehr passend | betroffene Bindung | `CAPABILITY_NOT_EVIDENCED` | Bestätigung |
 | Ablösung oder Stilllegung mit Rest begonnen (LH-FA-18.b) | abzulösende oder stillzulegende Bindung | `BINDING_RETIRING` | Stilllegung oder Bestätigung des Abbruchs; an einer gesperrten Bindung der Abbruch selbst |
@@ -2133,8 +2303,9 @@ Freigaben auf, soweit er sich ändert.
   Auftrag derselben Sollversion.
 - **Ende:** PAM entfernt eine Ursache über `releaseExtensions` erst, wenn die Sperre in PAM beendet ist; für die letzte
   steht der neu geprüfte Sollzustand dann schon fest. Beim Start gleicht PAM die Ursachen mit `holds` ab: Fehlende setzt
-  es sofort. Erst danach entfernt es überzählige auf demselben Weg, auch `INITIALIZATION_CHECK_FAILED`, das die BLF
-  setzt, wenn PAM bei der Initialisierung nicht antworten konnte.
+  es sofort. Erst danach entfernt es überzählige auf demselben Weg. `RECOVERY_CHECK_PENDING` und
+  `INITIALIZATION_CHECK_FAILED`, das die BLF setzt, wenn PAM bei der Initialisierung nicht antworten konnte, entfernt es
+  erst nach dem Vergleich (`InitializationHoldCheck`).
 - **Verengung, die die BLF erweiternd nennt,** etwa ein früherer Ablauf: Sie wartet mit. PAM führt den Unterschied als
   verbleibende Exposition und eskaliert ihn. Endet die Freigabe selbst, entzieht PAM den Zugang ganz.
 - **Entzüge:** PAM zeichnet sie weiter auf. Die BLF führt sie nur aus, wenn die Operation für Connector-Version,
@@ -2559,8 +2730,9 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
    Credentials, Sitzungen, Notfallregeln samt Auslösungen und Sperren, Überprüfungspläne, Überprüfungen und ruhende
    Objekte (LH-FA-15.a), Lücken und ungültige Nachweise (LH-FA-16.a), Übernahmen, aufgegebene Zuordnungen, Stilllegungen
    mit Rest, Feststellungen (`SPEC-039`, `SPEC-041`) und Vergleiche früherer Restores samt `hiddenObjectsPossible`
-   (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands vor. Sie gleichen sie gegen Nachweise außerhalb des
-   Restore-Bereichs ab (LH-FA-17). Der Istzustand des Ziels genügt nicht.
+   (`SPEC-052`, `SPEC-006`) des wiederhergestellten Stands vor. PAM vergleicht sie mit dem Wiederherstellungsprotokoll,
+   und die Personen gleichen den Rest gegen andere Nachweise außerhalb des Restore-Bereichs ab (LH-FA-17.a). Der
+   Istzustand des Ziels genügt nicht.
 3. Eine verlorene Sperre wird wieder gesetzt, außer sie diente allein einer verlorenen Stilllegung mit Rest; eine
    Bindung, deren eigener Stand oder der ihrer Adapterinstanz nicht belegt ist, behält `RESTORE_UNVERIFIED`, bis eine
    andere Person einen nachgereichten Beleg bestätigt. Jeder offene Freigabeantrag des wiederhergestellten Stands ist
@@ -2611,8 +2783,8 @@ des Mandanten und gibt die Restore-Sperre der BLF frei wie in Nr. 5.
    Bindungen nach Prüfung jedes Grants (Schritt 7), und die Person gibt die Restore-Sperre der BLF mit `RESTORE_RELEASE`
    frei. Vorher lehnt `ProvisioningAuthority` das ab.
 
-**Grenze:** Einen Restore, den der Betreiber nicht angibt, erkennt PAM nicht zuverlässig; widerrufene Zugänge können
-dann wieder entstehen. Form und Ablage der äußeren Nachweise sind noch nicht festgelegt.
+**Grenze:** Einen Restore, den der Betreiber nicht angibt, erkennt PAM nicht in jedem Fall (LH-FA-17.a, „Restore
+erkennen“); widerrufene Zugänge können dann wieder entstehen.
 
 **Abweichungen:** Ein Auftrag der BLF führt nur aus, was PAM geändert hat; er stellt nichts Fehlendes wieder her und
 entfernt nichts Zusätzliches (`open-iam:SPEC-677` Nr. 7). Entzüge laufen deshalb auch bei einer Abweichung weiter,
@@ -3518,6 +3690,7 @@ Legt der Betreiber je Komposition fest (LH-QA-10). Das Framework setzt keine Vor
 OperatingLimits {
   maxRevocationTime: Duration, maxEscalationTime: Duration, maxClockSkew: Duration, maxEvidenceAge: Duration,
   maxEnvironmentAge: Duration, evidenceRetention: Duration, evidenceCheckInterval: Duration,
+  maxRecoveryLogDelay: Duration, maxBackupAge: Duration,
   loadProfile: LoadProfile
 }
 LoadProfile { bindings: Int, activeGrants: Int, operationsPerMinute: Int }
@@ -4947,6 +5120,85 @@ PamChainReport { submit(tenantId: TenantId, verification: ChainVerification, che
   dem Bericht der Initialisierung erhält (`open-iam:SPEC-482`). `ChainVerification` ist der Typ der BLF.
 - `NOT_EXECUTED` zählt nicht als Prüfung. Ein Befund `MANIPULATION` ist `EVIDENCE_INVALID`.
 - Aufrufen darf das nur die Anwendung unter ihrer technischen Identität.
+
+### SPEC-116 — Wiederherstellungsprotokoll
+
+```text
+PamRecoveryLog {
+  append(entry: RecoveryEntry): STORED | CONFLICT | NOT_STORED
+  read(tenantId: TenantId, epoch: Int?, after: Long?, limit: Int): RecoveryPage
+  tenants(installationId: Text): Set<TenantId>
+  remove(tenantId: TenantId, entryIds: Set<UUID>): REMOVED | NOT_REMOVED
+  removeTenant(tenantId: TenantId): REMOVED | NOT_REMOVED
+}
+RecoveryEntry {
+  installationId: Text, tenantId: TenantId, epoch: Int, sequence: Long, entryId: UUID,
+  kind: RecoveryKind, objectId: Text, revision: Long, version: Long?,
+  transition: OPENED | CONFIRMED | CLOSED | CONSUMED | SET | LIFTED | MARK | FINAL_MARK | EPOCH | COMPLETE,
+  occurredAt: Instant, validUntil: Instant?, recipient: SubjectRef?, personIds: Set<Text>, targets: List<RecoveryTarget>,
+  facts: Map<Text, Text>, contentDigest: Text?, previousDigest: Text?
+}
+RecoveryTarget { bindingId: Text, class: Text, resource: ResourceRef?, account: Text?, role: Text? }
+RecoveryKind = GRANT | POLICY | MAPPING | RELEASE_POLICY | SESSION_POLICY | ROTATION_POLICY | EMERGENCY_POLICY
+             | REVIEW_PLAN | REVIEW | HANDOVER | ADMISSION | CREDENTIAL | BLOCK | EMERGENCY_USE | INSTANCE | BINDING
+             | ADOPTION | STATEMENT | EVIDENCE_GAP | EVIDENCE_FINDING | LOG
+RecoveryPage { entries: List<RecoveryEntry>, complete: Boolean }
+```
+
+- Den Vertrag setzt die Anwendung um. `STORED` heißt dauerhaft gespeichert; jede Ausnahme und jede Zeitüberschreitung
+  zählt als `NOT_STORED`. Ein zweites `append` mit derselben `entryId` ändert nichts. `CONFLICT` heißt, dass Abschnitt
+  und Nummer schon einen anderen Eintrag tragen; PAM vergleicht dann sofort (LH-FA-17.a, „Restore erkennen“).
+- Lesen und entfernen darf allein PAM und, mit eigener Berechtigung und festgehalten, der Betreiber. Übertragung und
+  Ablage sind verschlüsselt.
+- `sequence` zählt je Mandant und `epoch` ab 1 lückenlos, `previousDigest` ist der Prüfwert des vorigen Eintrags. Ein
+  einzeln entfernter Eintrag hinterlässt Nummer und Prüfwert, ein ganz entfernter Mandant nichts. Ein neuer Abschnitt
+  trägt die Nummer nach der höchsten, die das Protokoll oder der eigene Stand kennt.
+- `revision` steigt je Gegenstand mit jeder Änderung in deren Transaktion. Zuerst entscheidet der jüngere Abschnitt,
+  darin die höchste `revision`, gleich in welcher Reihenfolge Einträge ankommen. `CLOSED` und `CONSUMED` sind endgültig.
+  `version` ist die Fassung des Gegenstands, wenn er eine hat.
+- `contentDigest` ist der SHA-256 über den geltenden Inhalt des Gegenstands in der kanonischen Form nach RFC 8785.
+  `facts` enthält allein Codes, Zahlen, Zeitpunkte und Kennungen.
+- `MARK` sagt in `occurredAt`, bis zu welchem Zeitpunkt alles übertragen ist, `FINAL_MARK`, dass während eines
+  Abschlusses alles bis dahin Festgehaltene übertragen ist; es gilt die letzte. `EPOCH` beginnt einen Abschnitt,
+  `COMPLETE` vermerkt ihn als vollständig; alle vier haben `kind = LOG`.
+- `targets` nennt jeden Teil des Gegenstands. `personIds` nennt Begünstigte und Gesperrte, soweit ein Abgleich sie
+  braucht.
+
+### SPEC-117 — Vormerkung und Vergleich
+
+```text
+RecoveryOutbox {
+  tenantId: TenantId, entryId: UUID, entry: RecoveryEntry, committedAt: Instant,
+  epoch: Int?, sequence: Long?, sentAt: Instant?
+}
+RecoveryDeclaration { restoreId: Text, stoppedAfterFinalMark: Boolean, declaredBy: Text }
+RecoveryCheck {
+  tenantId: TenantId, checkId: UUID, startedAt: Instant, endedAt: Instant?, restoreId: Text?,
+  declaration: RecoveryDeclaration?,
+  result: MATCHED | RESTORE_UNDECLARED | LOG_INVALID | BOTH | LOG_UNAVAILABLE | null, confirmedBy: List<ActingPerson>
+}
+RecoveryDecision {
+  tenantId: TenantId, restoreId: Text, kind: RecoveryKind, objectId: Text,
+  finding: PROVEN | NOT_COVERED | CLOSED | UNPROVEN | LOST, evidence: Text?, statedBy: ActingPerson?, confirmedBy: ActingPerson?,
+  outcome: KEPT | ENDED | REBUILT | null
+}
+```
+
+- Abschnitt und Nummer vergibt PAM erst beim Übertragen, in eigener Transaktion und vor dem Senden. Deshalb kennt der
+  eigene Stand jede Nummer, die im Protokoll stehen kann. Je Mandant überträgt zu jeder Zeit ein Prozess; nach einem
+  Absturz wiederholt ein anderer denselben Eintrag mit derselben Nummer.
+- Eine Vormerkung des wiederhergestellten Stands verwirft PAM mit dem neuen Abschnitt, wenn das Protokoll ihre `entryId`
+  schon kennt; jede andere überträgt es darin mit neuer Nummer.
+- Eine Marke schreibt PAM nur, wenn jede bis zu ihrem Zeitpunkt festgeschriebene Vormerkung übertragen ist, und
+  mindestens zweimal je `maxRecoveryLogDelay`.
+- `RecoveryDeclaration` übergibt der Betreiber beim Start zusammen mit `RestoreNotice`. Fehlt sie, ist der Zeitraum bis
+  zum Ausfall nicht gedeckt.
+- `restoreId` nennt den angegebenen Restore, auch wenn `declaration` fehlt. `BOTH` hat ohne `restoreId` die Folge von
+  `RESTORE_UNDECLARED`; nach der Angabe belegt das Protokoll keine Geltung (LH-FA-17.a).
+- `KEPT` verlangt bei `NOT_COVERED` für einen Grant `statedBy`, für Bindung und Adapterinstanz wie bei `UNPROVEN` beide
+  Personen und `evidence`; für die übrigen Regeln tritt die neue Freigabe an seine Stelle. Bei `HANDOVER` und
+  `ADMISSION` ist `KEPT` nie zulässig. `REBUILT` steht für Nachgebildetes.
+
 ## 3. Defaults und Konstanten
 
 Regeln dieser Sektion: Die ADR, die einen Wert festlegt, deklariert das
@@ -5037,6 +5289,10 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-112` | `EVIDENCE_INVALID` | Nachweis fehlt oder weicht vom Ereignis ab (LH-FA-16.a) | Vorgang gilt als nicht belegt; Eskalation; zwei Personen schließen den Befund |
 | `SPEC-113` | `EVIDENCE_IMMUTABLE` | Ändern oder vorzeitiges Löschen eines Nachweises verlangt (LH-FA-16.a) | Abgewiesen und festgehalten |
 | `SPEC-114` | `ESCALATION_NOT_CONFIGURED` | Kein Empfänger für Eskalationen im Mandanten (LH-FA-16.a) | Kein neuer Grant und keine Freigabe von Regel oder Bindung; Bestehendes und Notfälle laufen |
+| `SPEC-118` | `RESTORE_UNDECLARED` | Das Wiederherstellungsprotokoll kennt Einträge, die der eigene Stand nicht vergeben hat (LH-FA-17.a) | Freigabesperre; nichts Neues, auch kein Notfall; offene Vorgänge ruhen außer Schutzmaßnahmen; Eskalation, bis der Restore angegeben ist |
+| `SPEC-119` | `RECOVERY_LOG_UNAVAILABLE` | Protokoll nicht angebunden, oder letzte Marke älter als `maxRecoveryLogDelay` (LH-FA-17.a) | Nichts Neues außer Schutzmaßnahmen und Notfällen; Eskalation |
+| `SPEC-120` | `RECOVERY_LOG_INVALID` | Protokoll zurückgesetzt oder verändert (LH-FA-17.a) | Nichts Neues außer Schutzmaßnahmen und Notfällen, bis zwei Personen bestätigen und PAM neu eingetragen hat |
+| `SPEC-121` | `RECOVERY_CHECK_PENDING` | Vergleich nach dem Start steht aus (LH-FA-17.a) | Ursache in der BLF; Erweiterungen warten, Entzüge laufen |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -5092,3 +5348,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-25 | Rezertifizierung (LH-FA-15.a) |
 | 2026-12-25 | Bereitstellung, Entzug und Sollzustand (LH-FA-04.a, LH-FA-10.a, LH-FA-11.a) |
 | 2026-12-25 | Audit und Betriebssteuerung (LH-FA-16.a) |
+| 2026-12-25 | Neustart, Restore und Wiederherstellungsprotokoll (LH-FA-17.a) |
