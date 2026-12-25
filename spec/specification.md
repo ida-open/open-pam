@@ -273,8 +273,9 @@ Wie PAM aus einem Grant einen nutzbaren Zugang macht und wann er bereit ist. Ma�
 
 - **Nichts vor dem Beginn.** PAM stellt kein Recht bereit und lässt nichts zu, bevor `notBefore` sicher erreicht ist,
   also um `maxClockSkew` (`SPEC-018`) später nach der eigenen Uhr.
-- **Alles oder nicht bereit.** Bereit ist ein Grant erst, wenn jeder Teil im Ziel bestätigt ist. Vorher gibt PAM kein
-  Credential heraus und lässt keine Sitzung zu (`GRANT_NOT_READY`).
+- **Alles oder nicht bereit.** Bereit ist ein Grant erst, wenn jeder Teil im Ziel bestätigt ist und jede Voraussetzung
+  außerhalb von PAM, auf die er wartet (LH-FA-19.a). Vorher gibt PAM kein Credential heraus und lässt keine Sitzung zu
+  (`GRANT_NOT_READY`).
 - **Der Zugang entsteht zuletzt.** Was eine Bedingung durchsetzt oder begrenzt, ist bestätigt, bevor PAM einen Teil
   bereitstellt, der allein schon Zugang gibt.
 - **Verspätung verlängert nichts.** Das Ende bleibt, gleich wann der Zugang wirkt.
@@ -701,7 +702,7 @@ freigegebenen Fassung der Regel, die die neue Kennung zeigt.
 |---|---|---|
 | `INITIAL` | Das Konto ist verifiziert angelegt und braucht ein nutzbares Credential | sofort, ohne Freigabesperre |
 | `DUE` | Die Generation erreicht `maxAge` der Regel | wartet auf Grants, die den Wert verwenden, höchstens bis `latestAge`; ohne Freigabesperre |
-| `GRANT_END` | Ein Grant endet, dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants, die den Wert verwenden oder deren Empfänger ihn kennen kann, höchstens `maxGrantWait`; nach einem Notfall sofort (LH-FA-09.a) |
+| `GRANT_END` | Ein Grant endet oder PAM nimmt seinen Zugang nach `WITHDRAW` zurück (LH-FA-19.a), dessen Empfänger den Wert kennen kann | wartet auf andere gültige Grants, die den Wert verwenden oder deren Empfänger ihn kennen kann, außer auf solche, deren Zugang PAM selbst gerade zurücknimmt oder zurückgenommen hat (`WITHDRAWING`, `WITHDRAWN`, `SPEC-101`), höchstens `maxGrantWait`; nach einem Notfall sofort (LH-FA-09.a) |
 | `TAKEOVER` | Ein vorhandenes Konto ist übernommen oder aufgenommen | sofort |
 | `COMPROMISE` | Eine berechtigte Person meldet einen Verdacht, oder eine Zugangssperre entsteht (LH-FA-10.a) | sofort |
 | `ORDERED` | Eine berechtigte Person ordnet nach einem gescheiterten oder aufgegebenen Vorgang oder bei unbekanntem Stand einen neuen an | sofort; ohne offenen schützenden Anlass nur ohne Freigabesperre |
@@ -1322,7 +1323,8 @@ davon belegt ist:
 - Hat PAM ein verwaltetes Credential herausgegeben, ist es gewechselt und das alte nachweislich ungültig. Der Wechsel
   wartet nicht auf andere Grants; `maxGrantWait` gilt hier nicht. Nach einer Sitzung wechselt PAM es, wenn die Regel das
   mit `rotateAfterSession` verlangt. Entstand nachweislich kein Zugang, entfällt der Wechsel.
-- Es besteht keine verbleibende oder unbekannte Exposition aus der Auslösung.
+- Es besteht keine verbleibende oder unbekannte Exposition aus der Auslösung. Ein offenes Ende einer Voraussetzung
+  außerhalb von PAM zählt nicht; PAM zeigt es an (LH-FA-19.a, „Ende“).
 
 Bis dahin meldet PAM die Exposition und dass das Ziel nicht bereit ist und eskaliert spätestens nach `maxRevocationTime`
 (`SPEC-018`). Die nachträgliche Prüfung hält die Bereitschaft nicht auf.
@@ -1411,6 +1413,8 @@ freigibt und wer den Antrag genehmigt, sieht sie:
 - **Bedingung nicht mehr durchgesetzt** oder Vorgabe durch das Profil eingeschränkt (`GRANT_CONDITION_NOT_ENFORCED`,
   `CAPABILITY_RESTRICTED`, bei `RIGHTS_BOUNDED` auch `EFFECTIVE_RIGHTS_EXCESSIVE` und nach Ablauf von `maxInventoryAge`
   `EFFECTIVE_RIGHTS_UNPROVEN`; `onConditionLost`): Der Grant endet, oder der Zugang bleibt mit sofortiger Eskalation.
+- **Voraussetzung außerhalb von PAM weggefallen** (`onLost`): LH-FA-19.a, „Wegfall“. Auch bei `WITHDRAW` gelten die
+  Maßnahmen 1 bis 4 samt Belegen und Fristen.
 - **Freigabesperre der Bindung** (`onHold`): Der Zugang bleibt bis zum Ende des Grants, oder der Grant endet, sobald die
   Sperre länger als `holdTolerance` besteht. Für einen begonnenen Grant bestimmt allein die Entzugsvorgabe, was in
   diesen beiden Fällen geschieht, nicht die Neubewertung (LH-FA-02.a).
@@ -1434,6 +1438,7 @@ laufen die anderen weiter:
    belegten Ende des Rechts.
 4. **Bekannte Credentials wechseln** (LH-FA-07.a, `GRANT_END`). Wartet der Wechsel auf andere Grants, bleibt der alte
    Wert so lange Exposition.
+5. **Voraussetzungen abmelden** (LH-FA-19.a, „Ende“).
 
 Nicht nötige Maßnahmen weist PAM mit Grund aus, etwa weil kein Wert herausgegeben wurde oder ein anderer gültiger Bedarf
 dasselbe Recht verlangt. Im zweiten Fall zeigt PAM, durch welchen Grant der Empfänger weiter Zugang hat.
@@ -1491,7 +1496,8 @@ Bindungen mit demselben `targetSystemId` oder Endpunkt, auch stillgelegter, dami
 setzt.
 
 **Ende während einer Rücknahme** (LH-FA-04.a): Der Entzug übernimmt deren offene Maßnahmen mit ihrer bisherigen Frist
-und, was schon belegt ist, als `CONFIRMED`.
+und, was schon belegt ist, als `CONFIRMED`. Nach einem neuen Versuch zählt kein Beleg von davor: Was PAM seither
+bereitgestellt oder herausgegeben hat, bekommt eine eigene Maßnahme (`withdrawal`, `SPEC-101`).
 
 **Neustart und Restore:** PAM setzt offene Entzüge vor jeder erweiternden Arbeit fort. Fristen laufen ab dem
 ursprünglichen Beginn. Nach einem Restore gehören Zugangssperren und Entzüge zum Abgleich (LH-FA-18.a, „Restore“).
@@ -3382,6 +3388,154 @@ Ablösung.
 
 ---
 
+### LH-FA-19.a — Komposition und gemeinsame Bereitmeldung
+
+Wie PAM allein und zusammen mit anderen Fachdomänen betrieben wird und wann ein Zugang bereit ist, der auch von ihnen
+abhängt. Eine **Voraussetzung** ist, was ein Grant außerhalb von PAM braucht, etwa eine Netzwerkfreigabe. Die Abbildung
+nennt sie (`prerequisites`, `SPEC-088`), bei einem Notfall die Notfallregel (`SPEC-077`).
+
+**Grundsätze:**
+
+- **PAM läuft allein.** Es verlangt keine andere Fachdomäne und nennt in keinem Vertrag eine. Ohne Voraussetzung in der
+  Abbildung gilt dieser Abschnitt nur für „Betriebsbereit“ und „Gesamtstatus“.
+- **Jede Domäne entscheidet selbst.** PAM meldet einen Bedarf an und liest den Stand. Ob er erfüllt wird, entscheidet
+  die andere Domäne nach ihren Regeln; eine Genehmigung in PAM ersetzt dort keine, und umgekehrt.
+- **Nur eine aktuelle Bestätigung zählt.** Eine angenommene Anforderung, ein früherer Stand oder ausbleibender
+  Widerspruch belegt nichts.
+- **Kein Entzug wartet auf andere.** PAM entzieht seinen Teil, gleich was die andere Domäne meldet.
+
+**Betriebsbereit:** Beim Start prüft PAM, ob die Komposition alles enthält, was jede Installation braucht: Kern,
+Provisionierungsanbindung, `blf-provisioning` mit den nötigen Fähigkeiten (§6) und die Verträge, deren Fehlen
+`PORT_NOT_CONFIGURED` ist. Die Provisionierungsanbindung nennt dafür die Versionen von `blf-provisioning`, die jede
+nötige Fähigkeit umsetzen; eine andere oder nicht feststellbare Version zählt als fehlend. Fehlt etwas, meldet PAM die
+Komposition als nicht betriebsbereit und nennt es; neue Zugänge entstehen nicht. Verträge, die nur einzelne Funktionen
+brauchen, nennt es mit den Funktionen, die ohne sie fehlen.
+
+**Voraussetzung freigeben:** Wer die Abbildung oder Notfallregel freigibt, sieht je Voraussetzung, welche Quelle sie
+bestätigt, wie alt eine Bestätigung sein darf, wie oft die Quelle im Ziel nachliest und was bei ihrem Wegfall geschieht.
+Ist ihre Quelle nicht eingebunden (`PORT_NOT_CONFIGURED`) oder `maxAge` nicht größer als deren `observationInterval`
+(`SPEC-130`), ist die Fassung nicht freigebbar. Wer einen Antrag genehmigt, sieht dasselbe. Bei mehreren Abbildungen
+gelten alle Voraussetzungen; nennen zwei dieselbe, also gleiche `sourceId` und `reference`, meldet PAM einen Bedarf an
+und zeigt beide Namen; es gilt das kürzere Alter und das strengere Verhalten: `END` vor `WITHDRAW` vor `KEEP_ESCALATED`.
+
+**Bereitstellen,** zusätzlich zu LH-FA-04.a:
+
+1. **Anmelden.** Mit dem Entstehen des Grants zeichnet PAM je Voraussetzung einen Bedarf mit eigener Kennung auf und
+   meldet ihn nach dem Festschreiben an (`require`, `SPEC-130`), auch vor dem Beginn des Fensters, damit die andere
+   Domäne rechtzeitig entscheiden kann. `notBefore` und `notAfter` begrenzen dort die Wirkung. Wer den Antrag genehmigt,
+   sieht, dass sie Empfänger, Ressourcen und Fenster schon dann erfährt. Eine Verlängerung hat eigene Bedarfe. Eine
+   Wiederholung trägt dieselbe Kennung und bewirkt nichts Zweites.
+2. **Abwarten.** Teile, die Zugang geben, stellt PAM erst bereit, wenn jede Voraussetzung bestätigt ist. Eine
+   Voraussetzung darf deshalb nicht davon abhängen, dass PAM den Grant als bereit meldet.
+3. **Bereit melden.** Unmittelbar vorher fragt PAM jede Voraussetzung erneut ab. Fehlt eine Bestätigung, ist der Grant
+   nicht bereit (`PREREQUISITE_UNCONFIRMED`).
+4. **Nutzen.** Jede Herausgabe und jede Zulassung verlangt, dass jede Bestätigung noch gilt. Ausgenommen ist in den
+   Schritten 2 bis 4 allein, worauf ein Notfall nicht wartet.
+
+**Unvollständig:** Ist eine Voraussetzung `provisionWithin` nach Beginn eines Versuchs nicht bestätigt, gilt
+„Unvollständig“ (LH-FA-04.a): PAM nimmt die eigenen Teile zurück, die Zugang geben, und eskaliert. Ein noch offener
+Bedarf bleibt angemeldet, und der neue Versuch beginnt, sobald jede Voraussetzung bestätigt ist. Lehnt die andere Domäne
+endgültig ab (`REJECTED`, `FAILED`), meldet PAM jeden Bedarf des Grants ab, eskaliert sofort, auch vor dem Beginn des
+Fensters, und beginnt nicht von selbst neu; eine berechtigte Person stößt es an, dann mit neuen Bedarfen. In der anderen
+Domäne nimmt PAM selbst nichts zurück.
+
+**Laufend prüfen:** PAM fragt jeden angemeldeten Bedarf und jede offene Abmeldung mindestens einmal je `maxAge` ab, bei
+einem bereiten Grant so oft, dass die Bestätigung nie älter als `maxAge` wird. Eine Änderung, die die Quelle meldet
+(`changed`), löst sofort eine Abfrage aus; die Meldung selbst belegt nichts.
+
+**Wegfall:** Meldet die Quelle, dass eine Voraussetzung nicht mehr besteht, nimmt PAM die Bereitmeldung sofort zurück,
+lässt nichts Neues zu und eskaliert (`PREREQUISITE_LOST`). Was mit dem bestehenden Zugang geschieht, haben zwei Personen
+vorab mit der Abbildung festgelegt (`onLost`):
+
+- `END`: Der Grant endet, und PAM entzieht (LH-FA-10.a).
+- `WITHDRAW`: PAM nimmt den Zugang mit den Maßnahmen 1 bis 4 aus LH-FA-10.a zurück, auch Überlebendes und bekannte
+  Credentials. Grant und Bedarf bleiben; besteht die Voraussetzung wieder und ist die Rücknahme belegt, auch ein
+  Wechsel, der auf andere Grants wartet, stellt PAM von selbst neu bereit, höchstens bis zum Ende des Grants. Was sich
+  nicht beenden oder ohne Wechselregel nicht wechseln lässt, hält das nicht auf; es bleibt Exposition, und wer
+  `WITHDRAW` freigibt, sieht das. Steht der Bedarf auf `FAILED` oder `ENDED`, gilt dasselbe wie bei einer endgültigen
+  Ablehnung („Unvollständig“).
+- `KEEP_ESCALATED`: Bestehendes bleibt bis zum Ende des Grants, Neues nicht.
+
+**Vorübergehend ausstehend:** Meldet die Quelle nach einer Bestätigung `PENDING` oder `PARTIAL`, etwa weil jemand anders
+dieselbe Ressource ändert, ist das kein Wegfall. PAM nimmt die Bereitmeldung sofort zurück und lässt nichts Neues zu;
+Bestehendes bleibt. Dauert es länger als `maxAge`, eskaliert PAM.
+
+**Nicht lesbar:** Antwortet die Quelle nicht, gilt die letzte Bestätigung bis `maxAge`. Danach ist der Teil unbekannt:
+PAM nimmt die Bereitmeldung zurück, lässt nichts Neues zu und eskaliert. Bestehendes bleibt, denn ein Ausfall der Quelle
+belegt keinen Wegfall.
+
+**Abmelden vor dem Ende:** Es ist Teil einer Rücknahme. Frist, Eskalation (`PREREQUISITE_NOT_RELEASED`) und Status
+`WITHDRAWAL_PENDING` gelten wie am Ende des Grants; mit diesem geht eine offene Abmeldung in den Entzug über. Einen
+neuen Versuch hält sie nicht auf.
+
+**Ende:** Mit dem Ende des Grants meldet PAM jeden Bedarf ab (`release`), sobald sein eigener Entzug begonnen hat, ohne
+auf dessen Beleg zu warten. Die andere Domäne entzieht nach ihren Regeln. PAM führt das als eigene Maßnahme seines
+Entzugs (`END_PREREQUISITE`, `SPEC-102`):
+
+- Belegt ist sie, wenn die Quelle das Ende bestätigt oder sagt, dass ein anderer Bedarf dort weiter besteht
+  (`RETAINED`).
+- Ist sie nach `maxRevocationTime` offen, eskaliert PAM (`PREREQUISITE_NOT_RELEASED`). Der Gesamtstatus bleibt „Entzug
+  ausstehend“, auch wenn PAM seine eigenen Rechte schon belegt entzogen hat; beides zeigt es getrennt.
+- Wo ein anderer Abschnitt auf einen belegten Entzug wartet, zählt allein der eigene ohne `END_PREREQUISITE`, auch bei
+  der Frage, wer begünstigt ist, beim Aufräumen nach einem Notfall und bei einem neuen Versuch. PAM zeigt den fremden
+  Rest dabei an, auch wer einen Notfall auslöst, sieht ihn.
+- Kann die Quelle das Ende auf Dauer nicht belegen, etwa weil sie ausgebaut ist oder den Bedarf nicht mehr kennt,
+  stellen zwei nicht begünstigte Personen es fest (`EXPOSURE_END`, `SPEC-039`), nachdem sie im Ziel selbst nachgesehen
+  haben. Zulässig ist das erst nach `maxRevocationTime`; ein ungeklärtes `require` oder `release` hindert es nicht.
+  Solange die Quelle eingebunden ist, wiederholt PAM `release` und die Abfrage auch danach, bis sie das Ende bestätigt;
+  meldet sie, dass der Bedarf noch besteht oder wirkt, ist die Maßnahme wieder `OPEN`. Begünstigt ist dabei, wer es
+  durch den Grant war, gleich wie weit der eigene Entzug ist.
+
+**Gesamtstatus:** PAM bildet ihn bei jeder Abfrage aus Grant, Bereitstellung, Entzug und Voraussetzungen (`SPEC-131`)
+und speichert ihn nicht. Es gilt die erste zutreffende Zeile:
+
+| Status | Bedingung |
+|---|---|
+| `WITHDRAWN` | Der Grant ist beendet, sein Entzug `REVOKED` |
+| `WITHDRAWAL_PENDING` | Der Grant ist beendet, oder eine Rücknahme läuft und kein neuer Versuch hat begonnen |
+| `READY` | Jeder Teil und jede Voraussetzung ist aktuell bestätigt |
+| `PARTIAL` | Mindestens ein Teil oder eine Voraussetzung ist bestätigt oder kann schon wirken |
+| `REQUESTED` | sonst |
+
+Daneben nennt PAM immer jeden Teil mit unbekanntem Stand und, was von einer Rücknahme vor dem laufenden Versuch noch
+offen ist (`openWithdrawal`); dieses eskaliert es weiter. Für `READY` zählt je Voraussetzung allein der Bedarf des
+laufenden Versuchs; ein abgemeldeter steht in `openWithdrawal`. Für `WITHDRAWN` zählen alle. Unbekanntes verhindert
+`READY` und `WITHDRAWN`; wessen Ende zwei Personen festgestellt haben, zählt nicht als unbekannt. Ein Grant, der nie
+begonnen hat, ist nach seinem Ende `WITHDRAWN`, sobald auch seine Bedarfe beendet sind. Nach einer belegten Rücknahme
+bei geltendem Grant nennt `code` deren Grund, damit er nicht wie ein neuer Zugang aussieht.
+
+**Notfall:** Eine Notfallregel nennt ihre Voraussetzungen und für jede, ob der Notfallweg auf sie wartet (`required`)
+oder ohne sie beginnt. Im zweiten Fall stellt PAM seinen Teil sofort bereit, zeigt der auslösenden Person die fehlende
+Voraussetzung, und der Gesamtstatus bleibt `PARTIAL`. Eine Voraussetzung ohne Warten hindert weder Bereitstellen,
+Bereitschaft (`SPEC-101`) noch Nutzung und löst weder „Unvollständig“ noch `onLost` aus; fehlt sie oder fällt sie weg,
+zeigt PAM das und eskaliert. Bei `PROVISIONED` nennt die Regel jede Voraussetzung der Abbildung und legt `required` und
+`onLost` für den Notfall selbst fest; fehlt eine, ist die Fassung nicht freigebbar. Nicht wartend ist nur zulässig, was
+keinen Schutz bewirkt; das bestätigt, wer die Regel freigibt.
+
+**Nachfolge, Neustart, Restore:** Bei der Nachfolge einer Bindung bleiben Bedarfe und ihre Kennungen gleich. Nach einem
+Neustart fragt PAM jeden Stand neu ab, bevor es etwas als bereit meldet, und wiederholt offene An- und Abmeldungen. Nach
+einem Restore liest es außerdem alle Bedarfe, die die Quelle für PAM führt (`needs`). Erst nach dem Abgleich der Grants
+(LH-FA-17.a) übernimmt es für einen geltenden Grant je `reference` den zuletzt angemeldeten, nicht abgemeldeten Bedarf,
+auch mit einer neueren Kennung, und meldet alle übrigen ab. Gibt es keinen, gilt bei einem Grant mit bereitgestelltem
+Zugang „Wegfall“, sonst dasselbe wie bei einer endgültigen Ablehnung. Bis dahin meldet es nur Bedarfe von Grants ab,
+deren Ende belegt ist. Ist die Liste nicht lesbar, eskaliert PAM je Quelle und wiederholt das Lesen.
+
+**Personen:** Jede Handlung verlangt eine eigene Berechtigung.
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Voraussetzungen und `onLost` freigeben | zwei verschiedene, mit der Abbildung oder Notfallregel | wie dort |
+| An- oder Abmelden eines Bedarfs | PAM selbst | – |
+| Erneuten Versuch anstoßen | eine | zulässig |
+| Ende einer Voraussetzung feststellen | zwei verschiedene | ausgeschlossen |
+| Gesamtstatus ansehen | eine mit Berechtigung; der Empfänger für seinen Zugang | zulässig |
+
+**Audit:** PAM hält jede An- und Abmeldung, jede Änderung eines Stands mit Zeitpunkt der Beobachtung, jede Rücknahme der
+Bereitmeldung, die ausgelöste Maßnahme und jede Eskalation fest.
+
+**Grenze:** PAM glaubt der Quelle. Dass eine Bestätigung stimmt, verantwortet die Anwendung, die sie anbindet. Zwischen
+zwei Abfragen kann eine Voraussetzung unbemerkt fehlen, höchstens `maxAge` lang.
+
 ## 2. Datenstrukturen und Schemas
 
 Regeln dieser Sektion: Jede Struktur trägt eine `SPEC-<NNN>` — eine Adresse,
@@ -4148,9 +4302,11 @@ AbsenceStatement {
   Versionen, Zugangskennung und `commandId` bleiben leer. Sie ist mit dem Festhalten `RECORDED`. Kommt zwischen beiden
   Feststellungen ein neuer Entzug oder Zugang an der Ressource hinzu, beginnt es neu. Eine Feststellung zu Überlebendem
   (LH-FA-10.a) zählt erst, wenn das Ende des Rechts oder der Wechsel des Credentials belegt ist, aus dem es entstand;
-  ist kein Wechsel möglich, umfasst sie beides und ist sofort zulässig. Bei externer Nutzung nennt `exposures` die
-  `useId` (`SPEC-078`). `declaredNotUser` ist dabei Pflicht und wahr, wenn deren `person` fehlt; sonst prüft PAM selbst,
-  dass die feststellende Person nicht diese ist (LH-FA-09.a, „Externe Nutzung“).
+  ist kein Wechsel möglich, umfasst sie beides und ist sofort zulässig. Bei einer Voraussetzung außerhalb von PAM
+  (LH-FA-19.a) nennt `exposures` die `needId` (`SPEC-130`), und ein ungeklärter Aufruf der Quelle hindert die
+  Feststellung nicht. Bei externer Nutzung nennt `exposures` die `useId` (`SPEC-078`). `declaredNotUser` ist dabei
+  Pflicht und wahr, wenn deren `person` fehlt; sonst prüft PAM selbst, dass die feststellende Person nicht diese ist
+  (LH-FA-09.a, „Externe Nutzung“).
 - **`PROCESS_ENDED`** sagt, dass die in `exposures` genannten Vorgänge des Wegs `PAM` im Ziel nicht mehr wirken können.
   PAM hält sie ohne Aufruf der BLF fest; sie ist sofort `RECORDED` und beendet selbst keine Exposition.
 - **`PROCESS_ABANDONED`** gibt die in `exposures` genannten Credential-Wechsel auf, deren Aufrufe nicht mehr wirken
@@ -4857,7 +5013,7 @@ EmergencyPolicy {
   operations: Set<Text>, triggerPersons: Set<Text>, authentication: List<AuthenticationRequirement>,
   conditions: Set<GrantCondition>, maxDuration: Duration, notify: List<NotifyRecipient>, reviewWithin: Duration,
   testInterval: Duration, evidenceStoreId: Text, dependencies: List<EmergencyDependency>, externalPath: ExternalPath?,
-  survivors: Survivors?, conveys: Set<ConveyedRight>,
+  survivors: Survivors?, conveys: Set<ConveyedRight>, prerequisites: List<PrerequisiteDecl>,
   state: PROPOSED | ACTIVE | RETIRED, proposedBy: ActingPerson, proposedAt: Instant, approvedBy: ActingPerson?,
   approvedAt: Instant?, retiredBy: ActingPerson?
 }
@@ -4870,6 +5026,8 @@ EmergencyDependency { system: Text, onFailure: Text }
 ExternalPath { location: Text, account: ResourceRef?, noneEvidence: Text? }
 ```
 
+- `prerequisites` nennt Voraussetzungen außerhalb von PAM (`SPEC-130`). Bei `PROVISIONED` nennt es jede der Abbildung,
+  mit eigenem `required` und `onLost`.
 - `triggerPersons` nennt einzelne Personen, keine Gruppen und keine Workloads, und ist nicht leer.
 - `authentication` nennt die zulässigen Verfahren; eines davon genügt. Die Liste ist nicht leer. `conditions` nennt die
   Bedingungen des Grants (`SPEC-087`).
@@ -5030,7 +5188,7 @@ GrantMapping {
   tenantId: TenantId, mappingId: UUID, version: Long, resource: ResourceSelector, operations: Set<Text>,
   access: Set<RELEASE | SESSION | PROVISIONED>,
   parts: List<MappingPart>, enforcement: List<ConditionEnforcement>, combined: List<CombinedRight>,
-  provisionWithin: Duration, revocation: RevocationRule, state: PROPOSED | ACTIVE | SUPERSEDED | RETIRED,
+  prerequisites: List<PrerequisiteDecl>, provisionWithin: Duration, revocation: RevocationRule, state: PROPOSED | ACTIVE | SUPERSEDED | RETIRED,
   proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?
 }
 MappingPart = PROVISIONED { bindingId: Text, class: Text, target: Text, conveys: Set<ConveyedRight>, survivors: Survivors }
@@ -5048,6 +5206,7 @@ SurvivorEnding = TERMINATED_BY { bindingId: Text, class: Text } | EXPIRES { maxL
 
 - Je Ressource, Operation und Menge `access` gilt höchstens eine Abbildung; eine zweite weist PAM bei der Freigabe ab.
   Sie gilt nur für Anträge mit genau dieser Menge `access`.
+- `prerequisites` nennt, was der Grant außerhalb von PAM braucht (`SPEC-130`); `name` ist je Abbildung eindeutig.
 - `revocation` und `survivors` sind die Entzugsvorgabe (LH-FA-10.a). `holdTolerance` ist nur bei `onHold = END` gesetzt
   und dann Pflicht. Bei `UNKNOWN` ist `ending` immer `NOT_ENDABLE`. `items` ist nur leer, wenn `noneEvidence` den
   Nachweis nennt, dass nichts überlebt. `STARTED` ist, was in einer Sitzung gestartet oder angelegt wurde. `combined`
@@ -5117,7 +5276,7 @@ GrantBasis = REQUEST { requestId: UUID, policies: List<PolicyVersionRef> }
            | EMERGENCY { useId: UUID, policyId: UUID, policyVersion: Long }
 GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED | BINDING_RETIRED
                | RESTORE | RETURNED | ACCESS_MISSING | REVIEW_LAPSED
-               | BLOCKED | CONDITION_LOST | BINDING_HELD
+               | BLOCKED | CONDITION_LOST | BINDING_HELD | PREREQUISITE_LOST
 ```
 
 - Er enthält kein Geheimnis und keine `SecretRef` und nennt kein Zielprodukt. Nach dem Entstehen ändern sich nur `state`
@@ -5138,7 +5297,8 @@ GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED |
 - `SUPERSEDED` nennt einen Grant, den seine Verlängerung ersetzt hat, `RETURNED` die Rückgabe durch den Empfänger,
   `ACCESS_MISSING` das Ende nach `END_MISSING` (LH-FA-18.a), `REVIEW_LAPSED` das Ende, weil eine Überprüfung ohne
   Entscheidung ablief (LH-FA-15.a). Nach `END` ist es `REVOKED`. `BLOCKED` nennt eine Zugangssperre, `CONDITION_LOST`
-  und `BINDING_HELD` nennen Gründe aus der Entzugsvorgabe (LH-FA-10.a).
+  und `BINDING_HELD` nennen Gründe aus der Entzugsvorgabe (LH-FA-10.a), `PREREQUISITE_LOST` den Wegfall einer
+  Voraussetzung (LH-FA-19.a).
 
 ### SPEC-091 — Gruppenmitgliedschaft
 
@@ -5210,7 +5370,8 @@ ReviewStatus {
 ```text
 Provisioning {
   tenantId: TenantId, grantId: UUID, state: WAITING | IN_PROGRESS | READY | WITHDRAWING | WITHDRAWN,
-  startedAt: Instant?, readyAt: Instant?, dueBy: Instant?, hardExpiry: Boolean, parts: List<PartState>
+  startedAt: Instant?, readyAt: Instant?, dueBy: Instant?, hardExpiry: Boolean, parts: List<PartState>,
+  prerequisites: List<PrerequisiteState>, withdrawal: List<RevocationMeasure>
 }
 PartState {
   index: Int, state: PENDING | REQUESTED | CONFIRMED | FAILED | UNRESOLVED | WITHDRAWN, confirmedAt: Instant?,
@@ -5218,11 +5379,18 @@ PartState {
 }
 ```
 
-- `index` ist die Stelle in `parts` des Grants. `READY` verlangt `CONFIRMED` für jeden Teil.
+- `index` ist die Stelle in `parts` des Grants. `READY` verlangt `CONFIRMED` für jeden Teil und eine geltende
+  Bestätigung für jede Voraussetzung mit `required`.
+- `PrerequisiteState { decl: PrerequisiteDecl, needId: UUID, requiredAt: Instant?, releasedAt: Instant?, last:
+  PrerequisiteStatus? }` hält je Voraussetzung den angemeldeten Bedarf und den zuletzt gelesenen Stand (`SPEC-130`). Ein
+  neuer Versuch nach einer Abmeldung bekommt eine neue `needId`; abgemeldete bleiben bis zum Beleg ihres Endes stehen.
 - `startedAt` ist der Beginn des laufenden Versuchs, `dueBy` dieser zuzüglich `provisionWithin`, bei einer Rücknahme
   deren Beginn zuzüglich `maxRevocationTime`. `hardExpiry` ist wahr, wenn der Grant `ABSOLUTE_EXPIRY` verlangt.
-- `WITHDRAWN` gilt nach „Unvollständig“ (LH-FA-04.a); von dort beginnt PAM neu, solange der Grant `ACTIVE` ist. Mit
-  seinem Ende gilt allein `SPEC-102`.
+- `withdrawal` nennt jede Maßnahme einer Rücknahme mit Beleg und Frist (`SPEC-102`), auch eine Abmeldung vor dem Ende
+  des Grants. Sonst ist es leer. Mit dem Beginn eines neuen Versuchs entfallen die belegten Maßnahmen; offene bleiben.
+  Mit dem Ende des Grants übernimmt der Entzug die Maßnahmen (LH-FA-10.a).
+- `WITHDRAWN` gilt nach „Unvollständig“ (LH-FA-04.a) und nach `WITHDRAW` (LH-FA-19.a); von dort beginnt PAM neu, solange
+  der Grant `ACTIVE` ist. Mit seinem Ende gilt allein `SPEC-102`.
 
 ### SPEC-102 — Entzug
 
@@ -5233,7 +5401,7 @@ Revocation {
   escalatedAt: Instant?, acknowledgedBy: ActingPerson?
 }
 RevocationMeasure {
-  kind: PREVENT_NEW | REMOVE_RIGHT | REVOKE_LEASE | TERMINATE_SESSION | END_SURVIVOR | ROTATE, reference: Text,
+  kind: PREVENT_NEW | REMOVE_RIGHT | REVOKE_LEASE | TERMINATE_SESSION | END_SURVIVOR | ROTATE | END_PREREQUISITE, reference: Text,
   required: Boolean, notRequiredReason: OTHER_DEMAND | NOTHING_ISSUED | NOT_IN_GRANT | null,
   state: OPEN | CONFIRMED | UNRESOLVED | STATED, dueBy: Instant?, evidence: Text?, confirmedAt: Instant?, code: ErrorCode?
 }
@@ -5519,6 +5687,70 @@ RightsFinding {
 - Mit `acceptedUntil` wird der Befund wieder `OPEN`. `declaredNotBenefiting` ist die Erklärung nach LH-FA-14.a,
   „Personen“. Namen von Konten und Rechten stehen in keinem Audit-Ereignis, Fehler, Log, Trace und Metrikwert.
 
+### SPEC-130 — Voraussetzung außerhalb von PAM
+
+Setzt die einbettende Anwendung je Quelle um; sie übersetzt in den Vertrag der anderen Fachdomäne.
+
+```text
+PamPrerequisiteSource {
+  sourceId: Text, observationInterval: Duration
+  require(need: PrerequisiteNeed): NeedResult
+  release(tenantId: TenantId, needId: UUID): NeedResult
+  status(tenantId: TenantId, needId: UUID): PrerequisiteStatus
+  needs(tenantId: TenantId): NeedsResult
+}
+PrerequisiteDecl {
+  name: Text, sourceId: Text, reference: Text, maxAge: Duration, onLost: END | WITHDRAW | KEEP_ESCALATED,
+  required: Boolean
+}
+PrerequisiteNeed {
+  tenantId: TenantId, needId: UUID, grantId: UUID, reference: Text, requiredAt: Instant, recipient: SubjectRef, resources: Set<ResourceRef>,
+  notBefore: Instant, notAfter: Instant
+}
+NeedResult = ACCEPTED | REJECTED { code: ErrorCode } | UNKNOWN
+PrerequisiteStatus {
+  state: PENDING | PARTIAL | CONFIRMED | FAILED | LOST | ENDING | RETAINED | ENDED | UNKNOWN,
+  observedAt: Instant?, code: ErrorCode?
+}
+NeedsResult = NEEDS { needs: List<KnownNeed> } | UNREADABLE { code: ErrorCode }
+KnownNeed { needId: UUID, grantId: UUID, reference: Text, requiredAt: Instant, released: Boolean }
+```
+
+- `observationInterval` ist positiv und sagt, wie alt eine Beobachtung bei dieser Quelle höchstens wird, bevor sie im
+  Ziel neu liest. Eine Abfrage durch PAM löst kein Lesen aus.
+- `reference` bezeichnet, was die andere Domäne bereitstellen soll, in deren Begriffen. PAM deutet es nicht. Es enthält
+  kein Geheimnis und keinen ausführbaren Ausdruck.
+- `CONFIRMED` heißt, dass die andere Domäne die Wirkung im Ziel nachgelesen hat, `observedAt` wann. Fehlt der Zeitpunkt,
+  liegt er in der Zukunft oder ist er älter als `maxAge`, zählt die Antwort als `UNKNOWN`. Eine Freigabe, deren
+  Umsetzung aussteht oder nur zum Teil wirkt, ist nicht `CONFIRMED`.
+- `LOST` heißt, dass eine bestätigte Voraussetzung nachweislich nicht mehr besteht; nach einer Bestätigung zählen auch
+  `FAILED` und `ENDED` so, nicht aber `PENDING` und `PARTIAL`. Weiß die Quelle, dass die Wirkung fehlt, meldet sie
+  `LOST`.
+- `RETAINED` heißt, dass der Bedarf von PAM beendet ist und das Bereitgestellte allein wegen eines anderen Bedarfs
+  besteht.
+- Jede Ausnahme und jede Zeitüberschreitung ist `UNKNOWN`. PAM wiederholt dann mit derselben `needId`. Für einen
+  abgemeldeten Bedarf bewirkt ein verspätetes `require` nichts.
+- `release` nimmt auch eine unbekannte Kennung an und merkt sie sich. Weiß die andere Domäne sicher, dass zu ihr nichts
+  besteht, antwortet `status` mit `ENDED`, sonst mit `UNKNOWN`. `REJECTED` bei `release` zählt als offen.
+- Die Anwendung ruft bei einer Änderung `changed(tenantId, needId)` von PAM auf. `maxAge` ist positiv. `required` ist
+  nur in einer Notfallregel wählbar, in einer Abbildung immer wahr.
+
+### SPEC-131 — Gesamtstatus eines Zugangs
+
+```text
+AccessStatus {
+  tenantId: TenantId, grantId: UUID, state: REQUESTED | PARTIAL | READY | WITHDRAWAL_PENDING | WITHDRAWN,
+  parts: List<PartState>, prerequisites: List<PrerequisiteView>, ownRevocation: REQUESTED | PARTIAL | UNKNOWN | REVOKED | null,
+  openWithdrawal: List<RevocationMeasure>, unknown: Set<Text>, code: ErrorCode?, asOf: Instant
+}
+PrerequisiteView { name: Text, needId: UUID, status: PrerequisiteStatus, action: END | WITHDRAW | KEEP_ESCALATED | null }
+```
+
+- PAM bildet ihn nach LH-FA-19.a, „Gesamtstatus“. `ownRevocation` ist der Entzug ohne die Maßnahmen `END_PREREQUISITE`,
+  `action` die ausgelöste Maßnahme.
+- `unknown` nennt jeden Teil und jede Voraussetzung mit unbekanntem Stand. Der Empfänger sieht von einer Voraussetzung
+  nur `name` und `state`.
+
 ## 3. Defaults und Konstanten
 
 Regeln dieser Sektion: Die ADR, die einen Wert festlegt, deklariert das
@@ -5618,6 +5850,9 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-127` | `TARGET_ACCOUNT_AMBIGUOUS` | Kein oder mehr als ein Konto des Empfängers im Ziel (LH-FA-05.a) | Kein Grant |
 | `SPEC-128` | `TARGET_ACCOUNT_UNREADABLE` | Zuordnung der Konten nicht lesbar (LH-FA-05.a) | Kein Grant |
 | `SPEC-129` | `INVENTORY_OVERDUE` | Kein vollständiger Bestandslauf in `maxInventoryAge` (LH-FA-14.a) | Eskalation; kein neuer Grant mit `RIGHTS_BOUNDED` |
+| `SPEC-132` | `PREREQUISITE_UNCONFIRMED` | Eine Voraussetzung außerhalb von PAM ist nicht oder nicht mehr aktuell bestätigt (LH-FA-19.a) | nicht bereit; keine neue Herausgabe oder Zulassung |
+| `SPEC-133` | `PREREQUISITE_LOST` | Eine bestätigte Voraussetzung besteht nachweislich nicht mehr | Bereitmeldung zurücknehmen; Maßnahme nach `onLost`; Eskalation |
+| `SPEC-134` | `PREREQUISITE_NOT_RELEASED` | Das Ende einer Voraussetzung ist nach `maxRevocationTime` nicht belegt | Eskalation; Entzug bleibt ausstehend |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -5675,3 +5910,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-25 | Audit und Betriebssteuerung (LH-FA-16.a) |
 | 2026-12-25 | Neustart, Restore und Wiederherstellungsprotokoll (LH-FA-17.a) |
 | 2026-12-25 | Effektive Rechte und Bestandsaufnahme (LH-FA-05.a, LH-FA-14.a) |
+| 2026-12-25 | Komposition und gemeinsame Bereitmeldung (LH-FA-19.a) |
