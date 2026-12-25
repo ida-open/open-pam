@@ -109,8 +109,9 @@ stillschweigend verkleinert oder erweitert. **Grenze:** Dass eine Person nicht m
 Anwendung es meldet; ohne Meldung laufen ihre Grants bis zu ihrem Ende. Ruht eine Vorgabe oder Abbildung nach einer
 Überprüfung, gilt LH-FA-15.a, „Ruhen“.
 
-- Es zählen Vorgaben, Mitgliedschaft und Bestehen des Empfängers, Genehmigungen, Abbildung und die Prüfung nach
-  LH-FA-18.a, Schritt 6. Dass Beginn und Genehmigung zurückliegen, zählt nicht.
+- Es zählen Vorgaben, Mitgliedschaft und Bestehen des Empfängers, die Zuordnung seiner Konten (LH-FA-05.a),
+  Genehmigungen, Abbildung und die Prüfung nach LH-FA-18.a, Schritt 6. Dass Beginn und Genehmigung zurückliegen, zählt
+  nicht.
 - Eine Genehmigung misst PAM an den jetzt geltenden Vorgaben, die genehmigende Person aber nach dem Stand ihrer
   Entscheidung. Verliert sie später ihre Berechtigung oder wird sie begünstigt, endet dadurch kein Grant. PAM zeigt die
   Grants, die sie genehmigt hat, und wer berechtigt ist, kann sie widerrufen.
@@ -120,16 +121,16 @@ Anwendung es meldet; ohne Meldung laufen ihre Grants bis zu ihrem Ende. Ruht ein
   unklare Zeit oder ein Ausfall des Audits. Was nicht feststellbar ist, holt PAM nach. Was bei einer Freigabesperre oder
   einer nicht mehr durchgesetzten Bedingung mit einem begonnenen Grant geschieht, bestimmt allein die Entzugsvorgabe
   (LH-FA-10.a).
-- Bei einem Notfall-Grant zählen nur Abbildung und die Prüfung nach Schritt 6, nicht der Stand der Notfallregel
-  (LH-FA-09.a, „Beenden“).
+- Bei einem Notfall-Grant zählen nur die Zuordnung seiner Konten, die Abbildung und die Prüfung nach Schritt 6, nicht
+  der Stand der Notfallregel (LH-FA-09.a, „Beenden“).
 
 **Nachfolge einer Bindung:** Vorgaben und Abbildungen, die die alte Bindung nennen, übersetzt PAM im Übergang
-(LH-FA-18.b) nach derselben Zuordnung der Klassen und Schlüssel wie die Grants, als neue Fassungen. Übersetzt wird jede
-geltende Fassung und jede, an der ein nicht beendeter Grant hängt, in ihrem Zustand; die Grants verweisen danach auf die
-übersetzte. Die alten sind `RETIRED`, was keinen Grant beendet, ebenso nur vorgelegte Fassungen für die alte Bindung;
-sie sind neu vorzulegen. Empfänger, Umfang, Bedingungen, Genehmigungen und `approvedBy` bleiben dabei gleich. Wer die
-Nachfolge freigibt, sieht die Übersetzung und gibt sie mit frei; wer das darf, richtet sich allein nach der Nachfolge.
-Offene Anträge werden `STALE`.
+(LH-FA-18.b) nach derselben Zuordnung der Klassen, Schlüssel und Rechtenamen wie die Grants, als neue Fassungen.
+Übersetzt wird jede geltende Fassung und jede, an der ein nicht beendeter Grant hängt, in ihrem Zustand; die Grants
+verweisen danach auf die übersetzte. Die alten sind `RETIRED`, was keinen Grant beendet, ebenso nur vorgelegte Fassungen
+für die alte Bindung; sie sind neu vorzulegen. Empfänger, Umfang, Bedingungen, Genehmigungen und `approvedBy` bleiben
+dabei gleich. Wer die Nachfolge freigibt, sieht die Übersetzung und gibt sie mit frei; wer das darf, richtet sich allein
+nach der Nachfolge. Offene Anträge werden `STALE`.
 
 - Beendete Grants, die noch zu einer Kette zählen können, ordnet PAM ebenfalls den neuen Ressourcen zu; ihre Fassungen
   von Vorgaben und Abbildungen übersetzt es nicht. Die gemeinsame Höchstdauer (LH-FA-03.a) beginnt durch eine Nachfolge
@@ -173,8 +174,9 @@ des Zugangs, Bedingungen, Zweck, Begründung und Fenster. PAM genehmigt nichts s
      Einen Antrag, der nur mit abgeschwächten Bedingungen möglich wäre, nimmt PAM nicht an.
 3. **Genehmigen.** Jede genehmigende Person sieht den ganzen Antrag, die geltenden Vorgaben, die Rechte, Konten und
    Rollen aus der Abbildung samt den Vorgaben, die für diese Konten und Rollen gelten, bestehende Grants des Empfängers
-   an denselben Ressourcen und frühere Ablehnungen. Ihre Entscheidung bindet den Digest des Antrags, der auch die
-   Fassungen von Vorgaben und Abbildung enthält.
+   an denselben Ressourcen, frühere Ablehnungen, was die Prüfung seiner effektiven Rechte ergab (LH-FA-05.a) und wie alt
+   der Bestand ist. Ihre Entscheidung bindet den Digest des Antrags, der auch die Fassungen von Vorgaben und Abbildung
+   enthält.
 4. **Entstehen.** Mit der letzten nötigen Genehmigung wiederholt PAM alle Prüfungen, auch die Zulässigkeit jeder
    bisherigen Genehmigung, und hält Grant und Audit-Ereignis in derselben unteilbaren Einheit fest. Lässt sich das
    Ereignis nicht dauerhaft sichern, entsteht kein Grant (LH-FA-16).
@@ -300,7 +302,8 @@ zwei Personen das freigegeben.
   es bleibt Exposition und geht in den späteren Entzug des Grants ein.
 - Der Grant bleibt gültig. Ist das Fehlen der zurückgenommenen Rechte belegt, beginnt PAM von selbst neu, sobald das
   Hindernis behoben ist, höchstens bis zum Ende des Grants. Ist keines bekannt, versucht es das höchstens einmal je
-  `maxEnvironmentAge` (`SPEC-018`), oder eine berechtigte Person stößt es an.
+  `maxEnvironmentAge` (`SPEC-018`), oder eine berechtigte Person stößt es an. Nach einem Mehr an effektiven Rechten
+  beginnt es nicht von selbst (LH-FA-05.a).
 - `provisionWithin` gilt nur bis zur Bereitschaft. Fällt ein bestätigter Teil später aus, ist der Grant nicht mehr
   bereit (`IN_PROGRESS`), aber PAM nimmt nichts zurück; über einen fehlenden Zugang entscheidet eine Person (LH-FA-18.a,
   „Abweichungen“).
@@ -333,6 +336,100 @@ nutzbar; PAM weist den Antrag ab (`ACCESS_REQUEST_DENIED`). Sonst zeigt es die n
 **Zeit, Neustart, Restore:** Ist die Zeit unklar, stellt PAM nichts bereit (`CLOCK_SKEW_EXCEEDED`) und entzieht weiter
 nach der eigenen Uhr. Nach einem Neustart setzt es jeden Vorgang nach dem festgehaltenen Stand fort, zuerst Entzüge.
 Nach einem Restore gilt LH-FA-18.a, „Restore“.
+
+### LH-FA-05.a — Prüfung der effektiven Rechte
+
+Wie PAM feststellt, was ein Empfänger im Ziel tatsächlich darf, und was gilt, wenn das mehr ist als genehmigt.
+**Effektiv** ist jedes Recht, das ein Konto im Ziel nutzen kann, gleich auf welchem Weg: direkt, über Gruppen, durch
+Übernahme einer Rolle, durch Delegation oder weil es sich das Recht selbst geben kann.
+
+**Grundsätze:**
+
+- **Die Abbildung begrenzt, das Ziel entscheidet.** Eine zu weite Rolle weist PAM schon bei der Abbildung ab
+  (LH-FA-02.a). Ob der Empfänger zusammen mit dem, was er schon hat, mehr darf, zeigt erst das Lesen.
+- **Nicht nachgewiesen heißt nicht zugesagt.** Was PAM nicht lesen kann, gilt nie als Beleg, dass nichts da ist.
+- **PAM verkleinert keine Zusage.** Es erteilt keinen engeren oder breiteren Grant als den beantragten, sondern lehnt
+  ab.
+- **Was zählt:** allein ein Recht, das der Adapter als privilegiert nennt (`privileged`, `SPEC-123`). Übliche
+  Grundrechte sind kein Mehr. Wer die Bindung freigibt, sieht `privileged`; wer eine Abbildung oder Notfallregel
+  freigibt, sieht, welche ihrer Rechte nicht dazu gehören und deshalb an anderer Stelle nicht auffallen.
+- **Selbst geben zählt als haben.** Kann ein Konto sich ein Recht verschaffen, hat es dieses Recht.
+
+**Zusage der Begrenzung:** Eine Vorgabe, ein Antrag oder eine Notfallregel kann verlangen, dass der Empfänger im Bereich
+der beteiligten Bindungen nicht mehr darf als genehmigt (`RIGHTS_BOUNDED`, `SPEC-087`). Ohne diese Bedingung prüft PAM
+dasselbe, soweit der Adapter es kann, lehnt wegen eines Mehrs aber nicht ab: Es zeigt es an und meldet es.
+
+**Konten des Empfängers:** Welches Konto im Ziel zu einer Person oder einem Workload gehört, sagt allein die Anwendung
+(`SPEC-122`). PAM leitet es nie aus einem Namen ab.
+
+- Ein Teil `PROVISIONED`, der einem Konto des Empfängers ein Recht gibt, verlangt genau ein zugeordnetes Konto, das
+  allein ihm gehört. PAM fragt dafür beide Richtungen ab. Bei keinem oder mehreren Konten oder einem Konto, das nicht
+  allein ihm zugeordnet ist, entsteht kein Grant (`TARGET_ACCOUNT_AMBIGUOUS`), ebenso, wenn die Zuordnung nicht lesbar
+  ist (`TARGET_ACCOUNT_UNREADABLE`).
+- Der Grant hält die stabile Kennung des Kontos fest (`accounts`, `SPEC-090`). PAM liest die Zuordnung beim Entstehen,
+  beim Beginn und danach mindestens einmal je `maxEnvironmentAge`. Gehört das festgehaltene Konto nicht mehr allein dem
+  Empfänger, endet der Grant (`REASSESSED`); der Entzug läuft gegen dieses Konto. Ist die Zuordnung nicht lesbar, läuft
+  ein begonnener Grant weiter, und PAM eskaliert, wie bei Gruppen (LH-FA-02.a).
+- Geprüft wird jedes Konto, das der Empfänger an den beteiligten Bindungen hat, und bei `RELEASE` und `SESSION` das
+  Konto oder die Rolle, die er nutzt. Begrenzt der Vermittler eine Sitzung nachweislich (`OPERATION_RESTRICTION`), zählt
+  statt der Rechte des Kontos, was er zulässt.
+
+**Schritte:**
+
+1. **Lesen** der effektiven Rechte dieser Konten über den Adapter (`SPEC-123`), beim Antrag zur Anzeige, unmittelbar vor
+   der Bereitstellung und vor der Meldung als bereit (LH-FA-04.a).
+2. **Abziehen,** was andere gültige Grants desselben Empfängers erlauben. Ein Recht, das erst aus mehreren Grants
+   zusammen entsteht, zieht PAM nur ab, wenn ihre Abbildungen es nennen (`combined`, `SPEC-088`).
+3. **Vergleichen** mit dem, was die Teile des Grants verschaffen (`conveys`, bei einem Notfall ohne Abbildung
+   `SPEC-077`). Verglichen und abgezogen wird immer das Recht zusammen mit der Stelle, an der es gilt: Eines an `SCOPE`
+   deckt dasselbe Recht an jeder Stelle des Bereichs der Bindung, eines an einer Ressource nur das an ihr. Ein gelesenes
+   Recht ohne Ressource gilt im ganzen Bereich. Der Rest ist ein **Mehr**.
+4. **Entscheiden:**
+
+| Ergebnis | Mit `RIGHTS_BOUNDED` | Ohne |
+|---|---|---|
+| vollständig gelesen, kein Mehr | zulässig | zulässig |
+| Mehr gefunden | abgelehnt (`EFFECTIVE_RIGHTS_EXCESSIVE`) | zulässig; wer genehmigt, sieht es, und es ist ein Befund (LH-FA-14.a) |
+| unvollständig, nicht lesbar oder ein Weg nicht abgedeckt | abgelehnt (`EFFECTIVE_RIGHTS_UNPROVEN`) | zulässig; wer genehmigt, sieht „nicht nachgewiesen“ und warum |
+
+Besteht der Grant schon, gilt mit der Bedingung:
+
+- **Vor der Bereitstellung** beendet ein Mehr den Grant; ein nicht nachgewiesenes Ergebnis lässt ihn warten (LH-FA-02.a,
+  „Beginn“).
+- **Vor der Meldung als bereit** nimmt PAM, außer bei einem laufenden Entzug, bei beidem das Bereitgestellte zurück
+  („Unvollständig“, LH-FA-04.a). Von selbst beginnt es nach einem Mehr nicht neu, weil es erst durch das Bereitstellen
+  entstanden sein kann. Eine berechtigte Person stößt einen neuen Versuch an, wenn die Ursache im Ziel beseitigt ist.
+- **Laufender Entzug:** Beruht ein Mehr allein auf einem Recht, das PAM gerade entzieht, entsteht ein neuer Grant
+  trotzdem und wartet beim Beginn, bis der Entzug belegt ist. Vor der Meldung als bereit wartet PAM ebenso, ohne
+  zurückzunehmen, höchstens bis `provisionWithin`; danach gilt „Unvollständig“, und PAM beginnt mit dem Beleg von selbst
+  neu. Bei einem laufenden Grant gilt die Bedingung erst als weggefallen, wenn dieser Entzug überfällig ist
+  (`REVOCATION_INCOMPLETE`).
+
+**Während des Grants** liest PAM mindestens einmal je `maxInventoryAge` (`SPEC-018`) erneut. Zeigt sich mit der
+Bedingung ein Mehr oder ist der Nachweis nicht mehr zu führen, ist die Bedingung weggefallen, und es gilt die
+Entzugsvorgabe (`onConditionLost`, LH-FA-10.a). Eine einzelne gescheiterte Lesung wiederholt PAM bis zum Ablauf von
+`maxInventoryAge`. Das Mehr selbst entfernt PAM nicht; es ist ein Befund.
+
+**Nachweis:** Der Adapter erklärt je Klasse, welche Wege zu einem Recht er liest und welche das Produkt sonst kennt
+(`RightsDecl`, `SPEC-123`). `RIGHTS_BOUNDED` ist nur zulässig, wenn ein zählender Nachweis belegt, dass er jeden Weg
+liest, den Produktversion und Konfiguration kennen. Sonst ist es schon beim Freigeben der Abbildung oder der
+Notfallregel `GRANT_CONDITION_NOT_ENFORCED`. Dasselbe gilt, wenn `conveys` ein Recht nennt, das der Adapter nicht kennt
+(`known`); ohne die Bedingung zeigt PAM es der freigebenden Person. Wer eine Notfallregel mit dieser Bedingung freigibt,
+sieht, dass sie nicht nutzbar ist, solange die Rechte nicht lesbar sind oder der Bestand zu alt ist.
+
+**Nachfolge einer Bindung:** Ein neuer Adapter kann Konten und Rechte anders nennen. PAM fragt deshalb vor der Freigabe
+für den Empfänger jedes nicht beendeten Grants unmittelbar nacheinander an beiden Bindungen und zeigt beide Kennungen.
+Übersetzt wird nur, wenn das festgehaltene Konto an der alten noch allein dem Empfänger gehört und er an der neuen genau
+eines hat, das allein ihm gehört. Sonst, auch wenn eine Zuordnung nicht lesbar ist, endet der Grant mit dem Übergang,
+und die freigebende Person sieht das vorher; sein Entzug läuft gegen das alte Konto. Für die Namen der Rechte gilt
+`SPEC-034`.
+
+**Audit:** PAM hält je Prüfung Grant, Konten, Zeitpunkt, Ergebnis, Vollständigkeit und Zahl der Rechte im Mehr fest,
+ihre Namen nur im Befund.
+
+**Grenzen:** Die Zusage gilt für den Bereich der beteiligten Bindungen, nicht für andere Ziele, unbekannte Konten oder
+Wege außerhalb des Produkts. Zwischen zwei Lesungen kann im Ziel ein Mehr entstehen, das PAM erst danach bemerkt. Ob die
+Anwendung alle Konten nennt, kann PAM nicht prüfen.
 
 ### LH-FA-06.a — Herausgabe eines Credentials
 
@@ -1213,8 +1310,8 @@ Auslösung nicht (LH-FA-16.a, „Notfall“).
   nichts.
 
 **Beenden:** Der Notfall endet mit `maxDuration`, wenn die auslösende Person ihn beendet, wenn eine berechtigte Person
-das anordnet oder die Person ihre Berechtigung verliert. Das Zurückziehen der Regel beendet ihn nicht. PAM entzieht den
-Zugang wie bei jedem Grant (LH-FA-10).
+das anordnet, die Person ihre Berechtigung verliert oder das Konto, dem PAM ein Recht gab, nicht mehr allein ihr gehört
+(LH-FA-05.a). Das Zurückziehen der Regel beendet ihn nicht. PAM entzieht den Zugang wie bei jedem Grant (LH-FA-10).
 
 **Aufräumen:** Mit dem Ende ist das Notfallziel `RESTORING`. Es wird erst `FREE` und die Auslösung `CLEARED`, wenn alles
 davon belegt ist:
@@ -1312,7 +1409,8 @@ Entzugsvorgabe. Ende oder Grund und der Beginn des Entzugs stehen in derselben T
 freigibt und wer den Antrag genehmigt, sieht sie:
 
 - **Bedingung nicht mehr durchgesetzt** oder Vorgabe durch das Profil eingeschränkt (`GRANT_CONDITION_NOT_ENFORCED`,
-  `CAPABILITY_RESTRICTED`; `onConditionLost`): Der Grant endet, oder der Zugang bleibt mit sofortiger Eskalation.
+  `CAPABILITY_RESTRICTED`, bei `RIGHTS_BOUNDED` auch `EFFECTIVE_RIGHTS_EXCESSIVE` und nach Ablauf von `maxInventoryAge`
+  `EFFECTIVE_RIGHTS_UNPROVEN`; `onConditionLost`): Der Grant endet, oder der Zugang bleibt mit sofortiger Eskalation.
 - **Freigabesperre der Bindung** (`onHold`): Der Zugang bleibt bis zum Ende des Grants, oder der Grant endet, sobald die
   Sperre länger als `holdTolerance` besteht. Für einen begonnenen Grant bestimmt allein die Entzugsvorgabe, was in
   diesen beiden Fällen geschieht, nicht die Neubewertung (LH-FA-02.a).
@@ -1439,6 +1537,108 @@ eines Grants an einer Ressource verlangt; dazu kommt der Grundbedarf (LH-FA-18.a
 - **Vorrang:** Allein eine Zugangssperre und eine von der BLF geführte Schutzmaßnahme übersteuern Bedarfe, und nur im
   festgehaltenen Umfang. Wer sie auslöst, sieht vorher, welche anderen Grants betroffen sind.
 - **Mehrere Bindungen:** PAM führt den Stand je Teil. Scheitert einer, gilt „Unvollständig“ (LH-FA-04.a).
+
+### LH-FA-14.a — Bestandsaufnahme und Befunde
+
+Wie PAM erfasst, was im Ziel an privilegierten Konten, Rechten, Leases und Sitzungen besteht, und wie es Abweichungen
+einordnet. Was bei Abweichungen einer verwalteten Ressource gilt, sagt LH-FA-18.a, „Abweichungen“.
+
+**Quellen:** Ein **Bestandslauf** einer Bindung fasst zusammen, was ihre Verträge liefern:
+
+| Quelle | Liefert |
+|---|---|
+| Bestandslauf der BLF (`open-iam:SPEC-679` Nr. 1) | Abweichungen der verwalteten Ressourcen; eigene Objekte, die die BLF nicht mehr führt. Fremde Objekte zählt sie an Bindungen von PAM nur (`withheld`) |
+| Rechteabfrage `LIST` (`SPEC-123`) | privilegierte Konten und effektive Rechte im Bereich der Bindung, auch fremde |
+| `find` (`SPEC-056`), `observe` (`SPEC-068`), `check` und Speicher (LH-FA-07.a) | Leases, Sitzungen und Stand der Credentials, nie einen Wert |
+
+**Umfang:** Er ist der Bereich der freigegebenen Bindung. Wer eine Bindung freigibt, sieht je Klasse, welche Quelle
+fehlt und was dadurch unbeobachtet bleibt. Eine Bindung ohne Rechteabfrage ist zulässig; ihre Rechte gelten dann als
+nicht beobachtbar.
+
+**Wann:** PAM beginnt einen Lauf nach der Freigabe einer Bindung, nach jeder Entscheidung über eine Abweichung, auf
+Anordnung einer berechtigten Person und so oft, dass der letzte vollständige nie älter als `maxInventoryAge`
+(`SPEC-018`) ist. Gelingt das nicht, meldet und eskaliert PAM es (`INVENTORY_OVERDUE`). Neue Grants mit `RIGHTS_BOUNDED`
+entstehen an dieser Bindung dann nicht; andere bleiben zulässig, und wer genehmigt, sieht das Alter des Bestands.
+
+**Vollständigkeit:** Ein Lauf ist nur vollständig, wenn jede für die Klasse vorhandene Quelle bis zum Ende gelesen hat
+und das bestätigt. Belegt der Nachweis der BLF für eine Klasse keinen vollständigen Bestand, gilt diese Quelle dort als
+nicht vorhanden; was sie zeigt, zählt trotzdem.
+
+- Aus einem unvollständigen folgt nie, dass etwas fehlt, gelöscht oder sicher ist. Was er zeigt, zählt trotzdem.
+- Ein offener Befund endet nur, wenn ein späterer Lauf dieselbe Stelle vollständig gelesen hat und ihn nicht mehr zeigt,
+  mit der Bindung oder, bei `EXPIRED`, wenn „Fehlen im Ziel feststellen“ (LH-FA-18.a) erfüllt ist.
+- PAM zeigt zu jeder Bindung, wann zuletzt vollständig gelesen wurde und was außerhalb des Lesbaren liegt.
+
+**Einordnen:** Jedes gelesene Recht vergleicht PAM mit gültigen Grants, Grundbedarf und offenen Entzügen. Ein Befund
+(`SPEC-124`) hat genau eine Art:
+
+| Art | Bedeutung | Folge |
+|---|---|---|
+| `MISSING` | ein bereitgestelltes Recht fehlt | Der Grant ist nicht bereit. PAM stellt nichts von selbst wieder her (LH-FA-18.a, „Abweichungen“) |
+| `EXPIRED` | das Recht stammt aus einem beendeten Grant oder einer eigenen Bereitstellung, zu der keine Bindung von PAM noch einen Bedarf führt | verbleibende Exposition; PAM entzieht (LH-FA-10.a). Führt die BLF das Objekt nicht mehr, entfernt es der Betreiber im Ziel, und es gilt „Fehlen im Ziel feststellen“ (LH-FA-18.a) |
+| `EXCESSIVE` | ein Empfänger mit gültigem Grant darf mehr als dieser erlaubt | Meldung und Eskalation; Entziehen nur, was PAM selbst bereitgestellt hat oder worüber LH-FA-18.a, „Abweichungen“ entscheiden lässt |
+| `FOREIGN` | ein privilegiertes Recht oder Konto, das PAM weder bereitgestellt noch übernommen hat | Meldung; PAM ändert nichts |
+| `UNOBSERVABLE` | PAM kann die Stelle nicht oder nicht sicher lesen | Meldung; sie gilt nie als frei von Rechten |
+
+Treffen mehrere zu, gilt die erste in der Reihenfolge `EXPIRED`, `EXCESSIVE`, `MISSING`, `FOREIGN`, `UNOBSERVABLE`. Eine
+fehlende Lease oder Sitzung löst nie eine neue Ausgabe oder Zulassung aus.
+
+- **Eigenes Objekt einer anderen Bindung:** PAM vergleicht zuerst mit den Ressourcen aller seiner Bindungen. Gehört das
+  Objekt zu einer, ist es kein Befund.
+- **Herausgegebene und vermittelte Konten:** Kein fremdes Recht ist, was eine geltende Abbildung oder Notfallregel an
+  einem Konto oder einer Rolle ihrer Teile `RELEASE` oder `SESSION` in `conveys` nennt, auch wenn gerade kein Grant
+  gilt. Was darüber hinausgeht, ist an diesen Konten und Rollen immer `FOREIGN`, auch während ein Grant gilt. Die
+  Prüfung eines Grants mit `RIGHTS_BOUNDED` bleibt davon unberührt.
+- **Verwaltete Ressource:** Beruht ein Recht auf einem Mitglied oder Wert, den ein `DriftRecord` (`SPEC-030`) schon
+  nennt, ist es kein eigener Befund. Darüber entscheidet eine Person nach LH-FA-18.a, „Abweichungen“; hinnehmen lässt es
+  sich nicht.
+- **Nicht beobachtbar:** Einen Befund `UNOBSERVABLE`, den die Personen beim Freigeben der Bindung sahen, zeigt PAM nur
+  an. Ein später entstandener wird eskaliert, bis die Stelle wieder lesbar ist oder eine Freigabe ihn nennt.
+
+**Entscheiden:** Über einen Befund `EXCESSIVE` oder `FOREIGN` entscheidet eine berechtigte, nicht begünstigte Person:
+
+- **Bereinigen lassen:** Der Betreiber entfernt das Recht im Ziel. Der Befund endet mit dem nächsten vollständigen
+  Lesen.
+- **Unter Verwaltung nehmen:** Das geschieht allein durch eine Übernahme (LH-FA-18.a).
+- **Hinnehmen** mit Begründung und Ende, höchstens `maxAcceptance` (`SPEC-018`). PAM eskaliert den Befund bis dahin
+  nicht weiter. Er bleibt sichtbar, und die Bedingung `RIGHTS_BOUNDED` erfüllt er nicht. Ändert sich Recht, Stelle,
+  Inhaber oder Weg, ist es ein neuer Befund. Ändert sich die Art oder wem das Konto zugeordnet ist, endet die Hinnahme.
+
+Ohne Entscheidung bleibt ein solcher Befund offen, und PAM eskaliert ihn (LH-FA-16.a).
+
+**Ansehen:** Konten, Rechte und Befunde zeigt PAM allein Personen mit einer eigenen Berechtigung dafür, dem Empfänger
+nur, was seinen eigenen Zugang betrifft. Wer einen Antrag genehmigt, eine Bindung freigibt, einen Grant überprüft oder
+über den Befund entscheidet, sieht dafür, was diesen Vorgang betrifft.
+
+**Personen:** „Begünstigt“ gilt wie unter „Fehlen im Ziel feststellen“ (LH-FA-18.a); begünstigt ist auch, wem das Konto
+des Befunds zugeordnet ist (`SPEC-122`), bei einem Workload jede ihm zugeordnete Person (`SPEC-063`). Ist es keinem
+einzelnen Subjekt zugeordnet, ist eine dieser Zuordnungen nicht lesbar oder ist der Inhaber eine Rolle oder Gruppe,
+erklärt die hinnehmende Person ausdrücklich, das Recht weder zu nutzen noch dadurch begünstigt zu sein. PAM hält das
+fest und zeigt es bei jeder späteren Eskalation des Befunds.
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Bestandslauf anordnen | eine | zulässig |
+| Befund hinnehmen | eine | ausgeschlossen |
+| Hinnahme vorzeitig beenden | eine | zulässig |
+| Bestand und Befunde ansehen | eine, mit eigener Berechtigung | zulässig |
+
+**Stilllegung und Nachfolge:** Mit `RETIRED` enden die Befunde der Bindung; beide Personen sehen die offenen vorher.
+Eine Exposition bleibt bei ihrem Entzug. Ein Befund `EXPIRED` ohne eigenen Entzug bleibt als Exposition bestehen, bis
+„Fehlen im Ziel feststellen“ (LH-FA-18.a) erfüllt ist. Eine Hinnahme geht nicht über; bei einer Nachfolge findet der
+erste Lauf der neuen Bindung, was noch besteht.
+
+**Aufbewahren:** Einen geschlossenen Befund und einen Lauf löscht PAM mit dem letzten Nachweis dazu (LH-FA-16.a). Der
+letzte vollständige Lauf je Bindung bleibt.
+
+**Neustart und Restore:** Einen abgebrochenen Lauf beginnt PAM von vorn. Nach einem Restore zählt kein früherer Lauf und
+keine Hinnahme; PAM beginnt neu, sobald die Zugänge zugeordnet sind (LH-FA-18.a, „Restore“).
+
+**Audit:** PAM hält jeden Lauf mit Umfang, Vollständigkeit und Zahl der Befunde je Art fest, jeden Befund mit seinem
+Ende und jede Entscheidung mit Begründung.
+
+**Grenzen:** PAM bemerkt eine Änderung im Ziel erst mit dem nächsten Lesen. Was außerhalb des freigegebenen Bereichs
+oder des lesbaren Umfangs liegt, findet es nicht.
 
 ### LH-FA-15.a — Rezertifizierung
 
@@ -1801,8 +2001,8 @@ PAM schreibt einen Eintrag für jede Änderung, die ein Abgleich später braucht
 
 | Gegenstand | Eingetragen wird |
 |---|---|
-| Grant | Beginn der Geltung mit Empfänger, Zeitfenster, Prüfwert und jedem Teil (Bindung, Klasse, Ressource, Konto oder Rolle); jedes vorzeitige Ende |
-| Vorgabe, Abbildung, Herausgabe-, Sitzungs-, Wechsel- und Notfallregel, Überprüfungsplan | jede freigegebene Fassung mit Prüfwert; Zurückziehen; Ruhen und neue Zulassung |
+| Grant | Beginn der Geltung mit Empfänger, Zeitfenster, Prüfwert und jedem Teil (Bindung, Klasse, Ressource, Konto oder Rolle); Übergang bei einer Nachfolge (LH-FA-18.b) mit neuem Prüfwert und den neuen Teilen; jedes vorzeitige Ende |
+| Vorgabe, Abbildung, Herausgabe-, Sitzungs-, Wechsel- und Notfallregel, Überprüfungsplan | jede freigegebene Fassung mit Prüfwert, auch eine bei einer Nachfolge übersetzte; Zurückziehen; Ruhen und neue Zulassung |
 | Überprüfung | Bestätigung mit neuer Frist |
 | Übergabe und Zulassung | Verbrauch mit Empfänger, Generation oder Lease; belegtes Ende |
 | Credential | geltende Generation, Verdacht, `unknownHolders` |
@@ -2201,8 +2401,8 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
    **Nach erneuter Freigabe:** Die Freigabe gilt zugleich als Bestätigung für alle Sperrgründe mit diesem Ende, die der
    Antrag nennt; `BINDING_RETIRING` kann er nicht nennen. Sobald die Bindung `ACTIVE` ist, gilt:
    - Entzüge der BLF, die in `QUARANTINED` stehen, nimmt PAM nach „Wiederaufnahme von Entzügen“ wieder auf.
-   - PAM prüft jeden Grant der Bindung nach Schritt 7. Durchgefallen ist er nur mit `GRANT_CONDITION_NOT_ENFORCED` oder
-     `CAPABILITY_RESTRICTED`; dann wird sein bestehender Zugriff nach seiner Entzugsvorgabe behandelt. Andere
+   - PAM prüft jeden Grant der Bindung nach Schritt 7. Durchgefallen ist er nur mit einem der Codes, die LH-FA-10.a zu
+     `onConditionLost` nennt; dann wird sein bestehender Zugriff nach seiner Entzugsvorgabe behandelt. Andere
      Freigabesperren bleiben dabei außer Betracht. Sind Zielumgebung, Betriebsgrenzen oder Zeit nicht feststellbar, wird
      die Prüfung nachgeholt.
    - `BINDING_REVALIDATION` endet, wenn jeder Grant geprüft ist.
@@ -2211,8 +2411,9 @@ Betriebsgrenzen (`SPEC-018`). **Ausgabe:** je Zielbindung der Zustand `ACTIVE` o
    - Die Bindung ist `ACTIVE` und trägt keine Freigabesperre.
    - Jede Bedingung des Grants, etwa MFA, Sitzungsaufzeichnung, absoluter Ablauf oder Verbot der Offenlegung, ist
      durchgesetzt, sonst `GRANT_CONDITION_NOT_ENFORCED`. Die freigegebene Abbildung des Grants nennt je Bedingung die
-     Bindung, die sie durchsetzt. Dort steht sie als Fähigkeit für die betroffene Klasse und Operation in `required` und
-     ist durch einen zählenden Nachweis belegt.
+     Bindung, die sie durchsetzt; `RIGHTS_BOUNDED` weist jede beteiligte Bindung für sich nach (LH-FA-05.a). Dort steht
+     sie als Fähigkeit für die betroffene Klasse und Operation in `required` und ist durch einen zählenden Nachweis
+     belegt.
    - Nutzt der Grant mehrere Bindungen, ist für jede andere Bindung belegt, dass ihr Zugang nur zusammen mit der
      durchsetzenden nutzbar ist, etwa durch `EXCLUSIVE_SESSION_PATH` oder `NO_CREDENTIAL_DISCLOSURE`. Sonst muss sie die
      Bedingung selbst durchsetzen.
@@ -3000,14 +3201,15 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    geklärt; sonst bleibt nur der Neuaufbau. Hat sie verwaltete Credentials, liegen passende Wechselregeln der neuen vor
    (LH-FA-07.a). Eine Ausnahme nennt „Dauerhaft gesperrter Adapter“.
 2. **Vorlegen** nach LH-FA-18.a, Schritt 4. `replaces` nennt die alte Bindung mit ihrem über `binding` gelesenen
-   Revisionsstand und die Zuordnung der Klassen, Felder und Schlüssel. Wer freigibt, bekommt sie vollständig angezeigt.
-   Eigene Zeitgrenzen und Transporteinstellungen der alten Bindung gelten für die neue nicht: Der Betreiber trägt sie
-   vorher unter der neuen `bindingId` ein und startet neu, sonst gelten die allgemeinen Werte (`SPEC-005`). PAM meldet
-   beim Vorlegen, wenn die Werte beider Bindungen verschieden sind. Eine Lockerung meldet PAM dabei allein nach
-   „Lockerung melden“ (`SPEC-005`), jeden anderen Unterschied weiter hier. PAM zeigt auch jede Regel der neuen Bindung,
-   die eine Person freigegeben hat, die das für das Notfallziel der alten nach LH-FA-09.a nicht dürfte, auch
-   Notfallregeln, und wiederholt das bei der Freigabe der Nachfolge. Die alte Bindung führt Entzüge bis zur Freigabe
-   weiter aus, außer sie trägt nach einem Austausch die Versionssperre.
+   Revisionsstand und die Zuordnung der Klassen, Felder und Schlüssel, `succession` (`SPEC-034`) die der Rechtenamen und
+   Konten. Wer freigibt, bekommt sie vollständig angezeigt. Eigene Zeitgrenzen und Transporteinstellungen der alten
+   Bindung gelten für die neue nicht: Der Betreiber trägt sie vorher unter der neuen `bindingId` ein und startet neu,
+   sonst gelten die allgemeinen Werte (`SPEC-005`). PAM meldet beim Vorlegen, wenn die Werte beider Bindungen
+   verschieden sind. Eine Lockerung meldet PAM dabei allein nach „Lockerung melden“ (`SPEC-005`), jeden anderen
+   Unterschied weiter hier. PAM zeigt auch jede Regel der neuen Bindung, die eine Person freigegeben hat, die das für
+   das Notfallziel der alten nach LH-FA-09.a nicht dürfte, auch Notfallregeln, und wiederholt das bei der Freigabe der
+   Nachfolge. Die alte Bindung führt Entzüge bis zur Freigabe weiter aus, außer sie trägt nach einem Austausch die
+   Versionssperre.
 3. **Prüfen und freigeben** nach LH-FA-18.a, Schritte 5 und 6. Die BLF verlangt zusätzlich den bestandenen Fall
    `PTC-CT-08` für die Umsetzungen und Konfigurationen beider Bindungen und die Zuordnung der Zugangsdaten zur neuen.
    PAM setzt `BINDING_REVALIDATION` an der neuen Bindung vor `approveBinding`. Lehnt die BLF mit `BINDING_IN_USE` ab,
@@ -3016,9 +3218,9 @@ ist nur eine einbindbar (Schritt 1 der Aktualisierung):
    Abweichungen, Expositionen und den Stand ihrer Notfallziele samt Sperren, offenen und noch nicht nachträglich
    geprüften Auslösungen (`SPEC-086`) in einer Transaktion der neuen zu und übersetzt Zugriffsvorgaben, Abbildungen
    (LH-FA-02.a, „Nachfolge einer Bindung“) und Überprüfungspläne samt offenen Überprüfungen und ruhenden Objekten
-   (LH-FA-15.a); bis dahin übersetzt die BLF Bedarfe, die noch die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus
-   LH-FA-18.a, Schritt 6. Ursachen, die beim Anhalten der alten Bindung entstanden sind, gehen auf die neue über; PAM
-   entfernt sie nach dieser Prüfung.
+   (LH-FA-15.a); für Befunde gilt LH-FA-14.a, „Stilllegung und Nachfolge“. Bis dahin übersetzt die BLF Bedarfe, die noch
+   die alte nennen. Danach gilt „Nach erneuter Freigabe“ aus LH-FA-18.a, Schritt 6. Ursachen, die beim Anhalten der
+   alten Bindung entstanden sind, gehen auf die neue über; PAM entfernt sie nach dieser Prüfung.
    - Ergibt die nachträgliche Prüfung einer übertragenen Auslösung `NOT_JUSTIFIED`, sperrt PAM die Person am neuen
      Notfallziel.
    - Eine übertragene Sperre gilt mit dem Zeitpunkt des Übergangs als `since`, denn wer vorher eine Regel für die neue
@@ -3203,7 +3405,8 @@ PamAdapterProfile {
   connectorId: Text, connectorVersion: Text, pamContractVersion: Text, pamCompatibility: Text,
   capabilities: List<CapabilityDecl>, resourceClasses: List<ResourceClass>, environmentKeys: List<EnvironmentKey>,
   configurationKeys: List<ConfigurationKey>, entryClasses: List<Text>, rotations: List<RotationDecl>,
-  issues: List<IssueDecl>, sessions: List<SessionDecl>
+  issues: List<IssueDecl>, sessions: List<SessionDecl>, rights: List<RightsDecl>,
+  stableAccountKeys: Set<Text>
 }
 CapabilityDecl { capability: Capability, class: Text, operations: Set<Text>, restrictions: List<Restriction> }
 Restriction { field: Text, rule: UNSUPPORTED | ALLOWED_VALUES | MAX_SIZE, values: List<TypedValue>, max: Int? }
@@ -3236,6 +3439,11 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
   Liste leer.
 - `sessions` beschreibt je Klasse das Zulassen von Sitzungen (`SPEC-068`); ohne `SESSION_AUTHORIZATION` ist die Liste
   leer.
+- `rights` beschreibt je Klasse, welche Wege zu einem Recht der Adapter liest (`SPEC-123`); ohne `RIGHTS_OBSERVATION`
+  ist die Liste leer.
+- `stableAccountKeys` nennt, unabhängig von `RIGHTS_OBSERVATION`, jede Klasse, deren Teile (`class` in `SPEC-088`) nur
+  Konten ein Recht geben können, die im Ziel eine stabile, nie neu vergebene Kennung haben. Fehlt eine Klasse, die
+  Konten ein Recht gibt, zeigt PAM das beim Freigeben der Bindung.
 - `restrictions` schließt Formen aus, die der Adapter nicht unterstützt: `UNSUPPORTED` das Setzen des Felds,
   `ALLOWED_VALUES` jeden anderen Wert, `MAX_SIZE` eine größere Zahl von Werten oder Mitgliedern. PAM weist eine Vorgabe
   ab, die dagegen verstößt, und schwächt sie nicht ab. Eine Einschränkung, die sich so nicht ausdrücken lässt, darf der
@@ -3303,6 +3511,7 @@ spezialisierten Vertrag ohne automatische Wiederholung (LH-FA-12).
 | `DYNAMIC_CREDENTIAL` | Kurzlebiges Credential ausgeben | `PAM` |
 | `CREDENTIAL_ROTATION` | Credential-Generation wechseln | `PAM` |
 | `CREDENTIAL_REVOCATION` | Credential oder Lease widerrufen | `PAM` |
+| `RIGHTS_OBSERVATION` | Effektive Rechte und privilegierte Konten lesen (LH-FA-05, LH-FA-14) | `PAM` |
 | `SESSION_AUTHORIZATION` | Neue Sitzung autorisieren | `PAM` |
 | `SESSION_OBSERVATION` | Sitzungen und ihren Status beobachten | `PAM` |
 | `SESSION_TERMINATION` | Laufende Sitzung beenden | `PAM` |
@@ -3691,6 +3900,7 @@ OperatingLimits {
   maxRevocationTime: Duration, maxEscalationTime: Duration, maxClockSkew: Duration, maxEvidenceAge: Duration,
   maxEnvironmentAge: Duration, evidenceRetention: Duration, evidenceCheckInterval: Duration,
   maxRecoveryLogDelay: Duration, maxBackupAge: Duration,
+  maxInventoryAge: Duration, maxAcceptance: Duration,
   loadProfile: LoadProfile
 }
 LoadProfile { bindings: Int, activeGrants: Int, operationsPerMinute: Int }
@@ -3787,13 +3997,13 @@ ApprovalRequest {
   tenantId: TenantId, requestId: Text, bindingId: Text, kind: APPROVAL | CONFIRMATION | CONFIGURATION,
   restoreId: Text?,
   content: ApprovalContent, requestedBy: ActingPerson, requestedAt: Instant,
-  addedRemovals: List<Text>,
+  addedRemovals: List<Text>, successionAccounts: Map<Text, Text>?, endedGrants: Set<UUID>,
   state: OPEN | EXECUTING | APPROVED | REJECTED | WITHDRAWN | SUPERSEDED | STALE, decidedBy: ActingPerson?, decidedAt: Instant?
 }
 ActingPerson { principal: PrincipalRef, personId: Text, representedPersonId: Text? }
 ApprovalContent {
   scope: BindingScope, coordinationRef: Text, classes: List<ResourceClass>, removeSurplus: Boolean,
-  required: Set<CapabilityUse>, replaces: BindingSuccession?, blfVersion: Long?, unguardedClasses: List<Text>,
+  required: Set<CapabilityUse>, replaces: BindingSuccession?, succession: SuccessionNames?, blfVersion: Long?, unguardedClasses: List<Text>,
   initialSecretClasses: List<Text>, unprovenOperations: List<ClassOperations>,
   confirmationMaxAge: Duration?,
   restoreConfirmation: NONE | NO_HIDDEN_OBJECTS | INVENTORY_CLEARED | STATES_COVERED, restoreInventory: UUID?,
@@ -3848,6 +4058,20 @@ Resolution {
     `NO_HIDDEN_OBJECTS` und nach einem Vergleich `MARK_UNDETERMINED`, jeweils bis zu einem freigegebenen Antrag mit
     `INVENTORY_CLEARED`, nimmt PAM diese Angabe nicht an, weil dort ein unbekannter Stand fehlen kann. Bei einer
     Nachfolge zählen dafür auch die Anträge und Vergleiche der abgelösten Bindungen.
+- `succession` steht nur bei einer Nachfolge: `SuccessionNames { rights: List<RightSuccession>, accounts: Map<Text,
+  Text> }` mit `RightSuccession { class: Text, from: Text, to: Set<Text> }` ordnet die Rechtenamen und Kontokennungen
+  der alten Bindung denen der neuen zu (LH-FA-05.a); `class` ist die der alten.
+  - **Rechte:** Erfasst sind die Namen in `conveys` der übersetzten Abbildungen und der nicht beendeten Grants. Fehlt
+    eine Zuordnung oder kennt der neue Adapter den Namen nicht (`known`, `SPEC-123`), bleibt der Name unverändert, und
+    PAM zeigt das. Nur wenn eine solche Abbildung oder ein solcher Grant `RIGHTS_BOUNDED` verlangt, ist die Nachfolge
+    dann nicht freigebbar, bis die Abbildung zurückgezogen und der Grant beendet ist.
+  - **Konten:** Erfasst sind die Konten nicht beendeter Grants. Endet einer oder ändert sich eine Zuordnung bis zur
+    Freigabe, bleibt der Antrag gültig. PAM liest unmittelbar vorher neu, zeigt der freigebenden Person jede Abweichung
+    und jeden Grant, der dadurch endet, und hält beides mit der Entscheidung in `successionAccounts` und `endedGrants`
+    fest. Der Übergang nutzt allein diese Angaben, auch wenn er nach einem Absturz nachgeholt wird; ein Grant, der
+    danach endet, bleibt beendet.
+  - **Mitglieder:** Die neue Kennung gilt für `SPEC-122` und `SPEC-123`. Das Mitglied, unter dem ein Bedarf das Konto
+    nennt (`member`, `SPEC-090`), bleibt bei einer Nachfolge gleich; das belegt `PTC-CT-08`.
 - `changeInventory` und `openRemovals` füllt PAM, wenn `configDigest`, `secretRevision`, `accessId` oder
   `connectorVersion` vom freigegebenen Stand der Bindung abweicht, und bei jeder Nachfolge; sonst sind beide leer.
   `changeInventory` ist der letzte vollständige Bestandslauf unter dem freigegebenen Stand, bei einer Nachfolge dem der
@@ -4633,7 +4857,7 @@ EmergencyPolicy {
   operations: Set<Text>, triggerPersons: Set<Text>, authentication: List<AuthenticationRequirement>,
   conditions: Set<GrantCondition>, maxDuration: Duration, notify: List<NotifyRecipient>, reviewWithin: Duration,
   testInterval: Duration, evidenceStoreId: Text, dependencies: List<EmergencyDependency>, externalPath: ExternalPath?,
-  survivors: Survivors?,
+  survivors: Survivors?, conveys: Set<ConveyedRight>,
   state: PROPOSED | ACTIVE | RETIRED, proposedBy: ActingPerson, proposedAt: Instant, approvedBy: ActingPerson?,
   approvedAt: Instant?, retiredBy: ActingPerson?
 }
@@ -4652,7 +4876,8 @@ ExternalPath { location: Text, account: ResourceRef?, noneEvidence: Text? }
 - `mappingId` und `mappingVersion` nennen die freigegebene Abbildung, nach der das Recht entsteht (LH-FA-18.a, Schritt
   7). Sie enthält nur Teile `PROVISIONED`. Wer freigibt, sieht das Recht. Ändert sich die Abbildung, verlangt das eine
   neue Fassung.
-- `survivors` (`SPEC-088`) ist Pflicht, außer bei `PROVISIONED`; dort gilt die Abbildung.
+- `survivors` (`SPEC-088`) ist Pflicht, außer bei `PROVISIONED`; dort gilt die Abbildung. `conveys` nennt, was der
+  Zugang im Ziel erlaubt; wer freigibt, sieht es. Bei `PROVISIONED` ist es leer.
 - `rotateAfterSession` ist nur zulässig, wenn für das Zielkonto eine Wechselregel gilt; sonst weist PAM die Regel ab.
 - `notify` enthält mindestens einen Empfänger mit `personId`, der nicht in `triggerPersons` steht. Ohne `personId` ist
   er keine Person, etwa eine Leitstelle.
@@ -4774,6 +4999,7 @@ AccessPolicy {
 SubjectSelector = PERSON { personId: Text } | WORKLOAD { principal: PrincipalRef } | GROUP { groupId: Text }
 ResourceSelector = RESOURCE { resource: ResourceRef } | CLASS { bindingId: Text, class: Text }
 GrantCondition = MFA | SESSION_RECORDING | EXCLUSIVE_SESSION_PATH | NO_CREDENTIAL_DISCLOSURE | ABSOLUTE_EXPIRY
+               | RIGHTS_BOUNDED
 ApprovalRule {
   required: Int, approvers: Set<SubjectSelector>, authentication: List<AuthenticationRequirement>,
   decideWithin: Duration, delegationAllowed: Boolean, excludeHolders: Boolean, noApprovalReason: Text?
@@ -4784,7 +5010,8 @@ ApprovalRule {
 - `authentication` gilt beim Antrag für die beantragende Person und bei Herausgabe und Sitzung für den Empfänger; bei
   einem Workload tritt sein Nachweis an ihre Stelle. `AuthenticationRequirement` ist der Typ aus `SPEC-077`; eines der
   genannten Verfahren genügt, die Liste ist nicht leer.
-- Jede `GrantCondition` entspricht der gleichnamigen Fähigkeit, `MFA` der Fähigkeit `MFA_ENFORCEMENT`: Sie meint die
+- Jede `GrantCondition` entspricht der gleichnamigen Fähigkeit, `MFA` der Fähigkeit `MFA_ENFORCEMENT` und
+  `RIGHTS_BOUNDED` der Fähigkeit `RIGHTS_OBSERVATION` an jeder Bindung des Grants (LH-FA-05.a). `MFA` meint die
   Durchsetzung am Ziel, nicht die Anmeldung bei der Anwendung.
 - `GROUP` umfasst nur Personen (`SPEC-091`).
 - `approvers` nennt Personen und Gruppen, keine Workloads. Bei `required = 0` ist die Menge leer und `noApprovalReason`
@@ -4806,10 +5033,11 @@ GrantMapping {
   provisionWithin: Duration, revocation: RevocationRule, state: PROPOSED | ACTIVE | SUPERSEDED | RETIRED,
   proposedBy: ActingPerson, approvedBy: ActingPerson?, approvedAt: Instant?, retiredBy: ActingPerson?
 }
-MappingPart = PROVISIONED { bindingId: Text, class: Text, target: Text, conveys: Set<Text>, survivors: Survivors }
-            | RELEASE { bindingId: Text, class: Text, account: Text?, role: Text?, survivors: Survivors }
-            | SESSION { bindingId: Text, class: Text, accountName: Text?, survivors: Survivors }
-CombinedRight { withMapping: UUID, conveys: Set<Text> }
+MappingPart = PROVISIONED { bindingId: Text, class: Text, target: Text, conveys: Set<ConveyedRight>, survivors: Survivors }
+            | RELEASE { bindingId: Text, class: Text, account: Text?, role: Text?, conveys: Set<ConveyedRight>, survivors: Survivors }
+            | SESSION { bindingId: Text, class: Text, accountName: Text?, conveys: Set<ConveyedRight>, survivors: Survivors }
+ConveyedRight { right: Text, at: GRANT_RESOURCE | SCOPE | RESOURCE { resource: ResourceRef } }
+CombinedRight { withMapping: UUID, conveys: Set<ConveyedRight> }
 ConditionEnforcement { condition: GrantCondition, bindingId: Text, class: Text }
 RevocationRule { onConditionLost: END | KEEP_ESCALATED, onHold: KEEP | END, holdTolerance: Duration? }
 Survivors { items: List<Survivor>, noneEvidence: Text? }
@@ -4824,8 +5052,12 @@ SurvivorEnding = TERMINATED_BY { bindingId: Text, class: Text } | EXPIRES { maxL
   und dann Pflicht. Bei `UNKNOWN` ist `ending` immer `NOT_ENDABLE`. `items` ist nur leer, wenn `noneEvidence` den
   Nachweis nennt, dass nichts überlebt. `STARTED` ist, was in einer Sitzung gestartet oder angelegt wurde. `combined`
   nennt Rechte, die erst zusammen mit einer anderen Abbildung entstehen. Das Framework setzt keine Vorgabewerte ein.
-- `target` ist die technische Rolle oder Mitgliedschaft, `conveys` nennt alles, was sie im Ziel verschafft. Weicht das
-  Gelesene davon ab, gilt „Abweichungen“ (LH-FA-18.a), und PAM gibt keinen neuen Grant mit ihr frei.
+- `target` ist die technische Rolle oder Mitgliedschaft, `conveys` nennt alles, was sie im Ziel verschafft, je Recht mit
+  der Stelle: an der Ressource des Grants, an einer genannten anderen oder im ganzen Bereich der Bindung.
+  `GRANT_RESOURCE` ist die Ressource, für die diese Abbildung gilt, auch in `combined`; beim Entstehen eines Grants
+  ersetzt PAM es in `parts` durch diese Ressource. Bei `RELEASE` und `SESSION` nennt `conveys`, was das Konto, die Rolle
+  oder die vermittelte Sitzung erlaubt. Weicht das Gelesene davon ab, gilt „Abweichungen“ (LH-FA-18.a), und PAM gibt
+  keinen neuen Grant mit ihr frei.
 - Führt PAM die Rolle, die Mitgliedschaft oder das Konto selbst als Ressource, ist `target` oder `account` deren
   `resourceKey` in `bindingId` und `class`. Für `accountName` gilt `SPEC-065`. So erkennt PAM, wer dort begünstigt ist.
 - `RELEASE` nennt höchstens eines von `account` und `role`; ohne beides ist die Ressource selbst das Konto, bei
@@ -4876,10 +5108,11 @@ ApprovalBasis { policyId: UUID, version: Long, groupId: Text? }
 AccessGrant {
   tenantId: TenantId, grantId: UUID, basis: GrantBasis, recipient: SubjectRef, resources: Set<ResourceRef>,
   operations: Set<Text>, access: Set<RELEASE | SESSION | PROVISIONED>, conditions: Set<GrantCondition>, purpose: Text,
-  authentication: List<List<AuthenticationRequirement>>, parts: List<MappingPart>,
+  authentication: List<List<AuthenticationRequirement>>, parts: List<MappingPart>, accounts: List<GrantAccount>,
   notBefore: Instant, notAfter: Instant, mappings: List<MappingVersionRef>, replaces: UUID?,
   state: SCHEDULED | ACTIVE | ENDED, endedAt: Instant?, endReason: GrantEndReason?, endedBy: ActingPerson?
 }
+GrantAccount { part: Int, accountKey: Text, member: Text? }
 GrantBasis = REQUEST { requestId: UUID, policies: List<PolicyVersionRef> }
            | EMERGENCY { useId: UUID, policyId: UUID, policyVersion: Long }
 GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED | BINDING_RETIRED
@@ -4889,7 +5122,10 @@ GrantEndReason = EXPIRED | REVOKED | REASSESSED | EMERGENCY_ENDED | SUPERSEDED |
 
 - Er enthält kein Geheimnis und keine `SecretRef` und nennt kein Zielprodukt. Nach dem Entstehen ändern sich nur `state`
   und die Angaben zum Ende, bei einer Nachfolge außerdem die Verweise auf die Bindung und auf die übersetzten Fassungen
-  von Vorgaben und Abbildungen (LH-FA-02.a).
+  von Vorgaben und Abbildungen (LH-FA-02.a) sowie die Namen und Kennungen in `parts` und `accounts` (LH-FA-05.a).
+- `accounts` nennt zu jeder Stelle in `parts`, die einem Konto des Empfängers ein Recht gibt, dessen Kennung
+  (LH-FA-05.a). `member` ist der Name, unter dem ein Bedarf der BLF dieses Konto als Mitglied nennt; ohne einen solchen
+  fehlt er.
 - `parts` nennt die Teile mit den festgestellten Konten und Rollen; mehr gibt der Grant nicht frei. Bei einem Notfall
   kommen sie aus `EmergencyAccess` (`SPEC-077`), und `mappings` ist nur bei `PROVISIONED` gesetzt.
 - `authentication` enthält je zutreffender Vorgabe deren Liste, bei einem Notfall die der Notfallregel. Jede muss
@@ -5161,8 +5397,10 @@ RecoveryPage { entries: List<RecoveryEntry>, complete: Boolean }
 - `MARK` sagt in `occurredAt`, bis zu welchem Zeitpunkt alles übertragen ist, `FINAL_MARK`, dass während eines
   Abschlusses alles bis dahin Festgehaltene übertragen ist; es gilt die letzte. `EPOCH` beginnt einen Abschnitt,
   `COMPLETE` vermerkt ihn als vollständig; alle vier haben `kind = LOG`.
-- `targets` nennt jeden Teil des Gegenstands. `personIds` nennt Begünstigte und Gesperrte, soweit ein Abgleich sie
-  braucht.
+- Ein Übergang bei einer Nachfolge (LH-FA-17.a) ist `SET` mit der nächsten `revision`. Er ersetzt Teile und Prüfwert,
+  bestätigt den Gegenstand aber nicht.
+- `targets` nennt jeden Teil des Gegenstands, bei einem Grant in `account` auch das Konto des Empfängers (`accounts`,
+  `SPEC-090`). `personIds` nennt Begünstigte und Gesperrte, soweit ein Abgleich sie braucht.
 
 ### SPEC-117 — Vormerkung und Vergleich
 
@@ -5198,6 +5436,88 @@ RecoveryDecision {
 - `KEPT` verlangt bei `NOT_COVERED` für einen Grant `statedBy`, für Bindung und Adapterinstanz wie bei `UNPROVEN` beide
   Personen und `evidence`; für die übrigen Regeln tritt die neue Freigabe an seine Stelle. Bei `HANDOVER` und
   `ADMISSION` ist `KEPT` nie zulässig. `REBUILT` steht für Nachgebildetes.
+
+### SPEC-122 — Konten eines Empfängers im Ziel
+
+Setzt die einbettende Anwendung um; der Vertrag liest allein.
+
+```text
+PamTargetAccounts {
+  accountsOf(tenantId: TenantId, subject: SubjectRef, bindingId: Text): AccountsResult
+  ownerOf(tenantId: TenantId, bindingId: Text, accountKey: Text): OwnerResult
+}
+AccountsResult = ACCOUNTS { accountKeys: Set<Text> } | UNREADABLE { code: ErrorCode }
+OwnerResult = OWNER { subject: SubjectRef } | NOT_ASSIGNED | AMBIGUOUS | UNREADABLE { code: ErrorCode }
+```
+
+- `accountKey` ist die stabile Kennung des Kontos im Ziel, nie sein Anzeigename. Für eine Klasse, die
+  `stableAccountKeys` im Profil (`SPEC-001`) nicht nennt, gilt die Zuordnung als nicht lesbar. Das zählt, wenn PAM ein
+  Konto festhält. Für ein schon festgehaltenes Konto fragt PAM `accountsOf` und `ownerOf` weiter, auch wenn das Profil
+  der alten Bindung nicht mehr vorliegt.
+- Leere `accountKeys` heißen, dass die maßgebliche Quelle erreichbar ist und kein Konto führt. Jeder Zweifel, jede
+  Ausnahme und jede Zeitüberschreitung ist `UNREADABLE`.
+- PAM fragt bei jeder Prüfung neu. Ohne den Vertrag bleibt die Komposition betriebsbereit; Teile `PROVISIONED` für
+  Konten des Empfängers und `RIGHTS_BOUNDED` sind dann nicht möglich, und jedes gelesene Konto gilt als nicht
+  zugeordnet.
+
+### SPEC-123 — Rechteabfrage
+
+Liefert ein Adapter mit `RIGHTS_OBSERVATION`. Sie ändert nichts.
+
+```text
+PamRightsReader { read(call: RightsCall): RightsResult }
+RightsCall {
+  instance: InstanceView, secrets: SecretRef, scope: BindingScope, class: Text, query: RightsQuery, cursor: Text?, deadline: Instant
+}
+RightsQuery = EFFECTIVE { accountKeys: Set<Text>, roles: Set<Text> } | LIST
+RightsResult = PAGE { accounts: List<AccountView>, rights: List<EffectiveRight>, nextCursor: Text?, complete: Boolean, limits: List<RightsLimit> }
+             | UNREADABLE { code: ErrorCode }
+AccountView { accountKey: Text, resourceKey: Text?, state: ACTIVE | DISABLED | UNDETERMINED }
+EffectiveRight {
+  holder: Text, holderKind: ACCOUNT | ROLE | GROUP, right: Text, resource: ResourceRef?, path: List<PathStep>,
+  use: HELD | OBTAINABLE, validUntil: Instant?
+}
+PathStep { kind: DIRECT | GROUP | ROLE_ASSUMPTION | DELEGATION | SELF_GRANT | OTHER, via: Text? }
+RightsLimit { kind: Text, path: Text?, reason: ErrorCode }
+RightsDecl { class: Text, known: Set<Text>, privileged: Set<Text>, paths: Set<Text>, uncovered: Set<Text> }
+```
+
+- `RightsDecl` steht im Profil (`SPEC-001`), je Klasse höchstens eine. `known` nennt jeden Namen eines Rechts, den der
+  Adapter liefern kann, `privileged` daraus die Rechte, die als privilegiert gelten; wer die Bindung freigibt, sieht
+  sie. `uncovered` nennt jeden Weg, den das Produkt kennt und der Adapter nicht liest.
+- `right` nutzt dieselben Namen wie `conveys` (`SPEC-088`). Ohne `resource` gilt das Recht im ganzen Bereich.
+  `OBTAINABLE` ist ein Recht, das der Inhaber sich selbst verschaffen kann; es zählt wie `HELD`.
+- Die Operationen heißen `EFFECTIVE` und `LIST`. `EFFECTIVE` liefert jedes Recht aus `privileged` der genannten Inhaber.
+  `LIST` liefert jedes Konto und jedes Recht aus `privileged` im Bereich, auch fremde.
+- Vollständig ist eine Antwort nur, wenn jede Seite gelesen, die letzte `complete = true` und `limits` leer ist.
+- Der Nachweis belegt je Weg mindestens: direktes Recht, verschachtelte Gruppe, übernommene Rolle, Delegation, ein
+  Konto, das sich selbst Rechte geben kann, eine nicht lesbare Seite und ein fehlendes Leserecht des Adapters.
+
+### SPEC-124 — Bestandslauf und Befund
+
+```text
+PamInventory {
+  tenantId: TenantId, runId: UUID, bindingId: Text, startedAt: Instant, endedAt: Instant?,
+  sources: List<InventorySource>, state: RUNNING | COMPLETE | INCOMPLETE, orderedBy: ActingPerson?
+}
+InventorySource { class: Text, kind: BLF | RIGHTS | LEASES | SESSIONS | CREDENTIALS, state: COMPLETE | INCOMPLETE | NOT_AVAILABLE, code: ErrorCode?, withheld: Int? }
+RightsFinding {
+  tenantId: TenantId, findingId: UUID, bindingId: Text, class: Text, kind: MISSING | EXPIRED | EXCESSIVE | FOREIGN | UNOBSERVABLE,
+  holder: Text?, holderKind: ACCOUNT | ROLE | GROUP | null, resource: ResourceRef?, right: Text?, path: List<PathStep>,
+  owner: SubjectRef?, grantIds: Set<UUID>,
+  firstSeen: Instant, lastSeen: Instant, state: OPEN | ACCEPTED | CLOSED,
+  acceptedBy: ActingPerson?, acceptReason: Text?, acceptedUntil: Instant?, declaredNotBenefiting: Boolean, closedAt: Instant?
+}
+```
+
+- Je Bindung, Klasse, Inhaber, Recht, Ressource und Weg ist höchstens ein Befund nicht `CLOSED`. Für verwaltete
+  Ressourcen der BLF führt PAM die Abweichung allein als `DriftRecord` (`SPEC-030`).
+- `COMPLETE` verlangt, dass keine Quelle `INCOMPLETE` ist. `NOT_AVAILABLE` heißt, dass der Adapter die Quelle nicht
+  anbietet; das ist je Klasse ein Befund `UNOBSERVABLE`.
+- `withheld` zeigt PAM als Zahl nicht einzeln genannter Objekte an. Ein Befund `UNOBSERVABLE` ist sie nur, wenn für die
+  Klasse keine vollständige Rechteabfrage vorliegt.
+- Mit `acceptedUntil` wird der Befund wieder `OPEN`. `declaredNotBenefiting` ist die Erklärung nach LH-FA-14.a,
+  „Personen“. Namen von Konten und Rechten stehen in keinem Audit-Ereignis, Fehler, Log, Trace und Metrikwert.
 
 ## 3. Defaults und Konstanten
 
@@ -5293,6 +5613,11 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-119` | `RECOVERY_LOG_UNAVAILABLE` | Protokoll nicht angebunden, oder letzte Marke älter als `maxRecoveryLogDelay` (LH-FA-17.a) | Nichts Neues außer Schutzmaßnahmen und Notfällen; Eskalation |
 | `SPEC-120` | `RECOVERY_LOG_INVALID` | Protokoll zurückgesetzt oder verändert (LH-FA-17.a) | Nichts Neues außer Schutzmaßnahmen und Notfällen, bis zwei Personen bestätigen und PAM neu eingetragen hat |
 | `SPEC-121` | `RECOVERY_CHECK_PENDING` | Vergleich nach dem Start steht aus (LH-FA-17.a) | Ursache in der BLF; Erweiterungen warten, Entzüge laufen |
+| `SPEC-125` | `EFFECTIVE_RIGHTS_EXCESSIVE` | Empfänger darf im Ziel mehr als genehmigt (LH-FA-05.a) | Mit `RIGHTS_BOUNDED` kein Grant; sonst Befund |
+| `SPEC-126` | `EFFECTIVE_RIGHTS_UNPROVEN` | Effektive Rechte nicht vollständig lesbar (LH-FA-05.a) | Mit `RIGHTS_BOUNDED` kein Grant; sonst Anzeige |
+| `SPEC-127` | `TARGET_ACCOUNT_AMBIGUOUS` | Kein oder mehr als ein Konto des Empfängers im Ziel (LH-FA-05.a) | Kein Grant |
+| `SPEC-128` | `TARGET_ACCOUNT_UNREADABLE` | Zuordnung der Konten nicht lesbar (LH-FA-05.a) | Kein Grant |
+| `SPEC-129` | `INVENTORY_OVERDUE` | Kein vollständiger Bestandslauf in `maxInventoryAge` (LH-FA-14.a) | Eskalation; kein neuer Grant mit `RIGHTS_BOUNDED` |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -5349,3 +5674,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-25 | Bereitstellung, Entzug und Sollzustand (LH-FA-04.a, LH-FA-10.a, LH-FA-11.a) |
 | 2026-12-25 | Audit und Betriebssteuerung (LH-FA-16.a) |
 | 2026-12-25 | Neustart, Restore und Wiederherstellungsprotokoll (LH-FA-17.a) |
+| 2026-12-25 | Effektive Rechte und Bestandsaufnahme (LH-FA-05.a, LH-FA-14.a) |

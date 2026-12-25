@@ -10,6 +10,7 @@
 [`LH-FA-02`](../../../spec/lastenheft.md#lh-fa-02--privilegierte-zugriffsvorgaben),
 [`LH-FA-03`](../../../spec/lastenheft.md#lh-fa-03--beantragung-und-genehmigung),
 [`LH-FA-04`](../../../spec/lastenheft.md#lh-fa-04--just-in-time-access),
+[`LH-FA-05`](../../../spec/lastenheft.md#lh-fa-05--just-enough-access),
 [`LH-FA-06`](../../../spec/lastenheft.md#lh-fa-06--credential-verwaltung-und-herausgabe),
 [`LH-FA-07`](../../../spec/lastenheft.md#lh-fa-07--credential-rotation),
 [`LH-FA-08`](../../../spec/lastenheft.md#lh-fa-08--session-governance),
@@ -17,6 +18,7 @@
 [`LH-FA-10`](../../../spec/lastenheft.md#lh-fa-10--entzug-und-verbleibende-exposition),
 [`LH-FA-11`](../../../spec/lastenheft.md#lh-fa-11--sollzustand-und-gemeinsame-ressourcen),
 [`LH-FA-12`](../../../spec/lastenheft.md#lh-fa-12--provisionierung-und-interaktive-operationen),
+[`LH-FA-14`](../../../spec/lastenheft.md#lh-fa-14--bestandsaufnahme-und-drift),
 [`LH-FA-15`](../../../spec/lastenheft.md#lh-fa-15--rezertifizierung),
 [`LH-FA-16`](../../../spec/lastenheft.md#lh-fa-16--audit-und-betriebssteuerung),
 [`LH-FA-17`](../../../spec/lastenheft.md#lh-fa-17--neustart-und-restore),
@@ -98,11 +100,11 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher und, für technische Dienste als
    Empfänger oder Verbraucher, die Abfrage der ihnen zugeordneten Personen ein, für Notfallregeln Ersatznachweis und
    Benachrichtigung, den Kanal für Eskalationen samt ihren Empfängern, das Wiederherstellungsprotokoll, für Vorgaben mit
-   Gruppen die Abfrage der Mitgliedschaft, und übergibt PAM nach jedem Start den Bericht der Initialisierung der BLF.
-   Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen `SecretProvider` für die Aufträge der BLF. Ohne
-   `open-pam-provisioning` und `blf-provisioning` ist keine Bindung freigebbar, auch keine ohne BLF-Anteil; ohne
-   `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder Adapterquelle ist die Komposition nicht
-   betriebsbereit.
+   Gruppen die Abfrage der Mitgliedschaft und, für Rechte an Konten der Empfänger, die Abfrage dieser Konten, und
+   übergibt PAM nach jedem Start den Bericht der Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim
+   Erzeugen einen eigenen `SecretProvider` für die Aufträge der BLF. Ohne `open-pam-provisioning` und `blf-provisioning`
+   ist keine Bindung freigebbar, auch keine ohne BLF-Anteil; ohne `TransportSecurityFactory`, `SecretProvider` für
+   Aufrufe von PAM oder Adapterquelle ist die Komposition nicht betriebsbereit.
 6. **Tests.** `open-pam-testkit` prüft die PAM-Verträge eines Adapters, auch über gesicherte Verbindungen. Der Testlauf
    ist ein eigenes Testmodul neben dem Adapter: Es verwendet `open-pam-testkit`, `blf-testing` und, für die Umsetzung
    der `TransportSecurityFactory`, `blf-security`. Der Adapter selbst hängt davon nicht ab, und das Testkit kennt nur
@@ -159,6 +161,10 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-068`](../../../spec/specification.md#spec-068--sitzungsverträge)) gehören zu `open-pam-adapter-api`, je
   Fähigkeit eine eigene Schnittstelle. Den Vermittler spricht allein der Adapter an; eine weitere Kante brauchen sie
   nicht.
+- Bindung: Die Abfrage der Konten eines Empfängers
+  ([`SPEC-122`](../../../spec/specification.md#spec-122--konten-eines-empfängers-im-ziel)) gehört zu `open-pam-api`, die
+  Rechteabfrage ([`SPEC-123`](../../../spec/specification.md#spec-123--rechteabfrage)) zu `open-pam-adapter-api`.
+  Vergleichen und Einordnen liegen im Kern.
 - Bindung: Das Wiederherstellungsprotokoll
   ([`SPEC-116`](../../../spec/specification.md#spec-116--wiederherstellungsprotokoll)) gehört zu `open-pam-api`; die
   einbettende Anwendung setzt es außerhalb des Restore-Bereichs um. Ohne es gibt PAM nichts frei. Schreiben und

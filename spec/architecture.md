@@ -64,6 +64,7 @@ flowchart TB
     Lifecycle --> Bindings
     App -.-> Domains
     Interactive --> Access
+    Interactive --> Registry
     Interactive --> Bindings
     Access --> Registry
     Registry --> Bindings
@@ -102,13 +103,17 @@ oder führt eine Entscheidung über eine Abweichung in `ARC-016` zum Ende eines 
 Transaktion handeln. Die auslösende Komponente nennt dafür eine interne Schnittstelle, `ARC-004` setzt sie um. Ebenso
 nennt der Kern seinen Bedarf an Provisionierung, und `ARC-008` erfüllt ihn. So entsteht kein Zyklus.
 
+Für das Einordnen eines Bestands braucht `ARC-016` gültige Grants und offene Entzüge aus `ARC-004` sowie Leases,
+Sitzungen und den Stand der Credentials aus `ARC-006`. Auch dafür nennt es eine interne Schnittstelle, die beide
+umsetzen.
+
 Bei einer Freigabesperre hält `ARC-005` über `ARC-008` außerdem die Erweiterungen der Bindung in der BLF an. Das ist
 eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weiter.
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, und der Mitgliedschaft in Gruppen; Ablage für Ersatznachweise und Benachrichtigung im Notfall; Zustellung von Eskalationen; Ansicht und Ausgabe von Nachweisen; Annahme der Ergebnisse der Kettenprüfung; Anschluss des Wiederherstellungsprotokolls |
-| `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, der Mitgliedschaft in Gruppen und der Konten eines Empfängers im Ziel; Ablage für Ersatznachweise und Benachrichtigung im Notfall; Zustellung von Eskalationen; Ansicht und Ausgabe von Nachweisen; Annahme der Ergebnisse der Kettenprüfung; Anschluss des Wiederherstellungsprotokolls |
+| `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Rechteabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff, Zugangssperren |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
 | `ARC-005` | Adapter- und Bindungsverwaltung | Adapterprüfung, Instanzen, Konfiguration, Zielbindungen, Nachweise, Sperren |
@@ -116,7 +121,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 | `ARC-007` | Audit und Betriebssteuerung | Verkettete Nachweise samt Nachholen, Prüfen und Aufbewahren; Eskalation in Stufen; offene Vorgänge mit zulässigen Schritten; Betriebsgrenzen; Wiederherstellungsprotokoll, Vergleich beim Start und Abgleich nach einem Restore |
 | `ARC-008` | Provisionierungsanbindung | Übersetzt zwischen Kern und BLF-Provisionierung, entscheidet nicht |
 | `ARC-009` | Testkit | Simuliertes Ziel und Vertragstests für die PAM-Verträge eines Adapters |
-| `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Ressourcen und Zuordnung; effektive Rechte; Bestandsabgleich, Abweichungen und ihre Entscheidung; Übernahme vorhandener Ressourcen |
+| `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Ressourcen und Zuordnung; effektive Rechte; Bestandsläufe und Befunde, Abweichungen und ihre Entscheidung; Übernahme vorhandener Ressourcen |
 
 ## 2. Schichten und Constraints
 
@@ -542,6 +547,49 @@ sequenceDiagram
     end
 ```
 
+### Use-Case: LH-FA-05 — Effektive Rechte prüfen
+
+```mermaid
+sequenceDiagram
+    participant Life as Bereitstellung und Entzug
+    participant Reg as Ressourcen und Bestand
+    participant App as Anwendung
+    participant Ad as Adapter
+    actor G as Genehmigende Person
+    Life->>Reg: Rechte des Empfängers prüfen
+    Reg->>App: Konten des Empfängers im Ziel
+    Reg->>Ad: effektive Rechte lesen
+    Ad-->>Reg: Rechte, Wege, Vollständigkeit
+    Reg-->>Life: kein Mehr, Mehr oder nicht nachgewiesen
+    alt Begrenzung verlangt und nicht belegt
+        Life-->>Life: nicht bereitstellen oder zurücknehmen
+    else nicht verlangt
+        Life-->>G: beim Antrag anzeigen
+        Reg->>Reg: Mehr als Befund festhalten
+    end
+```
+
+### Use-Case: LH-FA-14 — Bestand aufnehmen
+
+```mermaid
+sequenceDiagram
+    participant Reg as Ressourcen und Bestand
+    participant Prov as Provisionierungsanbindung
+    participant Ad as Adapter
+    participant Life as Bereitstellung und Entzug
+    participant Audit as Audit und Betriebssteuerung
+    actor P as Nicht begünstigte Person
+    Reg->>Prov: Bestandslauf der BLF beginnen
+    Prov-->>Reg: Abweichungen, Zahl fremder Objekte
+    Reg->>Ad: privilegierte Konten und Rechte lesen
+    Ad-->>Reg: Seiten, Vollständigkeit
+    Reg->>Reg: einordnen
+    Reg->>Life: Rechte beendeter Grants entziehen
+    Reg->>Audit: Befunde melden und eskalieren
+    P->>Reg: hinnehmen mit Begründung und Ende
+    Note over Reg: Fremdes ändert PAM nicht
+```
+
 ## 5. Fehlermodelle und Resilienz
 
 | Fehlerquelle | Behandlung | Sichtbar als |
@@ -555,6 +603,9 @@ sequenceDiagram
 | Zielsystem nicht erreichbar | `ARC-005` sperrt neue Zugriffe, `ARC-004` führt offene Entzüge weiter | Freigabesperre, Eskalation |
 | Umgebung oder Nachweis passt nicht mehr | `ARC-005` sperrt neue Zugriffe und hält Erweiterungen in der BLF an | Freigabesperre mit Code |
 | Ziel weicht vom Sollzustand ab | `ARC-016` meldet und legt Entscheidungen vor; nichts wird von selbst wiederhergestellt | Abweichung, Eskalation |
+| Empfänger darf im Ziel mehr als genehmigt, oder das ist nicht lesbar | `ARC-016` stellt es fest; ist die Begrenzung verlangt, stellt `ARC-004` nichts bereit und folgt bei einem laufenden Grant der Entzugsvorgabe | Befund, Eskalation, Code |
+| Bestandslauf unvollständig oder überfällig | `ARC-016` schließt nichts aus Fehlendem und eskaliert; Grants mit verlangter Begrenzung entstehen nicht neu | Alter und Umfang des Bestands, Code |
+| Konto des Empfängers mehrdeutig oder nicht lesbar | `ARC-003` lässt keinen Grant entstehen, der ihm ein Recht gibt | Code |
 | Ressource fremd oder im Ziel durch eine gleichnamige ersetzt | `ARC-012` schreibt nicht; `ARC-016` meldet und führt die Übernahme durch zwei Personen | Exposition, Eskalation |
 | Kennung einer Ressource im Ziel verloren | `ARC-012` schreibt nicht; `ARC-016` meldet und zeigt einer berechtigten Person den erwarteten Wert | Exposition, Eskalation |
 | Adapter unverträglich | `ARC-005` bindet ihn nicht ein; die Installation startet | Code der Adapterprüfung, Freigabesperre, offene Entzüge als Exposition |
@@ -591,12 +642,12 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
-| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen, Mitgliedschaften in Gruppen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger, bei einem Notfall Benachrichtigungen und, wenn das Audit ausfällt, der Ersatznachweis; Eskalationen und, nur mit eigener Berechtigung, Nachweise; Einträge des Wiederherstellungsprotokolls und zurück ihr Bestand |
-| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials; nach innen der Wert eines dynamisch erzeugten Credentials |
+| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen, Mitgliedschaften in Gruppen, Konten eines Empfängers im Ziel; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger, bei einem Notfall Benachrichtigungen und, wenn das Audit ausfällt, der Ersatznachweis; Eskalationen und, nur mit eigener Berechtigung, Nachweise; Einträge des Wiederherstellungsprotokolls und zurück ihr Bestand |
+| `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Konten und effektive Rechte, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials; nach innen der Wert eines dynamisch erzeugten Credentials |
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen, Zeitgrenzen und Transporteinstellungen bei jedem Start, nach einem Restore dessen Angabe, bei Bedarf erneut, und die Zuordnung der Zugänge nach dem Vergleich der Stände; im Betrieb hinterlegte SSH-Schlüssel der Ziele, Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
 | `ARC-008` | BLF-Provisionierung | `ARC-004`, `ARC-005`, `ARC-016` | Bedarfe und Bindungen; zurück Rückfragen, Auftragsergebnisse, Abweichungen |
-| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs- und Vorschauabfrage für den laufenden Aufruf des Adapters auf, der Adapter im Auftrag der BLF die schreibenden dauerhafter Sollzustände, `ARC-006` die eines Credential-Wechsels für den laufenden Aufruf des Adapters und die eines herausgegebenen Credentials für die laufende Übergabe; Werte nur zum Aufruf |
+| `ARC-014` | Betreiber und Credential-Dienst | `ARC-005`, `ARC-006`, BLF, Adapter | Referenzen und Zustand der Generationen; `ARC-005` löst nur lesende Zugänge der Umgebungs-, Vorschau- und Rechteabfrage für den laufenden Aufruf des Adapters auf, der Adapter im Auftrag der BLF die schreibenden dauerhafter Sollzustände, `ARC-006` die eines Credential-Wechsels für den laufenden Aufruf des Adapters und die eines herausgegebenen Credentials für die laufende Übergabe; Werte nur zum Aufruf |
 | `ARC-015` | Andere Fachdomänen | `ARC-004`, über die Anwendung und `ARC-001` | Status geforderter Voraussetzungen |
 | `ARC-017` | Vermittler im Netz | Adapter | Stand von Zulassungen, Sitzungen und Aufzeichnung, Aufzeichnungsreferenzen; nach außen Zulassen, Zurückziehen und Beenden, nie das Credential des Zielkontos |
 
