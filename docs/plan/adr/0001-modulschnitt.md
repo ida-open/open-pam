@@ -18,6 +18,7 @@
 [`LH-FA-11`](../../../spec/lastenheft.md#lh-fa-11--sollzustand-und-gemeinsame-ressourcen),
 [`LH-FA-12`](../../../spec/lastenheft.md#lh-fa-12--provisionierung-und-interaktive-operationen),
 [`LH-FA-15`](../../../spec/lastenheft.md#lh-fa-15--rezertifizierung),
+[`LH-FA-16`](../../../spec/lastenheft.md#lh-fa-16--audit-und-betriebssteuerung),
 [`LH-FA-18`](../../../spec/lastenheft.md#lh-fa-18--produktunabhängige-integration),
 [`LH-FA-19`](../../../spec/lastenheft.md#lh-fa-19--einbettung-und-komposition),
 [`LH-QA-08`](../../../spec/lastenheft.md#lh-qa-08--adapterkonformität),
@@ -95,11 +96,12 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
    Außerdem bindet die Anwendung die Umsetzung der `TransportSecurityFactory`, den `SecretProvider` für Aufrufe von PAM,
    die Adapterquelle und, für den Wechsel von Credentials, den Credential-Speicher und, für technische Dienste als
    Empfänger oder Verbraucher, die Abfrage der ihnen zugeordneten Personen ein, für Notfallregeln Ersatznachweis und
-   Benachrichtigung, für Vorgaben mit Gruppen die Abfrage der Mitgliedschaft, und übergibt PAM nach jedem Start den
-   Bericht der Initialisierung der BLF. Einem Adapter mit Connector gibt sie beim Erzeugen einen eigenen
-   `SecretProvider` für die Aufträge der BLF. Ohne `open-pam-provisioning` und `blf-provisioning` ist keine Bindung
-   freigebbar, auch keine ohne BLF-Anteil; ohne `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder
-   Adapterquelle ist die Komposition nicht betriebsbereit.
+   Benachrichtigung, den Kanal für Eskalationen samt ihren Empfängern, für Vorgaben mit Gruppen die Abfrage der
+   Mitgliedschaft, und übergibt PAM nach jedem Start den Bericht der Initialisierung der BLF. Einem Adapter mit
+   Connector gibt sie beim Erzeugen einen eigenen `SecretProvider` für die Aufträge der BLF. Ohne
+   `open-pam-provisioning` und `blf-provisioning` ist keine Bindung freigebbar, auch keine ohne BLF-Anteil; ohne
+   `TransportSecurityFactory`, `SecretProvider` für Aufrufe von PAM oder Adapterquelle ist die Komposition nicht
+   betriebsbereit.
 6. **Tests.** `open-pam-testkit` prüft die PAM-Verträge eines Adapters, auch über gesicherte Verbindungen. Der Testlauf
    ist ein eigenes Testmodul neben dem Adapter: Es verwendet `open-pam-testkit`, `blf-testing` und, für die Umsetzung
    der `TransportSecurityFactory`, `blf-security`. Der Adapter selbst hängt davon nicht ab, und das Testkit kennt nur
@@ -156,6 +158,12 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-068`](../../../spec/specification.md#spec-068--sitzungsverträge)) gehören zu `open-pam-adapter-api`, je
   Fähigkeit eine eigene Schnittstelle. Den Vermittler spricht allein der Adapter an; eine weitere Kante brauchen sie
   nicht.
+- Bindung: Der Kanal für Eskalationen ([`SPEC-110`](../../../spec/specification.md#spec-110--eskalation)) gehört zu
+  `open-pam-api`; die einbettende Anwendung setzt ihn um. Ohne Empfänger entsteht kein neuer Grant. Ebenso gehört die
+  Übergabe der Ergebnisse der Kettenprüfung
+  ([`SPEC-115`](../../../spec/specification.md#spec-115--ergebnis-der-kettenprüfung)) zu `open-pam-api`. Nachweise hält
+  der Kern über den Arbeitsbereich aus `blf-api`, der auch das Ereignis der Audit-Kette annimmt; eine weitere Kante
+  braucht er dafür nicht.
 - Bindung: Der Ersatznachweis ([`SPEC-079`](../../../spec/specification.md#spec-079--ersatznachweis)) und die
   Benachrichtigung ([`SPEC-085`](../../../spec/specification.md#spec-085--benachrichtigung-im-notfall)) für den
   Notfallzugriff gehören zu `open-pam-api`; die Anwendung setzt sie um. Der Notfallzugriff selbst liegt im Kern und
