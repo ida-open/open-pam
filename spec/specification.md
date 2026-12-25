@@ -170,8 +170,8 @@ Rechte, Herausgaben und Sitzungen an Bindungen.
 - **Ein Grant gilt für eine Person oder einen Workload.** Eine Vorgabe darf Gruppen nennen, ein Grant nie.
 - **Genehmigt ist nicht bereitgestellt.** Der Grant belegt weder, dass das Recht im Ziel besteht, noch dass es wirkt.
   Bereit ist er erst, wenn jeder Teil seiner Abbildung bestätigt ist (LH-FA-11).
-- **Nur Daten.** Vorgaben und Abbildungen bestehen aus typisierten Feldern. Skripte, Ausdrücke und unbekannte Felder
-  weist PAM ab (LH-QA-01).
+- **Nur Daten.** Vorgaben, Abbildungen, Regeln und Überprüfungspläne bestehen aus typisierten Feldern. Skripte,
+  Ausdrücke und unbekannte Felder weist PAM ab (LH-QA-01).
 
 **Vorgabe und Abbildung freigeben:** Beides verlangt je zwei verschiedene Personen: Eine legt vor, eine andere gibt
 frei. Die freigebende gehört nicht zu den Empfängern, auch nicht über eine Gruppe oder einen ihr zugeordneten Workload;
@@ -2118,8 +2118,9 @@ Beginn fest. Ohne Angabe gibt PAM nichts frei.
 - Vor Ablauf löscht niemand einen Nachweis, auch nicht mit einer Berechtigung (`EVIDENCE_IMMUTABLE`). Danach löscht PAM
   ihn von selbst. Das Löschen ist ein eigener Nachweis, der jede gelöschte `evidenceId` nennt und bleibt, solange die
   Kette eines ihrer Ereignisse führt.
-- Mit dem letzten Nachweis eines Vorgangs löscht PAM auch dessen Begründungen und Aufzeichnungsreferenzen. Was davon
-  noch für eine Prüfung zählt, etwa für die gemeinsame Höchstdauer (LH-FA-03.a), bleibt ohne beide.
+- Mit dem letzten Nachweis eines Vorgangs löscht PAM auch dessen Begründungen, Aufzeichnungsreferenzen und eigene
+  Datensätze (LH-QA-09.a). Was davon noch für eine Prüfung zählt, etwa für die gemeinsame Höchstdauer (LH-FA-03.a),
+  bleibt ohne beide.
 - Länger bleibt, worauf ein nicht beendeter Grant, eine geltende Fassung, ein ruhendes oder beanstandetes Objekt, eine
   offene Exposition, eine Zugangssperre oder eine Sperre am Notfallziel, eine ungeprüfte Auslösung, ein offener Befund
   oder ein anderer offener Vorgang beruht, samt der Kette dorthin und den Nachweisen, die sie in `secures` nennen.
@@ -2166,6 +2167,7 @@ eigene Berechtigung, eine Begründung und einen Nachweis.
 
 | Handlung | Personen | Begünstigte |
 |---|---|---|
+| Betriebssicht ansehen (`SPEC-143`) | eine, eigene Berechtigung | zulässig |
 | Nachweise ansehen | eine | zulässig |
 | Begründungen ansehen | eine, eigene Berechtigung | zulässig |
 | Nachweise ausgeben | eine, eigene Berechtigung | zulässig |
@@ -3748,6 +3750,127 @@ Bereitmeldung, die ausgelöste Maßnahme und jede Eskalation fest.
 **Grenze:** PAM glaubt der Quelle. Dass eine Bestätigung stimmt, verantwortet die Anwendung, die sie anbindet. Zwischen
 zwei Abfragen kann eine Voraussetzung unbemerkt fehlen, höchstens `maxAge` lang.
 
+### LH-QA-05.a — Zeitgrundlage
+
+Woher PAM weiß, wie spät es ist, und was gilt, wenn das unklar ist.
+
+- **Eigene Uhr:** PAM nimmt jeden Zeitpunkt vom Port `Clock` der BLF. Zeitangaben eines Aufrufers oder eines Ziels
+  belegen nie, dass eine eigene Frist noch läuft.
+- **Abweichung:** Wie weit diese Uhr höchstens falsch geht, sagt die Zeitquelle der Anwendung (`SPEC-142`). PAM fragt
+  sie mindestens einmal je Minute, dazu beim Start vor allem Neuen. Fehlt die Umsetzung, ist die Komposition nicht
+  betriebsbereit (`PORT_NOT_CONFIGURED`).
+- **Unklar:** Übersteigt die Abweichung `maxClockSkew` oder ist sie nicht bestimmbar, beginnt der Prozess nichts Neues,
+  und alle Bindungen tragen `CLOCK_SKEW_EXCEEDED`, bei ausbleibender Antwort erst nach der zweiten Frage (`SPEC-142`).
+  Entzüge laufen weiter; ein Grant, dessen Ende nach der eigenen Uhr erreicht ist, endet auch dann.
+- **Sprung zurück:** Geht die Uhr hinter den letzten festgehaltenen Zeitpunkt des Mandanten um mehr als die doppelte
+  `maxClockSkew` zurück, so weit zwei zulässige Uhren höchstens auseinanderliegen, gilt die Zeitlage als unklar, bis sie
+  ihn wieder erreicht oder die Quelle danach eine zulässige Abweichung meldet. Ein beendeter Zugang lebt dadurch nicht
+  auf.
+- **Löschen nach Frist:** Was nach Ablauf einer Aufbewahrung zu löschen ist, auch im Wiederherstellungsprotokoll, löscht
+  ein Prozess nur, wenn die Zeitquelle ihm unmittelbar davor eine zulässige Abweichung gemeldet hat.
+- **Ohne PAM:** Ein hartes Ende im Ziel gilt auch, wenn PAM ausfällt (LH-FA-04.a, „Ablauf“). Alle anderen Fristen
+  verlangen, dass PAM läuft.
+
+### LH-QA-07.a — Veröffentlichung
+
+Was eine Version von Open PAM ausmacht.
+
+- **Artefakte:** Jedes ausgelieferte Modul erscheint als Maven-Artefakt mit Quellen, Dokumentation der öffentlichen
+  Schnittstellen, Prüfsummen, Signatur, SBOM und der Angabe der MIT-Lizenz. Alle Module eines Release tragen dieselbe
+  Version. Eine veröffentlichte Version wird nie geändert oder ersetzt.
+- **Versionen** folgen SemVer 2.0. Öffentlich sind die Schnittstellen für Anwendungen und Adapter; was nicht dazu
+  gehört, ist als intern gekennzeichnet. Eine Änderung, die eine bestehende Anwendung oder einen Adapter bricht, gibt es
+  nur mit einer neuen Major-Version; was entfällt, ist mindestens eine Minor-Version vorher gekennzeichnet.
+- **BLF:** Jede Version nennt den Bereich der BLF-Versionen, gegen den sie geprüft ist. Den Vertrag für Adapter zählt
+  `pamContractVersion` (`SPEC-001`) für sich.
+- **Vor dem Release** bestehen: ein eigenständiges Projekt je für Maven und Gradle, das nur die veröffentlichten
+  Artefakte einbindet und PAM ohne Server, Broker und ohne IAM oder NET im eigenen Prozess betreibt; der Vergleich der
+  Schnittstellen mit der vorigen Version; die Prüfung von Metadaten, SBOM und Lizenzen aller Abhängigkeiten; die
+  Nachweise nach der folgenden Übersicht.
+
+### LH-QA-09.a — Beobachtbarkeit und Datenschutz
+
+Wie Betreiber und berechtigte Personen sehen, was offen ist, ohne dass dabei Vertrauliches austritt.
+
+| Weg | Wofür | Personen und Mandant |
+|---|---|---|
+| Betriebssicht (`SPEC-143`) | einzelne Vorgänge eines Mandanten mit Ursache und zulässigen Schritten | allein mit Berechtigung |
+| Metriken (§5) | Zahlen und Alter über die ganze Installation | keine |
+| Logs und Spans (`SPEC-145`, `SPEC-147`) | Ablauf und Fehler | Mandant und Kennungen von PAM, nie eine Person |
+| Nachweise (LH-FA-16.a) | wer was entschieden und getan hat | allein mit Berechtigung |
+| Meldungen (LH-FA-16.a, „Eskalation“) | was eine Person jetzt tun muss | festgelegte Empfänger |
+
+- **Kein Weg ersetzt einen anderen.** Geht ein Log, Span oder Messwert verloren, fehlt keine Aussage, die diese
+  Spezifikation verlangt, und kein Vorgang ändert sich. PAM wartet nie auf ihren Empfang.
+- **Betriebssicht:** Sie zeigt je Mandant offene Vorgänge, verbleibende Exposition, Freigabesperren, offene Meldungen,
+  ausstehende Nachweise und die Grenzen je Mandant mit Messwert (LH-QA-10.a). Ansehen verlangt eine eigene Berechtigung;
+  Namen von Konten und Rechten zeigt sie nur mit der Berechtigung für den Bestand (LH-FA-14.a), Begründungen nie. Eine
+  Sicht über mehrere Mandanten gibt es nicht.
+- **Nichts Vertrauliches:** Logs, Spans, Metriken, Fehlerantworten und die Textform (`toString`) jedes Typs enthalten
+  kein Credential, keine `SecretRef`, keinen Nachweis, keine Begründung, keinen Namen und keine Kennung aus dem Ziel,
+  keine Adresse und keine Aufzeichnungsreferenz. Vom Fehler eines Adapters oder Ports übernimmt PAM nur den Typ, nie den
+  Text.
+- **Beendete Vorgänge löschen:** Mit dem letzten Nachweis eines Vorgangs löscht PAM auch dessen eigene Datensätze, etwa
+  Antrag, Genehmigungen, Grant, Übergaben, Sitzungen, Meldungen und Befunde. Es bleibt, was LH-FA-16.a länger behält,
+  und was eine noch geltende Prüfung braucht, etwa Empfänger, Ressourcen, Operationen und Zeiten eines Grants für die
+  gemeinsame Höchstdauer (LH-FA-03.a), ohne Begründung und Aufzeichnungsreferenz; endet die Prüfung, löscht PAM auch
+  das. Von jeder `requestId` eines Aufrufers bleibt ein Prüfwert, damit PAM eine Wiederholung abweist. Das
+  Wiederherstellungsprotokoll folgt LH-FA-17.a.
+- **Grenze:** Kennungen von Personen vergibt die Anwendung. Ob sie ohne sie auf jemanden schließen lassen, kann PAM
+  nicht prüfen.
+
+### LH-QA-10.a — Betriebsgrenzen
+
+Welche Werte der Betreiber vor der produktiven Nutzung festlegt (`SPEC-018`) und was PAM misst.
+
+| Grenze | Beginn | Ende |
+|---|---|---|
+| `maxStartDelay` | Anlass eines Entzugs: Ende des Grants, Widerruf, Sperre | erste nötige Maßnahme erteilt oder festgestellt, dass keine nötig ist oder jede noch warten muss (`SPEC-144`) |
+| `maxRevocationTime` | Beginn des Entzugs | jede verlangte Maßnahme belegt (LH-FA-10.a) |
+| `maxEscalationTime` | Frist überschritten oder Hindernis erkannt | Meldung an die erste Stufe übergeben |
+| `maxResponseTime` | Aufruf der Anwendung angenommen | Antwort, ohne die Zeit in Zielen und Ports |
+| `maxOutage` | letzter Durchlauf der Entzüge im Mandanten | nächster Durchlauf, gleich in welchem Prozess |
+| `loadProfile` | – | höchste zulässige Zahl von Bindungen, laufenden Grants, zugleich ablaufenden Grants und Vorgängen je Minute, über die ganze Installation |
+
+- **Ohne Werte** gibt PAM nichts frei (`OPERATING_LIMITS_MISSING`). Dass die Werte in Last- und Ausfalltests gehalten
+  haben, belegt der Betreiber; PAM prüft das nicht.
+- **Messen:** PAM hält den Anlass dauerhaft fest, damit jeder Prozess und jeder Neustart dasselbe misst (`SPEC-144`).
+  Zeit, in der PAM stillstand, zählt mit. Nach einem Restore beginnt sie bei `maxStartDelay` und `maxOutage` mit dessen
+  Zeitpunkt, wenn der Anlass früher lag; für `maxRevocationTime` gilt LH-FA-10.a.
+- **Überschreitung:** PAM meldet und eskaliert sie im Mandanten (`OPERATING_LIMIT_EXCEEDED`) mit Grenze und Messwert.
+  Sie sperrt nichts und bricht nichts ab, denn ein Vorgang über der Grenze ist kein Beleg für einen unerlaubten.
+  `loadProfile` und `maxResponseTime` gelten für die ganze Installation: Ihre Überschreitung meldet PAM allein der
+  Anwendung für den Betreiber (`PamOperatorNotice`, `SPEC-144`) und als Metrik, ohne einen Mandanten zu nennen. Eine
+  Eskalation nach LH-FA-16.a entsteht dafür nicht, und die Betriebssicht zeigt dazu nichts.
+- **Folge für den Zugang:** Läuft PAM, ist ein beendeter Zugang ohne belegten Entzug spätestens nach `maxStartDelay` und
+  `maxRevocationTime` überfällig. Ein Ausfall kommt hinzu; dort begrenzt allein ein hartes Ende im Ziel. PAM zeigt dem
+  Betreiber beide Summen, mit und ohne `maxOutage`.
+- **Grenze:** Einen eigenen Ausfall kann PAM erst danach melden. Währenddessen fehlen seine Messwerte; dass der
+  Betreiber darauf achtet, nennt die Anwenderdokumentation.
+- **Release:** Open PAM selbst wird gegen feste Werte geprüft (`SPEC-146`). Sie sind keine Voreinstellung.
+
+### Übersicht — Qualitätsanforderungen und Rahmenbedingungen
+
+Wo jede Anforderung geregelt ist und womit ein Release sie nachweist. Reale Ziele weist der jeweilige Adapter nach
+(`SPEC-006`).
+
+| Anforderung | Geregelt in | Nachweis im Release |
+|---|---|---|
+| LH-QA-01 | LH-FA-02.a „Nur Daten“ | Vorgaben, Abbildungen und Regeln mit Skript, Ausdruck und unbekanntem Feld werden abgewiesen, ohne Aufruf eines Ziels |
+| LH-QA-02 | LH-FA-01.a „Subjekte“, `SPEC-135`, Tabellen „Personen“ aller Abschnitte, LH-FA-13.a „Technischer Zugang“ | je Port ein Aufruf aus fremdem Mandanten, ohne Berechtigung und, wo ausgeschlossen, durch eine begünstigte Person |
+| LH-QA-03 | LH-FA-06.a, LH-FA-07.a, LH-QA-09.a, `SPEC-005` | markiertes Testsecret erscheint auch bei Fehler, Abbruch und Wiederholung in keinem Datensatz, Nachweis, Log, Span, Messwert und keiner Antwort |
+| LH-QA-04 | LH-FA-12.a, „Neustart“ und „Restore“ der Abschnitte, LH-FA-17.a | simuliertes Ziel mit verspäteter Wirkung, unbekanntem Ausgang, gleichzeitigem Wechsel, verlorener Lease, fehlendem Nachweis; Abbruch nach jedem festgehaltenen Schritt; Restore auf einen früheren Stand |
+| LH-QA-05 | LH-QA-05.a, LH-FA-04.a „Ablauf“ | Uhr zu weit vor und zurück, Zeitquelle ohne Antwort, Ablauf während eines Stillstands, hartes Ende im simulierten Ziel |
+| LH-QA-06 | Architektur | Prüfung der Abhängigkeiten im Build; eigenständiges Projekt nach LH-QA-07.a |
+| LH-QA-07 | LH-QA-07.a | dort |
+| LH-QA-08 | LH-FA-18.a, `SPEC-001` bis `SPEC-006`, Testfälle an den Verträgen der Adapter | Testadapter, der unabhängig vom Kern allein gegen das veröffentlichte Testkit entsteht, mit bestandenen und absichtlich verletzten Fällen je Fähigkeit; zwei verschiedene Adapter und zwei Instanzen desselben zugleich, auch bei Ausfall einer davon |
+| LH-QA-09 | LH-QA-09.a, LH-FA-16.a, §5 | Eskalation, Zugriff ohne Berechtigung, geänderter Nachweis, Ausfall des Audits, Löschen nach Frist |
+| LH-QA-10 | LH-QA-10.a | Lauf mit `SPEC-146`, auch mit Ausfall eines Prozesses und eines Ziels |
+| LH-RB-01 | LH-QA-07.a | eigenständiges Projekt im eigenen Prozess |
+| LH-RB-02 | LH-FA-12.a, §6 | Vertragstests gegen die veröffentlichte BLF-Provisionierung |
+| LH-RB-03 | LH-FA-18.a, `SPEC-004`, `SPEC-006` | nur simulierte Ziele; kein Produkt ist Voraussetzung |
+| LH-RB-04 | LH-QA-07.a, `evidenceRetention` (`SPEC-018`) | Prüfung der Lizenzen; ohne Frist gibt PAM nichts frei; die Anwenderdokumentation nennt, welche personenbezogenen Daten PAM hält, wer sie sieht und wann es sie löscht |
+
 ## 2. Datenstrukturen und Schemas
 
 Regeln dieser Sektion: Jede Struktur trägt eine `SPEC-<NNN>` — eine Adresse,
@@ -4269,13 +4392,18 @@ OperatingLimits {
   maxEnvironmentAge: Duration, evidenceRetention: Duration, evidenceCheckInterval: Duration,
   maxRecoveryLogDelay: Duration, maxBackupAge: Duration,
   maxInventoryAge: Duration, maxAcceptance: Duration,
+  maxStartDelay: Duration, maxResponseTime: Duration, maxOutage: Duration,
   loadProfile: LoadProfile
 }
-LoadProfile { bindings: Int, activeGrants: Int, operationsPerMinute: Int }
+LoadProfile { bindings: Int, activeGrants: Int, simultaneousExpiries: Int, operationsPerMinute: Int }
 ```
 
 Jeder Wert ist positiv. Fehlt einer oder ist er nicht positiv, gibt PAM keine Bindung und keinen Grant frei; für
 bestehende Bindungen gilt die Freigabesperre `OPERATING_LIMITS_MISSING`.
+
+Was `maxStartDelay`, `maxResponseTime`, `maxOutage` und `loadProfile` messen und was bei einer Überschreitung gilt, sagt
+LH-QA-10.a. `maxStartDelay` ist kleiner als `maxRevocationTime`; andernfalls sind die Betriebsgrenzen ungültig
+(`OPERATING_LIMITS_MISSING`).
 
 `evidenceCheckInterval` berücksichtigt, dass jede Prüfung die ganze Kette des Mandanten liest, weil die BLF keinen
 Filter anbietet (`open-iam:SPEC-481` Nr. 2).
@@ -4945,7 +5073,8 @@ CredentialLease {
   `ENDED` ist.
 - `PROCESS_ENDED` und `EXPOSURE_END` (`SPEC-039`) nennen in `exposures` die `operationId`, nach einem Restore Bindung
   und Klasse, wenn die Übergabe nicht bekannt ist.
-- `consumedAt` ist mit `DELIVERING` gesetzt und wird nie gelöscht. Von da an gilt der Wert als dem Empfänger bekannt.
+- `consumedAt` ist mit `DELIVERING` gesetzt und wird nie zurückgesetzt. Von da an gilt der Wert als dem Empfänger
+  bekannt.
 - `replaces` nennt die vorige Übergabe derselben Generation. Zu jeder Übergabe gibt es höchstens einen Ersatz, der
   verbraucht oder offen ist.
 - `ReplacementApproval` ist mit dem Verbrauchen des Ersatzes `USED`. `noSuspicion` ist die Bestätigung der genehmigenden
@@ -6029,6 +6158,75 @@ IdentityDecision { newIdentity: Text?, verdict: SAME | OTHER, decidedBy: ActingP
   dasselbe `verdict` zu derselben `newIdentity` abgegeben haben, beide nach `changedAt`, dem Zeitpunkt, zu dem PAM die
   jetzige Abweichung festgestellt hat.
 
+### SPEC-142 — Zeitquelle
+
+```text
+PamTimeStatusSource { read(): TimeStatus }
+TimeStatus = KNOWN { maxDeviation: Duration, checkedAt: Instant } | UNKNOWN { code: ErrorCode }
+ClockReport { tenantId: TenantId, processId: UUID, renewal: Long }
+```
+
+- Die Anwendung setzt sie genau einmal je Komposition um, etwa über den Zeitdienst des Betriebssystems. `maxDeviation`
+  ist die größte mögliche Abweichung der Uhr des Prozesses von der maßgeblichen Zeit, nie ein Schätzwert.
+- Keine Antwort nach 3 Sekunden, eine Ausnahme oder ein `checkedAt`, das älter als 5 Minuten ist oder um mehr als
+  `maxClockSkew` in der Zukunft liegt, gilt als `UNKNOWN`.
+- Jeder Prozess fragt für sich. Ist seine Zeitlage unklar, beginnt er sofort nichts Neues. Meldet die Quelle eine zu
+  große Abweichung oder ist die Uhr zurückgesprungen, setzt er zugleich `CLOCK_SKEW_EXCEEDED` an allen Bindungen; bei
+  `UNKNOWN` fragt er nach 10 Sekunden erneut und setzt sie erst, wenn auch das `UNKNOWN` ergibt. Solange die Lage unklar
+  ist, erneuert er seine Meldung (`ClockReport`) mindestens einmal je Minute.
+- Sperre und Meldung setzt er je Mandant in derselben Transaktion. In einem Mandanten endet die Sperre, wenn dort keine
+  Meldung mehr besteht. Eine Meldung endet, wenn ihr Prozess wieder eine zulässige Abweichung liest oder geordnet endet.
+  Hat sie sich 5 Minuten lang nicht geändert, entfernt sie ein Prozess mit klarer Zeitlage; er misst das mit eigener
+  laufender Uhr, nicht an einem gespeicherten Zeitpunkt.
+
+### SPEC-143 — Betriebssicht
+
+```text
+PamOperationsView { read(tenantId: TenantId, filter: OperationsFilter, cursor: Text?): OperationsPage }
+OperationsFilter { kinds: Set<OperationKind>, bindingId: Text?, grantId: UUID? }
+OperationsPage { items: List<OperationItem>, limits: List<LimitState>, nextCursor: Text?, asOf: Instant }
+OperationItem {
+  kind: OperationKind, subjectId: Text, bindingId: Text?, grantIds: Set<UUID>, state: Text, code: ErrorCode?, since: Instant,
+  dueBy: Instant?, names: List<Text>?, allowedSteps: Set<Text>
+}
+OperationKind = PROVISIONING | REVOCATION | EXPOSURE | CREDENTIAL_CHANGE | RELEASE | SESSION | EMERGENCY | INVENTORY
+              | BINDING_HOLD | EVIDENCE | ESCALATION | PREREQUISITE
+LimitState { limit: Text, allowed: Text, measured: Text?, exceededSince: Instant? }
+```
+
+- `allowedSteps` nennt nur Schritte, die der anfragenden Person erlaubt sind (LH-FA-16.a, „Betriebssteuerung“). `names`
+  nennt betroffene Konten und Rechte im Ziel und fehlt ohne die Berechtigung für den Bestand (LH-FA-14.a). `limits`
+  nennt nur Grenzen je Mandant; `measured` ist leer, wenn PAM den Wert noch nicht ermittelt hat, nie 0.
+- Die Sicht liest allein und ändert nichts. Ansehen hält PAM nicht einzeln fest, eine Abweisung schon.
+
+### SPEC-144 — Messung einer Grenze
+
+```text
+MeasureStart { tenantId: TenantId, limit: Text, subjectId: Text, since: Instant }
+WorkMark { tenantId: TenantId, completedAt: Instant }
+PamOperatorNotice { report(limit: Text, processId: UUID, allowed: Text, measured: Text, since: Instant, ended: Boolean) }
+```
+
+- `MeasureStart` für `maxStartDelay` entsteht in der Transaktion, die den Anlass festhält, bei einem Ablauf mit `since`
+  gleich dem Ende des Grants. Er endet mit der Transaktion, die die erste nötige Maßnahme erteilt oder feststellt, dass
+  keine nötig ist oder jede nötige noch auf eine Voraussetzung wartet, die ihr Abschnitt nennt, etwa auf andere Grants
+  (LH-FA-07.a). `PREVENT_NEW` zählt dabei nur, wenn eine offene Zulassung zurückzuziehen ist. Je `limit` und `subjectId`
+  gibt es höchstens einen; `since` ändert sich nur nach einem Restore.
+- `WorkMark` schreibt der Prozess nach jedem vollständigen Durchlauf der Entzüge im Mandanten, auch ohne Fund. Der
+  nächste Durchlauf vergleicht ihn mit `maxOutage`.
+- `maxResponseTime` misst jeder Prozess für sich; eine Überschreitung zählt, wenn in einem Zeitraum von 5 Minuten mehr
+  als einer von hundert Aufrufen darüber liegt.
+- Zahlen des Lastprofils ermittelt PAM mindestens einmal je Minute.
+- `PamOperatorNotice` setzt die Anwendung genau einmal je Komposition um; sonst ist diese nicht betriebsbereit
+  (`PORT_NOT_CONFIGURED`). Jeder Prozess meldet, was er selbst feststellt: den Beginn einer Überschreitung, solange sie
+  besteht je Minute erneut, und ihr Ende. Keine Antwort nach 3 Sekunden oder eine Ausnahme gilt als gescheitert; die
+  nächste Meldung folgt nach einer Minute, auch die eines Endes.
+- `limit` nennt bei `loadProfile` die einzelne Größe, etwa `loadProfile.activeGrants`; jede beginnt und endet für sich.
+- Beginn und Ende gelten allein für den genannten Prozess; bei `loadProfile` melden mehrere denselben Bestand. Bleibt
+  seine Meldung 5 Minuten aus, etwa nach einem Absturz, gilt sie als beendet. Die Anwenderdokumentation nennt beides.
+  PAM hält diese Überschreitungen nicht in einem Datensatz fest, weil es keine Daten der ganzen Installation speichert.
+- Wer reagiert, regelt der Betreiber; Stufen und Entgegennehmen gibt es hier nicht. Die Meldung nennt keinen Mandanten.
+
 ## 3. Defaults und Konstanten
 
 Regeln dieser Sektion: Die ADR, die einen Wert festlegt, deklariert das
@@ -6039,7 +6237,32 @@ eine ADR nur den ganzen Abschnitt nennen. Der Link zeigt weiter auf die
 Sektion — Kennungen in Tabellenzellen haben keinen eigenen Anker, und kein
 Sensor bemerkt, wenn eine umbenannt wird.
 
-Noch keine Festlegungen.
+### SPEC-146 — Grenzwerte und Lastprofil für ein Release
+
+Gegen diese Werte prüft Open PAM jedes Release mit simulierten Zielen (LH-QA-10). Sie sind geschätzt und keine
+Voreinstellung von `OperatingLimits`.
+
+| Grenze | Wert |
+|---|---|
+| `maxStartDelay` | 1 min |
+| `maxRevocationTime` | 5 min |
+| `maxEscalationTime` | 5 min |
+| `maxResponseTime` | 2 s |
+| `maxOutage` | 15 min |
+| `maxClockSkew` | 5 s |
+
+| Größe im Lastprofil | Wert |
+|---|---|
+| Mandanten | 10 |
+| Bindungen | 50, mit 3 Adaptern |
+| Laufende Grants | 2.000 |
+| Zugleich ablaufende Grants | 500 |
+| Dauerlast | 120 Vorgänge je Minute |
+| Spitzenlast | 600 Vorgänge je Minute für 10 min |
+| Prozesse | 2 |
+
+Ein Vorgang ist ein Antrag, eine Entscheidung, eine Bereitstellung, eine Herausgabe, eine Sitzung, ein Wechsel oder ein
+Entzug. Wie lange ein simuliertes Ziel antwortet und welcher Teil ausfällt, nennt der Nachweis.
 
 ## 4. Fehler-Codes und Logging-Felder
 
@@ -6136,13 +6359,73 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-139` | `RESOURCE_IDENTITY_UNVERIFIED` | Stabile Kennung nie lesbar | kein Schreiben; bei einem Konto keine Herausgabe |
 | `SPEC-140` | `RESOURCE_IDENTITY_CHANGED` | Ressource trägt eine andere Kennung als registriert oder fehlt | nichts Neues; Eskalation; Entscheidung durch zwei Personen |
 | `SPEC-141` | `SUBJECT_PROOF_INVALID` | Kontext unvollständig, abgelaufen oder ungültig (LH-FA-01.a) | abgewiesen, ohne Aufruf des Ziels |
+| `SPEC-165` | `OPERATING_LIMIT_EXCEEDED` | Messwert über einer Betriebsgrenze (LH-QA-10.a) | Eskalation im Mandanten, bei Grenzen der Installation Meldung an die Anwendung; nichts wird gesperrt |
+
+### SPEC-145 — Logeinträge
+
+PAM schreibt sie über `ObservabilityPort` (`open-iam:SPEC-455`). `message` ist ein fester Text ohne Werte.
+
+| Feld | Inhalt | Wann |
+|---|---|---|
+| `correlation_id` | Korrelation des Aufrufs oder der Arbeit | immer |
+| `tenant_id` | Mandant | wenn der Vorgang einen hat |
+| `operation`, `result` | Name des Vorgangs und sein Ausgang | immer |
+| `duration_ms` | Dauer | bei abgeschlossenen Vorgängen |
+| `code` | Fehlercode | bei Abweisung und Fehler |
+| `binding_id`, `grant_id`, `operation_id` | Kennungen von PAM | soweit betroffen |
+| `connector_id`, `connector_version` | Adapter | bei Einbindung und Aufruf eines Adapters |
+| `error` | Typ einer Ausnahme, nie ihr Text | bei einer Ausnahme |
+
+- **Stufen:** `ERROR` für eine Störung, die ohne Eingriff niemand behebt, `WARN` für Abweisung, Wiederholung und
+  Eskalation, `INFO` für Start, Freigabe einer Bindung und Ende eines Bestandslaufs, `DEBUG` für den Rest.
+- Andere Felder gibt es nicht. Was nie darin steht, sagt LH-QA-09.a.
 
 ## 5. Metriken und Tracing-Felder
 
 Regeln dieser Sektion: verbindliche OTel-Felder pro Span
 (Baseline-Regelwerk `modul-15-observability.md`).
 
-Noch keine Festlegungen.
+PAM liefert Metriken und Spans über `ObservabilityPort` (`open-iam:SPEC-455`); den Adapter dazu bindet die Anwendung.
+Ohne ihn entfallen beide, und Logeinträge gehen an `System.Logger`. Am Verhalten von PAM ändert das nichts, auch nicht,
+wenn der Empfänger ausfällt. Eigene Namen beginnen mit `pam.`, nie mit `blf.` oder `iam.`.
+
+Metriken nennen weder Mandant noch Person noch eine Kennung; je Mandant zeigt die Werte die Betriebssicht (`SPEC-143`).
+Jedes Merkmal hat eine feste Menge von Werten.
+
+| ID | Metrik | Bedeutung | Merkmale |
+|---|---|---|---|
+| `SPEC-148` | `pam.exposure.open` | Zahl offener verbleibender Expositionen (LH-FA-10.a) | `measure` |
+| `SPEC-149` | `pam.exposure.oldest_age` | Alter der ältesten davon in Sekunden | `measure` |
+| `SPEC-150` | `pam.revocation.start_delay` | Verteilung der Zeit bis zur ersten Maßnahme in Sekunden | – |
+| `SPEC-151` | `pam.revocation.duration` | Verteilung der Zeit bis zum belegten Entzug in Sekunden | `cause` |
+| `SPEC-152` | `pam.grant.active` | Zahl laufender Grants | – |
+| `SPEC-153` | `pam.operation.open` | Zahl offener Vorgänge | `kind` |
+| `SPEC-154` | `pam.operation.oldest_age` | Alter des ältesten offenen Vorgangs in Sekunden | `kind` |
+| `SPEC-155` | `pam.operation.count` | Zahl abgeschlossener Vorgänge | `operation`, `result`, `code` |
+| `SPEC-156` | `pam.request.duration` | Verteilung der Antwortzeit in Sekunden, wie bei `maxResponseTime` | `operation`, `result` |
+| `SPEC-157` | `pam.escalation.open` | Zahl offener Meldungen | `state` |
+| `SPEC-158` | `pam.escalation.undelivered` | Zahl der Meldungen, die keinen Empfänger erreicht haben | – |
+| `SPEC-159` | `pam.evidence.pending` | Zahl noch nicht gesicherter Nachweise und offener Lücken (LH-FA-16.a) | `kind` |
+| `SPEC-160` | `pam.binding.held` | Zahl der Bindungen mit Freigabesperre | `code` |
+| `SPEC-161` | `pam.emergency.active` | Zahl laufender Notfallzugänge, auch noch nicht aufgeräumter | – |
+| `SPEC-162` | `pam.limit.exceeded` | Zahl der Gegenstände über einer Betriebsgrenze (LH-QA-10.a) | `limit` |
+| `SPEC-163` | `pam.reading.age` | Zeit seit der letzten Ermittlung der Momentwerte in Sekunden | – |
+| `SPEC-164` | `pam.reading.tenants_failed` | Zahl der Mandanten, deren Stand die letzte Ermittlung nicht lesen konnte | – |
+
+- **Werte der Merkmale:** `measure` ist `kind` einer Maßnahme (`SPEC-102`) oder `NONE` für eine Exposition ohne
+  Maßnahme, `cause` ein `GrantEndReason` (`SPEC-090`), `state` der Zustand der Meldung (`SPEC-110`), `limit` der Name
+  der Grenze, `code` ein Fehlercode oder leer. `kind` ist bei Vorgängen `OperationKind` (`SPEC-143`), bei Nachweisen
+  `MISSING_EVENT`, `UNSECURED` oder `GAP`. `operation` und `result` sind feste Namen des Kerns.
+- **Momentwerte** sind alle Zahlen und Alter außer `SPEC-155`, das ein Zähler ist. PAM ermittelt sie mindestens einmal
+  je Minute über alle aktiven Mandanten; ein Abruf liest nur das letzte Ergebnis, und Alter zählen bis dahin weiter.
+  Kann PAM einen Mandanten nicht lesen, geht sein letzter Stand ein. Vor der ersten Ermittlung liefert PAM keinen Wert,
+  nie 0.
+- **Mehrere Prozesse** melden denselben Bestand; Momentwerte werden deshalb nicht über Prozesse summiert. Verteilungen
+  und Zähler meldet nur der Prozess, der den Vorgang ausführt, nach dem Commit.
+
+**Spans** (`SPEC-147`): Je Aufruf der Anwendung, je Aufruf eines Adapters und je Durchlauf zeitgesteuerter Arbeit
+entsteht ein Span `pam.<vorgang>` mit `correlation_id`, `tenant_id`, `operation` und `result`. Er gehört zum laufenden
+Trace des Aufrufers, sonst beginnt er einen neuen. Für Inhalte gilt LH-QA-09.a.
 
 ## 6. Externe Verträge
 
@@ -6195,3 +6478,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-25 | Effektive Rechte und Bestandsaufnahme (LH-FA-05.a, LH-FA-14.a) |
 | 2026-12-25 | Komposition und gemeinsame Bereitmeldung (LH-FA-19.a) |
 | 2026-12-25 | Ressourcen und Subjekte, Wege der Ausführung, Zielbindung und Fremdbestand (LH-FA-01.a, LH-FA-12.a, LH-FA-13.a) |
+| 2026-12-25 | Zeitgrundlage, Veröffentlichung, Beobachtbarkeit, Betriebsgrenzen, Metriken, Übersicht der Qualitätsanforderungen (LH-QA-01 bis LH-QA-10, LH-RB-01 bis LH-RB-04) |
