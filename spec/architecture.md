@@ -118,7 +118,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Voraussetzungen anderer Fachdomänen, Gesamtstatus, Exposition |
 | `ARC-005` | Adapter- und Bindungsverwaltung | Adapterprüfung, Instanzen, Konfiguration, Zielbindungen, Nachweise, Sperren |
 | `ARC-006` | Credentials und Sitzungen | Herausgabe, Rotation, Widerruf; Sitzungen autorisieren, beobachten, beenden |
-| `ARC-007` | Audit und Betriebssteuerung | Verkettete Nachweise samt Nachholen, Prüfen und Aufbewahren; Eskalation in Stufen; offene Vorgänge mit zulässigen Schritten; Betriebsgrenzen; Wiederherstellungsprotokoll, Vergleich beim Start und Abgleich nach einem Restore |
+| `ARC-007` | Audit und Betriebssteuerung | Verkettete Nachweise samt Nachholen, Prüfen und Aufbewahren; Eskalation in Stufen; Betriebssicht je Mandant mit zulässigen Schritten; Betriebsgrenzen messen; Metriken, Logs und Spans; Wiederherstellungsprotokoll, Vergleich beim Start und Abgleich nach einem Restore |
 | `ARC-008` | Provisionierungsanbindung | Übersetzt zwischen Kern und BLF-Provisionierung, entscheidet nicht |
 | `ARC-009` | Testkit | Simuliertes Ziel und Vertragstests für die PAM-Verträge eines Adapters |
 | `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Zuordnung; Registrierung von Ressourcen und Prüfung ihrer Kennung; effektive Rechte; Bestandsläufe und Befunde, Abweichungen und ihre Entscheidung; Übernahme vorhandener Ressourcen |
@@ -179,7 +179,7 @@ System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Kla
 
 | ID | System | Rolle | Substituierbarkeit |
 |---|---|---|---|
-| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen; bindet Transportabsicherung, Zugangsdaten, Adapterquelle, Credential-Speicher, Ersatznachweis, Benachrichtigung, den Kanal für Eskalationen und das Wiederherstellungsprotokoll ein; übergibt die Ergebnisse der Kettenprüfung; liefert den authentisierten Kontext | jede JVM-Anwendung |
+| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen; bindet Transportabsicherung, Zugangsdaten, Adapterquelle, Credential-Speicher, Ersatznachweis, Benachrichtigung, den Kanal für Eskalationen, die Zeitquelle, die Meldung überschrittener Grenzen an den Betreiber, das Wiederherstellungsprotokoll und wahlweise den Empfänger für Metriken, Logs und Spans ein; übergibt die Ergebnisse der Kettenprüfung; liefert den authentisierten Kontext | jede JVM-Anwendung |
 | `ARC-011` | BLF-Kern | Datenhaltung, Transaktion, Autorisierung, Audit, deklarative Regeln | nein, Voraussetzung |
 | `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand; Überschneidung aller Bindungen | nein, Voraussetzung jeder Bindung |
 | `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
@@ -678,6 +678,8 @@ sequenceDiagram
 | Audit fällt während oder vor einem Notfall aus | `ARC-007` schreibt in die vorab freigegebene Ersatzablage und überträgt später; ohne sie beginnt oder bleibt kein Notfallzugang | Nachweislücke, Eskalation |
 | Zugang nach einem Notfall nicht nachweislich beendet | `ARC-003` hält jeden Notfallweg zu diesem Ziel gesperrt, `ARC-004` und `ARC-006` führen Entzug und Wechsel weiter | Weg nicht bereit, Exposition, Eskalation |
 | Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
+| Betriebsgrenze überschritten | `ARC-007` meldet Grenze und Messwert, bei Grenzen der ganzen Installation allein der Anwendung für den Betreiber; nichts wird gesperrt oder abgebrochen | Betriebssicht, Metrik, Eskalation oder Meldung, Code |
+| Empfänger für Metriken, Logs und Spans fällt aus | Kein Vorgang wartet darauf oder ändert sich; Nachweise und Meldungen laufen getrennt davon | fehlende Messwerte beim Empfänger |
 | Zugriffsvorgaben widersprechen sich | `ARC-003` meldet, nimmt keinen betroffenen Antrag an und gibt keinen betroffenen Grant neu frei; Schutzmaßnahmen laufen weiter | Konflikt, Code |
 | Mitgliedschaft in einer Gruppe nicht lesbar | `ARC-003` lässt keinen neuen Grant entstehen; bestehende laufen bis zu ihrem Ende | Eskalation, Code |
 | Überprüfung ohne Entscheidung abgelaufen | `ARC-003` beendet Grants und lässt Vorgaben und Regeln ruhen; Wechselregeln, Bindungen und nach Plan Notfallregeln gelten weiter | Eskalation, Code |
