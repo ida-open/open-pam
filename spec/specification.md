@@ -1162,7 +1162,9 @@ ihn überleben: `CLEARED` ist sie erst, wenn das Konto gewechselt ist und zwei v
 auch deren Ende feststellen (`EXPOSURE_END`, `SPEC-039`). Diese Feststellung entfällt nur, wenn die Notfallregel für
 diesen Weg nachweist, dass nichts überlebt (`externalPath`, `SPEC-077`). Kann PAM nichts wechseln, etwa weil kein Konto
 genannt ist, tritt die Feststellung, die auch das Ende dieses Zugangs umfasst, an die Stelle des Wechsels und ist immer
-nötig. Bis dahin ist die Nutzung eskalierte Exposition und das Notfallziel, wenn es das Konto ist, nicht `FREE`.
+nötig. Wer den Weg genutzt hat, darf keine der beiden Personen sein (`FOUR_EYES_VIOLATION`); wer die Nutzung nur
+gemeldet hat, darf es. Ist die nutzende Person nicht bekannt, erklärt jede der beiden ausdrücklich, es nicht gewesen zu
+sein. Bis dahin ist die Nutzung eskalierte Exposition und das Notfallziel, wenn es das Konto ist, nicht `FREE`.
 
 **Auslösen:**
 
@@ -1281,6 +1283,7 @@ lesbar“ (LH-FA-18.a); das Freigeben einer Notfallregel kann Zugang ermögliche
 | Notfall auslösen | eine in der Regel genannte, für sich selbst | – |
 | Notfall vorzeitig beenden | eine | zulässig |
 | Nutzung eines Wegs außerhalb von PAM melden | eine | zulässig |
+| Ende nach externer Nutzung feststellen | zwei verschiedene | ausgeschlossen, ebenso die nutzende Person; die nur meldende ist zulässig |
 | Auslösung nachträglich prüfen | eine | ausgeschlossen, ebenso die auslösende, jede in der Regel genannte auslösende und bei externer Nutzung die meldende Person |
 
 **Audit:** PAM hält Regel und Fassung, Person, Begründung, Umfang, Beginn und Ende, Benachrichtigungen, Aufräumen,
@@ -3532,7 +3535,8 @@ AbsenceStatement {
   tenantId: TenantId, purpose: BLF_CONFIRMATION | EXPOSURE_END | PROCESS_ENDED | PROCESS_ABANDONED |
     EFFECT_CONFIRMED, exposures: List<Text>, resource: ResourceRef?,
   desiredVersion: Long?, bindingVersion: Long?, accessId: UUID?, commandId: UUID?,
-  statedBy: ActingPerson, statedAt: Instant, declaredNotBenefiting: Boolean, outcome: PENDING | RECORDED | REJECTED | REFUTED
+  statedBy: ActingPerson, statedAt: Instant, declaredNotBenefiting: Boolean, declaredNotUser: Boolean,
+  outcome: PENDING | RECORDED | REJECTED | REFUTED
 }
 ```
 
@@ -3562,7 +3566,8 @@ AbsenceStatement {
   Feststellungen ein neuer Entzug oder Zugang an der Ressource hinzu, beginnt es neu. Eine Feststellung zu Überlebendem
   (LH-FA-10.a) zählt erst, wenn das Ende des Rechts oder der Wechsel des Credentials belegt ist, aus dem es entstand;
   ist kein Wechsel möglich, umfasst sie beides und ist sofort zulässig. Bei externer Nutzung nennt `exposures` die
-  `useId` (`SPEC-078`).
+  `useId` (`SPEC-078`). `declaredNotUser` ist dabei Pflicht und wahr, wenn deren `person` fehlt; sonst prüft PAM selbst,
+  dass die feststellende Person nicht diese ist (LH-FA-09.a, „Externe Nutzung“).
 - **`PROCESS_ENDED`** sagt, dass die in `exposures` genannten Vorgänge des Wegs `PAM` im Ziel nicht mehr wirken können.
   PAM hält sie ohne Aufruf der BLF fest; sie ist sofort `RECORDED` und beendet selbst keine Exposition.
 - **`PROCESS_ABANDONED`** gibt die in `exposures` genannten Credential-Wechsel auf, deren Aufrufe nicht mehr wirken
@@ -4321,6 +4326,7 @@ NotificationState { recipient: PrincipalRef, state: PENDING | DELIVERED | FAILED
   `grantId`, `person`, `reason` und `notAfter` fehlen.
 - `target` nennt das Notfallziel (`SPEC-086`), bei externer Nutzung das genannte Konto. Es ändert sich nur durch eine
   Nachfolge (LH-FA-18.b) und fehlt nur, wenn bei `external` oder `reconstructed` kein Konto bekannt ist.
+- Bei externer Nutzung ist `person` die nutzende Person, soweit sie bekannt ist.
 - `INCOMPLETE` heißt, dass Nachweise fehlen. Die nachträgliche Prüfung ist dann möglich, zeigt die Lücke aber an.
 
 ### SPEC-079 — Ersatznachweis
