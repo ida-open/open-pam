@@ -25,7 +25,11 @@
 [`LH-FA-17`](../../../spec/lastenheft.md#lh-fa-17--neustart-und-restore),
 [`LH-FA-18`](../../../spec/lastenheft.md#lh-fa-18--produktunabhängige-integration),
 [`LH-FA-19`](../../../spec/lastenheft.md#lh-fa-19--einbettung-und-komposition),
+[`LH-QA-05`](../../../spec/lastenheft.md#lh-qa-05--zeitliche-sicherheitsgrenzen),
+[`LH-QA-07`](../../../spec/lastenheft.md#lh-qa-07--veröffentlichungsqualität),
 [`LH-QA-08`](../../../spec/lastenheft.md#lh-qa-08--adapterkonformität),
+[`LH-QA-09`](../../../spec/lastenheft.md#lh-qa-09--beobachtbarkeit-und-datenschutz),
+[`LH-QA-10`](../../../spec/lastenheft.md#lh-qa-10--betriebsgrenzen),
 [`LH-RB-01`](../../../spec/lastenheft.md#lh-rb-01--plattform),
 [`LH-RB-02`](../../../spec/lastenheft.md#lh-rb-02--generische-provisionierung)
 
@@ -194,6 +198,13 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   ([`SPEC-091`](../../../spec/specification.md#spec-091--gruppenmitgliedschaft)) gehört zu `open-pam-api`; die Anwendung
   setzt sie um. Vorgaben, Anträge, Grants, Überprüfungen, Entzüge und Zugangssperren liegen im Kern. Eine weitere Kante
   brauchen sie nicht.
+- Bindung: Zeitquelle ([`SPEC-142`](../../../spec/specification.md#spec-142--zeitquelle)) und Betriebssicht
+  ([`SPEC-143`](../../../spec/specification.md#spec-143--betriebssicht)) gehören zu `open-pam-api`, ebenso die Meldung
+  an den Betreiber ([`SPEC-144`](../../../spec/specification.md#spec-144--messung-einer-grenze)); die einbettende
+  Anwendung setzt Zeitquelle und Meldung um. Messen liegt im Kern. Metriken, Logs und Spans gehen über den
+  Port aus `blf-api`; kein PAM-Modul bekommt eine Kante auf OpenTelemetry.
+- Bindung: Die fünf Module erscheinen gemeinsam unter derselben Version. Öffentlich sind `open-pam-api`,
+  `open-pam-adapter-api`, `open-pam-testkit` und die Einstiege, mit denen die Anwendung PAM zusammensetzt.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.
 
 ## Fitness Function
