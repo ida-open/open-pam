@@ -1762,7 +1762,9 @@ Kennt PAM bei einem ungültigen Nachweis oder einer anderen Lücke als der nach 
 erklärt jede der beiden schließenden Personen ausdrücklich, weder begünstigt zu sein noch gehandelt zu haben.
 
 **Restore:** Nachweise, Vormerkungen, Lücken, Befunde und Meldungen seit der Sicherung fehlen. PAM hält diese Zeit in
-jedem wiederhergestellten Mandanten je `restoreId` als eine Lücke fest und eskaliert offene Anlässe neu.
+jedem wiederhergestellten Mandanten je `restoreId` als eine Lücke fest und eskaliert offene Anlässe neu. War zugleich
+das Wiederherstellungsprotokoll zurückgesetzt oder verändert (LH-FA-17.a), nennt die Lücke auch das; wer sie schließt,
+sieht und bestätigt es.
 
 - Der Abgleich nach LH-FA-18.a, „Restore“, läuft trotz der Lücke. Die Restore-Sperre gibt PAM erst frei, wenn sie
   geschlossen ist.
@@ -1828,8 +1830,9 @@ PAM schreibt einen Eintrag für jede Änderung, die ein Abgleich später braucht
    neu gestartete, bis der Betreiber ihn beendet oder einen Restore angibt. Beendet er ihn, schreibt PAM zuerst eine
    gewöhnliche Marke und lässt erst dann Neues zu; Notfälle warten darauf nicht. Nach einem Restore steht an ihrer
    Stelle der Beginn des neuen Abschnitts. Entzüge und Schutzmaßnahmen laufen auch während des Abschlusses; PAM
-   überträgt sie und schreibt danach eine neue Schlussmarke. Solange diese fehlt, darf der Betreiber den Abschluss nicht
-   erklären (`RecoveryDeclaration`), und PAM zeigt ihm das.
+   überträgt sie und schreibt danach eine neue Schlussmarke. Erklären darf der Betreiber den Abschluss
+   (`RecoveryDeclaration`) nur, wenn danach jeder Prozess geordnet geendet und der letzte dabei gemeldet hat, dass seit
+   der letzten Schlussmarke nichts lief. Fällt vorher ein Prozess oder die Datenhaltung aus, gilt das als Absturz.
 
 **Neustart:** Jeder Prozess hält sich an diese Reihenfolge; keiner setzt voraus, dass die anderen beendet sind.
 
@@ -1865,7 +1868,8 @@ und danach mindestens einmal je `maxRecoveryLogDelay`:
   vor dem neuen Abschnitt, ob dem Protokoll etwas fehlt oder ein Prüfwert nicht passt. In beiden Fällen belegt es keine
   Geltung, und der Zeitraum bis zum Ausfall ist nicht gedeckt. Enden, Verbrauch, Verdacht, Sperren, Auslösungen, Lücken
   und ungültige Nachweise, die es nennt, zählen trotzdem. Der erste Eintrag des neuen Abschnitts hält den Befund fest;
-  er gilt mit der Freigabe der Restore-Sperre als bestätigt, und PAM meldet ihn nicht erneut.
+  PAM nimmt ihn in die Lücke nach dem Restore auf (LH-FA-16.a). Mit deren Schließen haben ihn zwei Personen bestätigt,
+  und PAM meldet ihn nicht erneut.
 - **Unbekannter Mandant:** Kennt das Protokoll einen Mandanten, den die BLF nicht führt, meldet PAM das der Anwendung;
   ohne Mandant gibt es dort niemanden, dem es eskalieren könnte. Der Betreiber beendet dessen Zugänge im Ziel und
   entfernt die Einträge, bevor die Kennung wieder verwendet wird.
@@ -1895,10 +1899,10 @@ und legt den Personen das Ergebnis vor:
 | Geltung im Protokoll, aber nicht im wiederhergestellten Stand | wird nicht wiederhergestellt; ein Zugang, der daraus im Ziel bestehen kann, ist verbleibende Exposition |
 
 - **Gedeckt** ist der Zeitraum bis zum Ausfall allein, wenn der letzte Eintrag vor dem Restore eine Schlussmarke ist und
-  der Betreiber beim Start angibt, dass danach kein Prozess mehr gearbeitet hat (`RecoveryDeclaration`, `SPEC-117`).
-  Zählt für die Geltung noch ein früherer Abschnitt, muss auch dessen Zeitraum gedeckt gewesen sein, außer der jüngere
-  nennt schon die Bestätigung des Gegenstands. Nach einem Absturz ist er nie gedeckt. Eine gewöhnliche Marke genügt
-  nicht, weil danach noch etwas geschehen sein kann.
+  der Betreiber beim Start angibt, dass der Abschluss nach „Schreiben“, Nr. 5 vollständig war (`RecoveryDeclaration`,
+  `SPEC-117`). Zählt für die Geltung noch ein früherer Abschnitt, muss auch dessen Zeitraum gedeckt gewesen sein, außer
+  der jüngere nennt schon die Bestätigung des Gegenstands. Nach einem Absturz ist er nie gedeckt. Eine gewöhnliche Marke
+  genügt nicht, weil danach noch etwas geschehen sein kann.
 - **Nicht gedeckt** belegt das Protokoll auch nicht, dass etwas unterblieben ist: etwa dass ein Notfallziel ungenutzt
   blieb, niemand sonst eine Generation erhielt oder kein Verdacht gemeldet wurde.
 - **Übergabe und Zulassung:** Sie gelten nach jedem Restore als verbraucht, sofern der Abgleich ihres Abschnitts nichts
@@ -5169,7 +5173,8 @@ RecoveryOutbox {
 }
 RecoveryDeclaration { restoreId: Text, stoppedAfterFinalMark: Boolean, declaredBy: Text }
 RecoveryCheck {
-  tenantId: TenantId, checkId: UUID, startedAt: Instant, endedAt: Instant?, declaration: RecoveryDeclaration?,
+  tenantId: TenantId, checkId: UUID, startedAt: Instant, endedAt: Instant?, restoreId: Text?,
+  declaration: RecoveryDeclaration?,
   result: MATCHED | RESTORE_UNDECLARED | LOG_INVALID | BOTH | LOG_UNAVAILABLE | null, confirmedBy: List<ActingPerson>
 }
 RecoveryDecision {
@@ -5188,8 +5193,8 @@ RecoveryDecision {
   mindestens zweimal je `maxRecoveryLogDelay`.
 - `RecoveryDeclaration` übergibt der Betreiber beim Start zusammen mit `RestoreNotice`. Fehlt sie, ist der Zeitraum bis
   zum Ausfall nicht gedeckt.
-- `BOTH` hat ohne `declaration` die Folge von `RESTORE_UNDECLARED`; nach der Angabe belegt das Protokoll keine Geltung
-  (LH-FA-17.a).
+- `restoreId` nennt den angegebenen Restore, auch wenn `declaration` fehlt. `BOTH` hat ohne `restoreId` die Folge von
+  `RESTORE_UNDECLARED`; nach der Angabe belegt das Protokoll keine Geltung (LH-FA-17.a).
 - `KEPT` verlangt bei `NOT_COVERED` für einen Grant `statedBy`, für Bindung und Adapterinstanz wie bei `UNPROVEN` beide
   Personen und `evidence`; für die übrigen Regeln tritt die neue Freigabe an seine Stelle. Bei `HANDOVER` und
   `ADMISSION` ist `KEPT` nie zulässig. `REBUILT` steht für Nachgebildetes.
