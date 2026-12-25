@@ -107,13 +107,13 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 
 | ID | Komponente | Rolle |
 |---|---|---|
-| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, und der Mitgliedschaft in Gruppen; Ablage für Ersatznachweise und Benachrichtigung im Notfall |
+| `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, und der Mitgliedschaft in Gruppen; Ablage für Ersatznachweise und Benachrichtigung im Notfall; Zustellung von Eskalationen; Ansicht und Ausgabe von Nachweisen; Annahme der Ergebnisse der Kettenprüfung |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
 | `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff, Zugangssperren |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
 | `ARC-005` | Adapter- und Bindungsverwaltung | Adapterprüfung, Instanzen, Konfiguration, Zielbindungen, Nachweise, Sperren |
 | `ARC-006` | Credentials und Sitzungen | Herausgabe, Rotation, Widerruf; Sitzungen autorisieren, beobachten, beenden |
-| `ARC-007` | Audit und Betriebssteuerung | Korrelierte Nachweise, Eskalation, Betriebsgrenzen |
+| `ARC-007` | Audit und Betriebssteuerung | Verkettete Nachweise samt Nachholen, Prüfen und Aufbewahren; Eskalation in Stufen; offene Vorgänge mit zulässigen Schritten; Betriebsgrenzen |
 | `ARC-008` | Provisionierungsanbindung | Übersetzt zwischen Kern und BLF-Provisionierung, entscheidet nicht |
 | `ARC-009` | Testkit | Simuliertes Ziel und Vertragstests für die PAM-Verträge eines Adapters |
 | `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Ressourcen und Zuordnung; effektive Rechte; Bestandsabgleich, Abweichungen und ihre Entscheidung; Übernahme vorhandener Ressourcen |
@@ -173,7 +173,7 @@ System (Baseline-Regelwerk `grundlagen-source-precedence.md` §ID-Schema als Kla
 
 | ID | System | Rolle | Substituierbarkeit |
 |---|---|---|---|
-| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen; bindet Transportabsicherung, Zugangsdaten, Adapterquelle, Credential-Speicher, Ersatznachweis und Benachrichtigung ein; liefert den authentisierten Kontext | jede JVM-Anwendung |
+| `ARC-010` | Einbettende Anwendung | Fügt Kern, Anbindung, Adapter und `blf-provisioning` zusammen; bindet Transportabsicherung, Zugangsdaten, Adapterquelle, Credential-Speicher, Ersatznachweis, Benachrichtigung und den Kanal für Eskalationen ein; übergibt die Ergebnisse der Kettenprüfung; liefert den authentisierten Kontext | jede JVM-Anwendung |
 | `ARC-011` | BLF-Kern | Datenhaltung, Transaktion, Autorisierung, Audit, deklarative Regeln | nein, Voraussetzung |
 | `ARC-012` | BLF-Provisionierung | Aufträge, Wiederholung, Schreibsperre, Verifikation, Bestand; Überschneidung aller Bindungen | nein, Voraussetzung jeder Bindung |
 | `ARC-013` | Adapter und Zielsystem | Setzt Vorgaben technisch durch und beobachtet ihre Wirkung | je Ziel, mehrere nebeneinander |
@@ -486,6 +486,33 @@ sequenceDiagram
     end
 ```
 
+### Use-Case: LH-FA-16 — Nachweis festhalten und eskalieren
+
+```mermaid
+sequenceDiagram
+    participant Core as Fachliche Komponente
+    participant Audit as Audit und Betriebssteuerung
+    participant BLF as BLF-Kern
+    participant App as Anwendung
+    Core->>Audit: Vorgang mit Auslösern
+    Audit->>BLF: Nachweis und Ereignis in einer Transaktion
+    alt gespeichert
+        Audit-->>Core: Vorgang gilt
+    else Audit fällt aus, Vorgang gibt Zugang
+        Audit-->>Core: abgewiesen
+    else Audit fällt aus, Vorgang beendet Zugang
+        Audit->>BLF: Stand und vorgemerkter Nachweis ohne Ereignis
+        Audit-->>Core: Vorgang gilt
+        Note over Audit: nachholen, bevor Neues möglich ist
+    end
+    opt Störung oder überfällige Frist
+        Audit->>App: Eskalation an die erste Stufe
+        opt niemand nimmt sie rechtzeitig entgegen
+            Audit->>App: Eskalation zusätzlich an die nächste Stufe
+        end
+    end
+```
+
 ## 5. Fehlermodelle und Resilienz
 
 | Fehlerquelle | Behandlung | Sichtbar als |
@@ -506,7 +533,9 @@ sequenceDiagram
 | Adapter kehrt nicht zurück, Nachfolge hilft nicht oder ist nicht gewollt | `ARC-005` legt die Bindung mit offenem Rest still, wenn zwei nicht begünstigte Personen ihn bestätigen; `ARC-004` führt aufgegebene Entzüge weiter | Exposition, Eskalation, belegter Bereich |
 | Adapter nicht erzeugbar oder anders als beschrieben | `ARC-005` und `ARC-012` rufen ihn nicht auf | Freigabesperre, Exposition |
 | Adapterquelle nicht lesbar | Lesen und Entzüge laufen bis zur Frist des Betreibers weiter, alles andere schreibt nicht | Freigabesperre, danach Exposition |
-| Zwingender Auditnachweis nicht speicherbar | `ARC-007` meldet; `ARC-003`, `ARC-004` und `ARC-006` beginnen nichts Neues, Entzüge laufen weiter | Nachweislücke, Eskalation |
+| Zwingender Auditnachweis nicht speicherbar | `ARC-007` meldet und merkt Nachweise von Schutzmaßnahmen zum Nachholen vor; `ARC-003`, `ARC-004` und `ARC-006` beginnen nichts Neues, bis alle nachgeholt und Lücken geschlossen sind, außer in einem Notfall; Entzüge laufen weiter | Nachweislücke, Eskalation |
+| Nachweis fehlt oder ist verändert | `ARC-007` zeigt den Vorgang als nicht belegt; Zugriffe laufen weiter, bis eine berechtigte Person sie sperrt; zwei Personen schließen den Befund | ungültiger Nachweis, Eskalation, Code |
+| Eskalation bleibt ohne Reaktion | `ARC-007` meldet sie zusätzlich der nächsten Stufe; ohne einen festgelegten Empfänger entsteht außer im Notfall kein neuer Grant, und PAM gibt keine Regel und keine Bindung frei | Eskalation, Code |
 | Audit fällt während oder vor einem Notfall aus | `ARC-007` schreibt in die vorab freigegebene Ersatzablage und überträgt später; ohne sie beginnt oder bleibt kein Notfallzugang | Nachweislücke, Eskalation |
 | Zugang nach einem Notfall nicht nachweislich beendet | `ARC-003` hält jeden Notfallweg zu diesem Ziel gesperrt, `ARC-004` und `ARC-006` führen Entzug und Wechsel weiter | Weg nicht bereit, Exposition, Eskalation |
 | Zeitlage unklar | `ARC-005` und `ARC-004` geben nichts Neues frei | Freigabesperre |
@@ -531,7 +560,7 @@ Ausgang; `modul-03-spec.md` §Ziel-Form: Architektur-Sicht).
 
 | Grenze | Außen | Innen | Was kreuzt |
 |---|---|---|---|
-| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen, Mitgliedschaften in Gruppen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger, bei einem Notfall Benachrichtigungen und, wenn das Audit ausfällt, der Ersatznachweis |
+| `ARC-001` | Personen und Workloads über die Anwendung | `ARC-003` bis `ARC-007`, `ARC-016` | Anträge, Entscheidungen, Mandant, authentisierte Subjektreferenz, die einem Workload zugeordneten Personen, Mitgliedschaften in Gruppen; nach außen bei einer Herausgabe einmalig der Wert für den Empfänger, bei einem Notfall Benachrichtigungen und, wenn das Audit ausfällt, der Ersatznachweis; Eskalationen und, nur mit eigener Berechtigung, Nachweise |
 | `ARC-002` | Adaptercode Dritter im selben Prozess | `ARC-005`, `ARC-006`, `ARC-016` | Profil, Umgebungsmerkmale, Vorschau vorhandener Ressourcen, Ergebnisse, Lease- und Sitzungsreferenzen; nach außen Aufrufe und die Werte, die der laufende Aufruf braucht: Zugänge des Adapters und bei einem Credential-Wechsel die gewechselten Credentials; nach innen der Wert eines dynamisch erzeugten Credentials |
 | `ARC-010` | Betreiber über die Komposition | `ARC-005` | Zielinstanzen, Zeitgrenzen und Transporteinstellungen bei jedem Start, nach einem Restore dessen Angabe, bei Bedarf erneut, und die Zuordnung der Zugänge nach dem Vergleich der Stände; im Betrieb hinterlegte SSH-Schlüssel der Ziele, Adapterfreigaben und Adaptersperren aus der Adapterquelle |
 | `ARC-013` | Zielsystem im Netz | Adapter | Istzustand und Bestätigungen; nach außen Schreibaufrufe |
