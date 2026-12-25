@@ -14,6 +14,7 @@
 [`LH-FA-08`](../../../spec/lastenheft.md#lh-fa-08--session-governance),
 [`LH-FA-09`](../../../spec/lastenheft.md#lh-fa-09--notfallzugriff),
 [`LH-FA-12`](../../../spec/lastenheft.md#lh-fa-12--provisionierung-und-interaktive-operationen),
+[`LH-FA-15`](../../../spec/lastenheft.md#lh-fa-15--rezertifizierung),
 [`LH-FA-18`](../../../spec/lastenheft.md#lh-fa-18--produktunabhängige-integration),
 [`LH-FA-19`](../../../spec/lastenheft.md#lh-fa-19--einbettung-und-komposition),
 [`LH-QA-08`](../../../spec/lastenheft.md#lh-qa-08--adapterkonformität),
@@ -158,7 +159,7 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   nutzt die Wege für Herausgabe, Sitzung und Bereitstellung. Eine weitere Kante braucht er nicht.
 - Bindung: Die Abfrage der Mitgliedschaft in Gruppen
   ([`SPEC-091`](../../../spec/specification.md#spec-091--gruppenmitgliedschaft)) gehört zu `open-pam-api`; die Anwendung
-  setzt sie um. Vorgaben, Anträge und Grants liegen im Kern. Eine weitere Kante brauchen sie nicht.
+  setzt sie um. Vorgaben, Anträge, Grants und Überprüfungen liegen im Kern. Eine weitere Kante brauchen sie nicht.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.
 
 ## Fitness Function
