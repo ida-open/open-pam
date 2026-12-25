@@ -9,10 +9,13 @@
 **Bezug:** [`LH-QA-06`](../../../spec/lastenheft.md#lh-qa-06--architektur-und-unabhängigkeit),
 [`LH-FA-02`](../../../spec/lastenheft.md#lh-fa-02--privilegierte-zugriffsvorgaben),
 [`LH-FA-03`](../../../spec/lastenheft.md#lh-fa-03--beantragung-und-genehmigung),
+[`LH-FA-04`](../../../spec/lastenheft.md#lh-fa-04--just-in-time-access),
 [`LH-FA-06`](../../../spec/lastenheft.md#lh-fa-06--credential-verwaltung-und-herausgabe),
 [`LH-FA-07`](../../../spec/lastenheft.md#lh-fa-07--credential-rotation),
 [`LH-FA-08`](../../../spec/lastenheft.md#lh-fa-08--session-governance),
 [`LH-FA-09`](../../../spec/lastenheft.md#lh-fa-09--notfallzugriff),
+[`LH-FA-10`](../../../spec/lastenheft.md#lh-fa-10--entzug-und-verbleibende-exposition),
+[`LH-FA-11`](../../../spec/lastenheft.md#lh-fa-11--sollzustand-und-gemeinsame-ressourcen),
 [`LH-FA-12`](../../../spec/lastenheft.md#lh-fa-12--provisionierung-und-interaktive-operationen),
 [`LH-FA-15`](../../../spec/lastenheft.md#lh-fa-15--rezertifizierung),
 [`LH-FA-18`](../../../spec/lastenheft.md#lh-fa-18--produktunabhängige-integration),
@@ -159,7 +162,8 @@ Wir wählen **fünf Module mit einem eigenen Modul für die Anbindung an die BLF
   nutzt die Wege für Herausgabe, Sitzung und Bereitstellung. Eine weitere Kante braucht er nicht.
 - Bindung: Die Abfrage der Mitgliedschaft in Gruppen
   ([`SPEC-091`](../../../spec/specification.md#spec-091--gruppenmitgliedschaft)) gehört zu `open-pam-api`; die Anwendung
-  setzt sie um. Vorgaben, Anträge, Grants und Überprüfungen liegen im Kern. Eine weitere Kante brauchen sie nicht.
+  setzt sie um. Vorgaben, Anträge, Grants, Überprüfungen, Entzüge und Zugangssperren liegen im Kern. Eine weitere Kante
+  brauchen sie nicht.
 - Folgepflicht: Abhängigkeitsprüfung im Build, sobald Module angelegt sind.
 
 ## Fitness Function

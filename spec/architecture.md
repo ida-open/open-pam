@@ -109,7 +109,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 |---|---|---|
 | `ARC-001` | Anwendungsschnittstelle | Anträge, Entscheidungen, Grants, Verwaltung und Status für die Anwendung; Anschluss der Adapterquelle und des Credential-Speichers; Empfang herausgegebener Credentials; Abfrage der Personen, die einem Workload zugeordnet sind, und der Mitgliedschaft in Gruppen; Ablage für Ersatznachweise und Benachrichtigung im Notfall |
 | `ARC-002` | Adapterverträge | Profil, Umgebungsabfrage, Vorschauabfrage, Verträge für Credentials und Sitzungen |
-| `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff |
+| `ARC-003` | Zugriffssteuerung | Zugriffsvorgaben, Genehmigung, Funktionstrennung, Rezertifizierung, Notfallzugriff, Zugangssperren |
 | `ARC-004` | Bereitstellung und Entzug | Sollzustand aus gültigen Grants, Zeitfenster, Gesamtstatus, Exposition |
 | `ARC-005` | Adapter- und Bindungsverwaltung | Adapterprüfung, Instanzen, Konfiguration, Zielbindungen, Nachweise, Sperren |
 | `ARC-006` | Credentials und Sitzungen | Herausgabe, Rotation, Widerruf; Sitzungen autorisieren, beobachten, beenden |
@@ -278,20 +278,31 @@ sequenceDiagram
     Prov->>BLF: Auftragszustand lesen
     BLF-->>Prov: verifiziert
     Prov->>Life: verifiziert
-    Life-->>App: bereit, wenn alle Teile bestätigt sind
+    alt alle Teile bestätigt
+        Life-->>App: bereit
+    else Frist der Abbildung verstrichen oder Teil gescheitert
+        Life->>Prov: bereitgestellte Teile zurücknehmen
+        Life-->>App: nicht bereit, Eskalation
+        Note over Life: neuer Versuch nach Behebung, höchstens bis zum Ende des Grants
+    end
 ```
 
 ### Use-Case: LH-FA-10 — Zugriff entziehen
 
 ```mermaid
 sequenceDiagram
+    participant App as Anwendung
     participant Access as Zugriffssteuerung
     participant Life as Bereitstellung und Entzug
     participant Inter as Credentials und Sitzungen
     participant Prov as Provisionierungsanbindung
     participant Adapter
     participant Audit as Audit und Betriebssteuerung
-    Access->>Life: Widerruf oder Ablauf, in derselben Transaktion
+    opt Sicherheitsereignis
+        App->>Access: Zugangssperre für Person, Workload oder Ressource
+        Access->>Access: Anträge und Handlungen abweisen
+    end
+    Access->>Life: Widerruf, Ablauf oder Sperre, in derselben Transaktion
     Note over Life: Reihenfolge nach Abhängigkeiten und autorisierten Schutzprioritäten
     opt dauerhafte Rechte
         Life->>Prov: Sollzustand ohne diesen Zugang, Grundbedarf bleibt
@@ -502,6 +513,9 @@ sequenceDiagram
 | Zugriffsvorgaben widersprechen sich | `ARC-003` meldet, nimmt keinen betroffenen Antrag an und gibt keinen betroffenen Grant neu frei; Schutzmaßnahmen laufen weiter | Konflikt, Code |
 | Mitgliedschaft in einer Gruppe nicht lesbar | `ARC-003` lässt keinen neuen Grant entstehen; bestehende laufen bis zu ihrem Ende | Eskalation, Code |
 | Überprüfung ohne Entscheidung abgelaufen | `ARC-003` beendet Grants und lässt Vorgaben und Regeln ruhen; Wechselregeln, Bindungen und nach Plan Notfallregeln gelten weiter | Eskalation, Code |
+| Grant nur teilweise bereitgestellt | `ARC-004` gibt keine Nutzung frei, nimmt Teile mit Zugang nach der Frist zurück und beginnt nach Behebung neu | nicht bereit, Eskalation, Code |
+| Bedarfe mehrerer Grants unvereinbar | `ARC-004` lässt den neuen Grant nicht zu; bestehende bleiben unverändert | Konflikt, Code |
+| Entzug nicht vollständig belegt | `ARC-004` führt jede offene Maßnahme weiter; ein nicht beendbarer Rest endet nur durch zwei nicht begünstigte Personen | Exposition, Eskalation, Code |
 | Neustart | `ARC-004` und `ARC-006` nehmen offene Vorgänge kontrolliert auf | Vorgangsstatus |
 | Restore | `ARC-005` gleicht Bindungen und Sperren, `ARC-004` Grants und Entzüge, `ARC-006` Übergaben, Generationen und Sitzungen mit äußeren Nachweisen ab; Unbelegtes endet oder bleibt gesperrt; Erweiterungen warten auf die Freigabe durch eine weitere Person | Freigabesperre, gesperrte Vorgänge |
 
