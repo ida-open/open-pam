@@ -21,6 +21,140 @@ Lastenheft-IDs (Baseline-Regelwerk `grundlagen-source-precedence.md`
 §ID-Schema als Klammer). Was **keine** einzelne Lastenheft-ID verfeinert,
 trägt eine `SPEC-<NNN>` — siehe §2 bis §7.
 
+### LH-FA-01.a — Ressourcen, Konten und Subjekte
+
+Welche Ressourcen und Subjekte PAM kennt, wie es sie eindeutig zuordnet und was gilt, wenn das nicht mehr stimmt.
+
+**Begriffe und wo sie stehen:**
+
+| Begriff | In PAM |
+|---|---|
+| Person, technischer Dienst | `SubjectRef` (`SPEC-089`); PAM führt keine eigenen Identitäten |
+| Gruppe von Personen | allein eine Kennung der Anwendung (`SPEC-091`) |
+| Privilegierte Ressource, privilegiertes Konto | registrierte Ressource (`SPEC-136`), im Ziel durch `ResourceRef` bezeichnet |
+| Gruppe von Ressourcen | die Klasse einer Bindung oder eine Aufzählung (`ResourceSelector`, `SPEC-087`) |
+| Privileg | benanntes Recht an einer Stelle (`ConveyedRight`, `SPEC-088`); beobachtet `EffectiveRight` mit Weg, Umfang und Zeitpunkt (`SPEC-123`) |
+| Vorgabe, Antrag, Berechtigung | `SPEC-087`, `SPEC-089`, `SPEC-090` |
+| Sitzung | `SPEC-067` |
+| Vorgabe für Credentials, Lease | `SPEC-044`, `SPEC-053`, `SPEC-054` |
+| Zielsystem, Zielbindung | `SPEC-005`, `SPEC-006` |
+
+**Grundsätze:**
+
+- **Der Name genügt nie.** Maßgeblich ist die stabile Kennung im Ziel. Fachliche und externe Kennung bleiben getrennt.
+- **Mehrdeutig heißt kein Zugang.** PAM wählt nie selbst eine von mehreren Möglichkeiten.
+- **Registrieren gibt keinen Zugang.** Dafür braucht es Vorgabe, Abbildung und Grant (LH-FA-02.a).
+- **Ein Geheimnis ist kein Merkmal.** Eine Ressource trägt höchstens eine Referenz auf ihr verwaltetes Credential
+  (`SPEC-051`).
+
+**Registrieren:** Nennt eine Vorgabe, Abbildung, Regel oder ein Antrag eine Ressource als `ResourceRef` oder
+`resourceKey`, muss sie registriert sein (`RESOURCE_NOT_REGISTERED`). Zwei Fälle sind ausgenommen:
+
+- **Noch anzulegen:** Eine Ressource, die PAM über die BLF erst anlegen soll, darf schon genannt sein; wer freigibt,
+  sieht, dass sie noch nicht besteht. PAM registriert sie nach verifizierter Anlage, und erst danach gilt der Grant als
+  bereit.
+- **Keine Ressource von PAM:** Rollen eines Credential-Dienstes, Zielkonten nur mit Namen (`SPEC-065`) und technische
+  Rollen in `target` (`SPEC-088`), die PAM nicht als Ressource führt, brauchen keine Registrierung. Ihre Regeln zeigen
+  das beim Freigeben. Eine dynamische Ausgabe misst PAM an der Umgebung (`SPEC-002`), nicht an einer Kennung.
+
+Eine berechtigte Person nennt Bindung, Klasse, Schlüssel und Art. **Schritte:**
+
+1. PAM prüft, dass die Bindung `ACTIVE` ist und ihr Bereich und die Klasse die Ressource umfassen.
+2. PAM liest die stabile Kennung: bei einer Ressource, die die BLF führt, aus deren Bestand, sonst über die
+   Vorschauabfrage (`SPEC-036`), die Rechteabfrage (`SPEC-123`, nur für Klassen in `stableAccountKeys`) oder `identify`
+   (`SPEC-043`), je nachdem, was der Adapter anbietet.
+3. Findet es mehrere Objekte oder trägt eine andere nicht beendete Registrierung derselben Bindung und Klasse schon
+   diese Kennung, weist es ab (`RESOURCE_IDENTITY_AMBIGUOUS`). Auch jedes andere gescheiterte Lesen weist die
+   Registrierung ab, mit dessen Code; sie ist zu wiederholen.
+4. PAM hält die Registrierung mit fachlicher Kennung, externer Kennung und Zeitpunkt des Lesens fest.
+
+- Legt PAM eine Ressource selbst an, übernimmt es sie (LH-FA-18.a) oder nimmt es ein Konto auf (LH-FA-07.a), registriert
+  es sie dabei selbst. Eine Vorgabe für eine ganze Klasse erfasst jede registrierte Ressource darin.
+- Registrieren ist weder Übernahme noch Eigentumsnachweis: PAM schreibt an der Ressource erst nach LH-FA-18.a, und
+  fremde Rechte an ihr bleiben Befunde (LH-FA-14.a).
+- **Kennung nie lesbar:** Bietet der Adapter für die Klasse keinen Weg zum Lesen an, ist die Registrierung zulässig und
+  trägt `UNVERIFIED`. An ihr schreibt PAM nicht (`RESOURCE_IDENTITY_UNVERIFIED`). Für ein Credential zählt das Konto, zu
+  dem es gehört: Ist dieses `UNVERIFIED`, gibt PAM es nicht heraus, weil es das Credential danach nicht wechseln könnte,
+  und möglich ist allein eine vermittelte Sitzung mit einem Credential, das PAM nicht verwaltet. Ist das Konto belegt
+  und nur die Ressource des Grants `UNVERIFIED`, etwa ein Server, sind Herausgabe, Wechsel und Sitzung zulässig. Wer
+  Vorgabe, Abbildung, Regel oder Antrag freigibt, sieht das. Kann ein Adapter die Kennung später lesen, hält PAM die
+  erste gelungene Lesung wie beim Registrieren fest und zeigt sie an.
+
+**Prüfen:** PAM vergleicht nur Lesungen derselben Quelle; wechselt sie, liest es unmittelbar vorher mit der alten und
+danach mit der neuen. Ist die alte nicht mehr lesbar, gilt die Kennung als geändert. PAM liest die Kennung jeder
+registrierten Ressource, die nicht `UNVERIFIED` ist, vor jeder Freigabe eines Grants, vor seinem Beginn und mindestens
+einmal je `maxEnvironmentAge` (`SPEC-018`) neu. Kann es sie vorübergehend nicht lesen, entsteht nichts Neues, das sie
+braucht; Bestehendes bleibt, und PAM eskaliert.
+
+**Kennung geändert:** Trägt die Ressource unter ihrem Schlüssel eine andere Kennung, kann sie eine andere sein. PAM
+setzt sie auf `CHANGED` (`RESOURCE_IDENTITY_CHANGED`):
+
+- Nichts Neues entsteht, PAM schreibt nichts Erweiterndes, und offene Anträge für sie werden `STALE`. Laufende Grants
+  und Sitzungen bleiben bis zu ihrem Ende, denn ihr Zugang kann an der alten oder neuen Ressource bestehen; jeder ist
+  mit sofortiger Eskalation angezeigt, und wer berechtigt ist, kann ihn widerrufen. Sitzungen und Leases zu beenden
+  bleibt möglich; für Entzüge und Wechsel am Konto gelten die nächsten Abschnitte.
+- Für eine Ressource, die die BLF führt, gilt „Ersetzte Ressource“ oder „Verlorene Kennung“ (LH-FA-18.a), für ein
+  verwaltetes Credential „Aufnahme eines Kontos“ (LH-FA-07.a). Geben dabei zwei Personen eine Übernahme oder eine
+  Fassung der Regel frei, die die neue Kennung zeigt, zählt das zugleich hier als Bestätigung, dass es dieselbe
+  Ressource ist, aber nur für Personen, die nicht begünstigt sind und dabei alles gesehen haben, was dieser Abschnitt
+  verlangt. War die vorlegende oder antragstellende Person begünstigt, entscheidet zusätzlich eine weitere, nicht
+  begünstigte, und zwar vorher: Ohne ihre Entscheidung nimmt PAM die Freigabe der Übernahme oder der Regelfassung nicht
+  an. Ohne Bedarf oder ohne beides entscheiden zwei verschiedene, nicht begünstigte Personen eigens über die neue
+  Kennung; beide sehen alte und neue und jede Vorgabe, Regel und jeden Grant dazu.
+- Mit der Bestätigung gilt die Registrierung unter derselben fachlichen Kennung weiter. Stellen sie fest, dass es eine
+  andere Ressource ist, endet die Registrierung, und ihre Grants enden mit ihr (`REASSESSED`).
+- Ist das Objekt gar nicht mehr vorhanden, ist sie `ABSENT`; es gilt dasselbe, und Entzüge richten sich nach LH-FA-10.a.
+- **Von PAM gelöscht:** Hat PAM die Ressource nach dem letzten Bedarf selbst gelöscht und das nachgelesen, endet die
+  Registrierung ohne Eskalation und ohne Entscheidung. Legt PAM sie neu an, ist das eine neue Registrierung mit
+  derselben fachlichen Kennung.
+- **Wieder die alte:** Zeigt die Ressource wieder genau die registrierte Kennung und vergibt das Ziel diese selbst
+  (`targetIssuedIdentities`, `SPEC-001`), setzt PAM sie auf `VERIFIED` und meldet es. Steht die Kennung in einem
+  änderbaren Feld, gilt das erst, wenn sie nach „Verlorene Kennung“ wieder eingetragen ist und die BLF die Ressource
+  wieder als eigene zeigt, sonst nach einer Entscheidung durch zwei Personen.
+
+**Dieselbe Ressource an mehreren Zielen:** Erreicht PAM ein System über zwei Bindungen, etwa über zwei Produkte, ordnet
+eine berechtigte Person beide Registrierungen derselben fachlichen Kennung zu (`assetId`). Bedeutung und Kennung bleiben
+gleich, die externen Kennungen bleiben je Bindung getrennt. PAM zeigt bei Vorgabe, Antrag, Zugangssperre und
+Überprüfung, was für die anderen gilt; Rechte, Vorgaben und Sperren gehen nicht von selbst über. Wer sperrt, kann alle
+in einem Schritt sperren.
+
+**Subjekte:** Wer handelt, sagt allein der authentisierte Kontext, den die Anwendung übergibt (`SPEC-135`). Eine Kennung
+aus dem Inhalt eines Aufrufs belegt nichts.
+
+- Nennt ein Aufruf eine andere Person als Empfänger, gilt LH-FA-03.a; Herausgabe und Sitzung fordert nur der Empfänger
+  selbst an (LH-FA-06.a, LH-FA-08.a). Ist der Kontext unvollständig, abgelaufen oder ungültig, ist das
+  `SUBJECT_PROOF_INVALID`; passt ein gültiger nicht zum Empfänger des Grants, gilt der Code des jeweiligen Abschnitts.
+  In beiden Fällen ruft PAM kein Ziel auf.
+- Jeder Vorgang bindet Mandant, Subjekt, Grant und Zielkonto. Ein Kontext gilt nicht für einen anderen Mandanten.
+- **Technischer Dienst,** der Empfänger ist oder für sich etwas anfordert: Er braucht einen geprüften Nachweis mit
+  festem Ende (`proof`). Ohne ihn, nach seinem Ende oder mit einem Verfahren, das die Vorgabe nicht zulässt, lehnt PAM
+  ab. Belegt der Nachweis keinen Besitz eines Schlüssels (`BEARER`), zeigt PAM das der Person, die Vorgabe oder Regel
+  freigibt.
+- **Die Anwendung selbst** handelt unter genau einer technischen Identität, die die Komposition nennt. Mit ihr sind auch
+  ohne `proof` allein die Aufrufe zulässig, die ein Abschnitt der Anwendung ausdrücklich zuweist, etwa eine
+  Zugangssperre zu setzen (LH-FA-10.a); keiner davon gibt Zugang.
+- **Konten im Ziel:** Welche einem Subjekt gehören, sagt `SPEC-122`; mehrdeutig heißt auch dort kein Grant (LH-FA-05.a).
+
+**Registrierung beenden:** Eine berechtigte Person beendet sie, wenn keine geltende Vorgabe, Abbildung oder Regel sie
+einzeln nennt und kein Grant, kein Entzug, keine Exposition und kein Vorgang für sie offen ist. Sonst weist PAM ab und
+nennt, was hindert. Die fachliche Kennung wird nie an eine andere Ressource vergeben.
+
+**Nachfolge, Restore:** Bei der Nachfolge einer Bindung (LH-FA-18.b) behalten Registrierungen ihre fachliche Kennung;
+Bindung, Klasse, Schlüssel und externe Kennung übersetzt PAM mit und liest die Kennung vorher am neuen Adapter. Nach
+einem Restore liest PAM jede Kennung neu, bevor es etwas freigibt.
+
+**Personen:** Jede Handlung verlangt eine eigene Berechtigung.
+
+| Handlung | Personen | Begünstigte |
+|---|---|---|
+| Registrieren, einer fachlichen Kennung zuordnen | eine | zulässig |
+| Zuordnung zu einer fachlichen Kennung lösen | eine | zulässig |
+| Geänderte Kennung bestätigen oder als andere Ressource feststellen | zwei verschiedene | ausgeschlossen |
+| Registrierung beenden | eine | zulässig |
+
+**Audit:** PAM hält jedes Registrieren, Zuordnen, Ändern und Beenden, jede abweichende Kennung, jede Entscheidung dazu
+und jeden abgewiesenen Nachweis fest, nie den Nachweis selbst.
+
 ### LH-FA-02.a — Zugriffsvorgabe und Grant
 
 Wie PAM festlegt, wer welchen privilegierten Zugriff beantragen darf, und was ein Grant enthält. Eine
@@ -1543,6 +1677,84 @@ eines Grants an einer Ressource verlangt; dazu kommt der Grundbedarf (LH-FA-18.a
 - **Vorrang:** Allein eine Zugangssperre und eine von der BLF geführte Schutzmaßnahme übersteuern Bedarfe, und nur im
   festgehaltenen Umfang. Wer sie auslöst, sieht vorher, welche anderen Grants betroffen sind.
 - **Mehrere Bindungen:** PAM führt den Stand je Teil. Scheitert einer, gilt „Unvollständig“ (LH-FA-04.a).
+
+### LH-FA-12.a — Wege der Ausführung
+
+Welcher Vorgang über die BLF-Provisionierung läuft und welcher über einen Vertrag von PAM. Der Weg steht je Fähigkeit
+fest (`SPEC-003`); weder Adapter noch Betreiber wählen ihn.
+
+| Vorgang | Weg | Geregelt in |
+|---|---|---|
+| Rollen, Mitgliedschaften, Konten und Ressourcen anlegen, ändern, entziehen | `BLF` | LH-FA-04.a, LH-FA-10.a, LH-FA-11.a |
+| Vorhandene Ressource übernehmen, Bestand der verwalteten abgleichen | `BLF` | LH-FA-14.a, LH-FA-18.a |
+| Vorhandenes Credential herausgeben | `PAM`, ohne Änderung im Ziel | LH-FA-06.a |
+| Dynamisches Credential ausgeben und widerrufen | `PAM` | LH-FA-06.a |
+| Credential wechseln | `PAM` | LH-FA-07.a |
+| Sitzung zulassen, beobachten, beenden | `PAM` | LH-FA-08.a |
+| Umgebung, Vorschau, Rechte und Konten lesen | `PAM`, nur lesend | LH-FA-05.a, LH-FA-14.a, LH-FA-18.a |
+
+**Weg `BLF`:** PAM leitet den Sollzustand ab und zeichnet ihn in derselben Transaktion auf wie die fachliche Änderung;
+die Ausnahme bei ausgefallenem Audit nennt LH-FA-16.a, „Ausfall“. Auftrag, Wiederholung, Schreibsperre, Verifikation und
+Eigentum liegen in der BLF (`open-iam:SPEC-675` bis `open-iam:SPEC-679`). Vor jedem Schreibaufruf fragt sie PAM, ob die
+Freigabe noch gilt (`ReleaseCheck`, LH-FA-18.a). Als umgesetzt gilt nur, was nachgelesen ist.
+
+**Weg `PAM`:** Für jeden Vorgang, der im Ziel wirkt, gilt:
+
+1. **Festhalten vor dem Aufruf.** Eigene Kennung (`operationId`), Gegenstand, Grundlage und Frist stehen dauerhaft fest,
+   bevor PAM den Adapter ruft.
+2. **Prüfen unmittelbar vorher.** Grant oder Regel, Bindung, Sperren, Zeit und Grenzen des Ziels gelten noch; sonst
+   beginnt der Aufruf nicht. Beendet oder begrenzt er Zugang nur, wozu auch ein schützender Wechsel zählt, verlangt er
+   weder einen geltenden Grant noch eine Bindung ohne Freigabesperre; was er braucht, sagt der jeweilige Abschnitt. Das
+   gilt vor jedem weiteren Aufruf desselben Vorgangs erneut.
+3. **Höchstens ein Aufruf.** PAM wiederholt nur, wenn der Adapter sicher nichts gesendet hat oder der Vertrag dieselbe
+   Kennung nachweislich nur einmal wirken lässt. Entzüge und Beenden sind so entworfen, dass eine Wiederholung nichts
+   zusätzlich öffnet.
+4. **Unbekannter Ausgang** ist weder Erfolg noch Fehler. Der Vorgang bleibt gesperrt, PAM klärt durch Lesen und führt,
+   was bestehen kann, als Exposition. Ersatz gibt es nur, wo der Abschnitt ihn vorsieht und eine zulässige Person ihn
+   anordnet.
+5. **Verspätete Wirkung** erkennt PAM beim nächsten Lesen, meldet sie und entzieht sie, soweit das sicher möglich ist.
+
+Ein Aufruf, der unterwegs ist, lässt sich nicht sicher abbrechen. Endet die Freigabe solange, beginnt kein weiterer,
+außer er beendet oder begrenzt Zugang nur, und eine Wirkung gilt als Exposition.
+
+**Mehrere Wege in einem Grant:** Jeder Teil läuft auf seinem Weg und wird für sich bestätigt; bereit ist der Grant erst
+mit allen (LH-FA-04.a). Eine gemeinsame Transaktion über Ziele gibt es nicht.
+
+**Grenze des Adapters:** Er übersetzt und beobachtet. Fehlt ihm etwas, um eine Vorgabe genau umzusetzen, lehnt er ab; er
+schwächt nicht ab und wählt nicht zwischen Konflikten. Was die Verträge ihm nicht übergeben, darf er nicht voraussetzen.
+
+### LH-FA-13.a — Zielbindung und Fremdbestand
+
+Wo PAM an einem Ziel handeln darf. Die Einzelheiten stehen in den genannten Abschnitten; hier steht, wie sie
+zusammenwirken. **Vor jedem Schreiben im Ziel** müssen alle Prüfungen bestehen, und keine ersetzt eine andere.
+Ausgenommen ist, was Zugang nur beendet oder begrenzt, einschließlich eines schützenden Wechsels: Es läuft auch unter
+einer Freigabesperre und nach dem Ende des Grants, soweit der jeweilige Abschnitt es erlaubt (LH-FA-07.a, LH-FA-10.a,
+LH-FA-18.a); Bereich, Eigentum und Kennung gelten dafür, wie sie dort geregelt sind.
+
+| Prüfung | Frage | Geregelt in |
+|---|---|---|
+| Bindung | Ist sie freigegeben, ohne Sperre, und gehört sie zum Mandanten? | LH-FA-18.a, `SPEC-006` |
+| Bereich | Liegt die Ressource darin, und ist er gegen jede andere Bindung abgegrenzt? | LH-FA-18.a, `BINDING_OVERLAP` |
+| Eigentum | Hat PAM die Ressource angelegt oder ausdrücklich übernommen? | LH-FA-18.a, „Übernahme einer vorhandenen Ressource“ |
+| Kennung | Ist es noch dieselbe Ressource? | LH-FA-01.a |
+| Umfang | Sind Feld, Mitglied und Operation freigegeben? | LH-FA-18.a, `SPEC-006` |
+| Fähigkeit | Ist sie für Klasse, Operation und jetzige Umgebung nachgewiesen? | LH-FA-18.a, Schritt 6 und 7 |
+
+Eigentum prüft PAM nur, wo ein dauerhafter Sollzustand entsteht. Für den Wechsel eines Credentials tritt die Aufnahme
+des Kontos an seine Stelle (LH-FA-07.a), für Sitzung und Herausgabe die freigegebene Regel.
+
+- **Fremdbestand** meldet PAM und lässt ihn unverändert (LH-FA-14.a). Weder Registrierung (LH-FA-01.a) noch eine
+  Vorgabe, die ihn nennt, noch ein hingenommener Befund ändert daran etwas.
+- **Überschneidung:** Zwei Bindungen im selben Bereich sind nur mit nachgewiesener Koordination zulässig. Andere
+  Installationen sieht die BLF nicht; den Beleg, dass dort niemand unkoordiniert denselben Bereich beschreibt, prüft der
+  Betreiber (`coordinationRef`, `SPEC-006`), und wer die Bindung freigibt, sieht das. Lässt sich ein Bereich nicht
+  sicher abgrenzen, gibt PAM ihn nicht frei.
+- **Nachweis entfällt:** Ändern sich Produktversion, Edition, Protokoll, Konfiguration oder Umfang oder läuft ein
+  Nachweis ab, entstehen keine neuen Zugriffe. Für bestehende gilt die Entzugsvorgabe (LH-FA-10.a).
+- **Technischer Zugang:** Die Rechte jedes Kontos, mit dem ein Adapter auf dem Weg `PAM` oder `BLF` arbeitet, reichen
+  höchstens so weit wie Bereich und Umfang der Bindung. Reichen sie weiter oder kann PAM das nicht lesen, sehen es beide
+  Personen beim Freigeben, je Weg getrennt (`adapterAccount`, `SPEC-034`). Eine spätere Abweichung meldet und eskaliert
+  PAM; sie sperrt nichts.
 
 ### LH-FA-14.a — Bestandsaufnahme und Befunde
 
@@ -3560,7 +3772,7 @@ PamAdapterProfile {
   capabilities: List<CapabilityDecl>, resourceClasses: List<ResourceClass>, environmentKeys: List<EnvironmentKey>,
   configurationKeys: List<ConfigurationKey>, entryClasses: List<Text>, rotations: List<RotationDecl>,
   issues: List<IssueDecl>, sessions: List<SessionDecl>, rights: List<RightsDecl>,
-  stableAccountKeys: Set<Text>
+  stableAccountKeys: Set<Text>, targetIssuedIdentities: Set<Text>
 }
 CapabilityDecl { capability: Capability, class: Text, operations: Set<Text>, restrictions: List<Restriction> }
 Restriction { field: Text, rule: UNSUPPORTED | ALLOWED_VALUES | MAX_SIZE, values: List<TypedValue>, max: Int? }
@@ -3598,6 +3810,8 @@ ConfigurationKey { name: Text, effect: TECHNICAL | IDENTIFYING }
 - `stableAccountKeys` nennt, unabhängig von `RIGHTS_OBSERVATION`, jede Klasse, deren Teile (`class` in `SPEC-088`) nur
   Konten ein Recht geben können, die im Ziel eine stabile, nie neu vergebene Kennung haben. Fehlt eine Klasse, die
   Konten ein Recht gibt, zeigt PAM das beim Freigeben der Bindung.
+- `targetIssuedIdentities` nennt jede Klasse, deren stabile Kennung das Ziel selbst vergibt und niemand ändern kann.
+  Fehlt eine Klasse, gilt ihre Kennung als änderbar (LH-FA-01.a).
 - `restrictions` schließt Formen aus, die der Adapter nicht unterstützt: `UNSUPPORTED` das Setzen des Felds,
   `ALLOWED_VALUES` jeden anderen Wert, `MAX_SIZE` eine größere Zahl von Werten oder Mitgliedern. PAM weist eine Vorgabe
   ab, die dagegen verstößt, und schwächt sie nicht ab. Eine Einschränkung, die sich so nicht ausdrücken lässt, darf der
@@ -3636,8 +3850,8 @@ PreviewResult = FOUND { targetIdentity: Text, fields: Map<Text, TypedValue>, mem
 - `ResourceRef` ist der Typ der BLF (`open-iam:SPEC-676`). `targetIdentity` ist die stabile Kennung in derselben
   Schreibweise, in der der Connector sie unter `identityField` zeigt (`open-iam:SPEC-678` Nr. 2).
 - `fields`, `members` und `active` folgen dem Schema der Klasse und zeigen deren ganzen Umfang. Findet die Abfrage
-  mehrere Objekte, fehlt die Kennung oder sieht ihr Konto nicht alles, ist das Ergebnis `UNREADABLE`. Für `cause` gilt
-  `SPEC-002`.
+  mehrere Objekte, fehlt die Kennung oder sieht ihr Konto nicht alles, ist das Ergebnis `UNREADABLE`, bei mehreren
+  Objekten mit dem Code `RESOURCE_IDENTITY_AMBIGUOUS`. Für `cause` gilt `SPEC-002`.
 - Den Wert eines Felds mit `secret` liefert sie nicht, nur dessen Namen mit leerem Wert.
 - Das Ergebnis dient allein der Vorschau. Es ist weder Eigentumsnachweis noch Nachweis nach `SPEC-006`; die BLF prüft
   vor jedem Schreiben selbst.
@@ -4166,8 +4380,10 @@ ApprovalContent {
   adapterInstanceId: Text, targetSystemId: Text, endpoint: Text,
   connectorId: Text, connectorVersion: Text, artifactDigest: Text, origin: Text,
   configDigest: Text, secretRevision: Long, accessId: UUID?,
-  environment: Map<Text, Text>, evidence: Set<Text>, resolutions: List<Resolution>, endsHolds: Set<ErrorCode>
+  environment: Map<Text, Text>, evidence: Set<Text>, resolutions: List<Resolution>, endsHolds: Set<ErrorCode>,
+  adapterAccount: AccountReach?, blfAccount: UNDETERMINED | null
 }
+AccountReach = WITHIN | WIDER { rights: Set<Text> } | UNDETERMINED
 Resolution {
   subject: BINDING | INSTANCE, bindingId: Text, resolvedBy: PrincipalRef, resolvedAt: Instant, resolutionEvidence: Text
 }
@@ -4179,9 +4395,18 @@ Resolution {
 | Art | Übernimmt | Beendet |
 |---|---|---|
 | `APPROVAL` | den ganzen Inhalt | Sperrgründe in `endsHolds` außer `BINDING_RETIRING` |
-| `CONFIRMATION` | Umgebung, Zugangsdaten, Artefakt und Nachweise | Sperrgründe in `endsHolds` |
-| `CONFIGURATION` | Fassung der Konfiguration, Umgebung, Nachweise, `unguardedClasses`, `initialSecretClasses` und `unprovenOperations` | keinen |
+| `CONFIRMATION` | Umgebung, `adapterAccount`, Zugangsdaten, Artefakt und Nachweise | Sperrgründe in `endsHolds` |
+| `CONFIGURATION` | Fassung der Konfiguration, Umgebung, `adapterAccount`, Nachweise, `unguardedClasses`, `initialSecretClasses` und `unprovenOperations` | keinen |
 
+- `blfAccount` steht bei einer Bindung mit BLF-Anteil und ist immer `UNDETERMINED`: Der Connector schreibt mit
+  Zugangsdaten, die PAM nicht erhält (`SPEC-005`). PAM zeigt beiden Personen, dass es die Rechte dieses Kontos nicht
+  feststellen kann, auch wenn `adapterAccount` `WITHIN` ist.
+- `adapterAccount` steht bei einer Bindung mit einer Fähigkeit auf dem Weg `PAM` und sagt, ob die Rechte des Kontos, mit
+  dem der Adapter dort arbeitet, im Bereich und Umfang der Bindung bleiben. PAM fragt es mit `OWN_ACCOUNT` (`SPEC-123`)
+  je Klasse der Bindung: `WIDER` mit allen genannten Rechten, wenn eine Klasse es ergibt, sonst `UNDETERMINED`, wenn
+  eine es ergibt oder nicht abfragbar ist, sonst `WITHIN`. PAM liest neu, wenn es die Umgebung liest. Weicht das
+  Ergebnis vom freigegebenen ab, meldet und eskaliert PAM das; es ist kein Merkmal der Zielumgebung, berührt keinen
+  Nachweis und setzt keinen Sperrgrund.
 - `blfVersion` ist der Revisionsstand der Fassung, die PAM vor dem Stellen in der BLF vorgelegt hat (LH-FA-18.a, Schritt
   6), `unguardedClasses`, `initialSecretClasses` und `unprovenOperations` sind deren Listen; `ClassOperations` ist der
   Typ der BLF. Führt die BLF keine vorgelegte Fassung, ist dort nichts freizugeben, und alle vier Angaben sind leer.
@@ -4538,7 +4763,8 @@ RotationDecl { class: Text, mode: REPLACES | PARALLEL, lateEffectBound: Duration
   bewirkt als das erste.
 - `targetIdentity` ist die stabile Kennung des Kontos (`open-iam:SPEC-678` Nr. 2). Der Adapter schreibt nur an ein Konto
   mit genau dieser Kennung; sonst ist das Ergebnis `NOT_SENT` mit `CREDENTIAL_IDENTITY_MISMATCH`. Dasselbe gilt für ein
-  Konto, mit dem er selbst arbeitet. `identify` liest die Kennung, ohne zu schreiben.
+  Konto, mit dem er selbst arbeitet. `identify` liest die Kennung, ohne zu schreiben; bei mehreren Konten zum Schlüssel
+  ist das Ergebnis `UNREADABLE` mit `RESOURCE_IDENTITY_AMBIGUOUS`.
 - `NOT_SENT` heißt, dass kein Schreibaufruf an das Ziel ging, etwa weil sich eine Referenz nicht auflösen ließ.
   `REJECTED` verlangt den Nachweis, dass das Ziel durch diesen Aufruf nichts geändert hat. Jeder Zweifel, auch eine
   Zeitüberschreitung nach dem Absenden, ist `UNKNOWN`.
@@ -5166,8 +5392,9 @@ ApprovalRule {
 
 - `purposes` nennt die zulässigen Zwecke und ist nicht leer.
 - `authentication` gilt beim Antrag für die beantragende Person und bei Herausgabe und Sitzung für den Empfänger; bei
-  einem Workload tritt sein Nachweis an ihre Stelle. `AuthenticationRequirement` ist der Typ aus `SPEC-077`; eines der
-  genannten Verfahren genügt, die Liste ist nicht leer.
+  einem Workload tritt sein Nachweis an ihre Stelle: `method` ist dann das Nachweisprofil aus `proof` (`SPEC-135`), und
+  das Alter zählt ab dessen Prüfzeitpunkt. `AuthenticationRequirement` ist der Typ aus `SPEC-077`; eines der genannten
+  Verfahren genügt, die Liste ist nicht leer.
 - Jede `GrantCondition` entspricht der gleichnamigen Fähigkeit, `MFA` der Fähigkeit `MFA_ENFORCEMENT` und
   `RIGHTS_BOUNDED` der Fähigkeit `RIGHTS_OBSERVATION` an jeder Bindung des Grants (LH-FA-05.a). `MFA` meint die
   Durchsetzung am Ziel, nicht die Anmeldung bei der Anwendung.
@@ -5637,8 +5864,9 @@ PamRightsReader { read(call: RightsCall): RightsResult }
 RightsCall {
   instance: InstanceView, secrets: SecretRef, scope: BindingScope, class: Text, query: RightsQuery, cursor: Text?, deadline: Instant
 }
-RightsQuery = EFFECTIVE { accountKeys: Set<Text>, roles: Set<Text> } | LIST
+RightsQuery = EFFECTIVE { accountKeys: Set<Text>, roles: Set<Text> } | LIST | OWN_ACCOUNT { classes: List<ResourceClass> }
 RightsResult = PAGE { accounts: List<AccountView>, rights: List<EffectiveRight>, nextCursor: Text?, complete: Boolean, limits: List<RightsLimit> }
+             | OWN { rights: WITHIN | WIDER { rights: Set<Text> } | UNDETERMINED }
              | UNREADABLE { code: ErrorCode }
 AccountView { accountKey: Text, resourceKey: Text?, state: ACTIVE | DISABLED | UNDETERMINED }
 EffectiveRight {
@@ -5657,6 +5885,13 @@ RightsDecl { class: Text, known: Set<Text>, privileged: Set<Text>, paths: Set<Te
   `OBTAINABLE` ist ein Recht, das der Inhaber sich selbst verschaffen kann; es zählt wie `HELD`.
 - Die Operationen heißen `EFFECTIVE` und `LIST`. `EFFECTIVE` liefert jedes Recht aus `privileged` der genannten Inhaber.
   `LIST` liefert jedes Konto und jedes Recht aus `privileged` im Bereich, auch fremde.
+- `OWN_ACCOUNT` ist eine freiwillige dritte Operation und fragt nach dem Konto, mit dem der Adapter über `secrets`
+  arbeitet: ob seine Rechte im Ziel über `scope` und die Klassen und Felder in `classes` hinausreichen, auch an Objekten
+  außerhalb jeder Klasse der Bindung. Kennt der Adapter ein weiter reichendes Recht, ist die Antwort `WIDER`; kann er
+  sonst nicht alle Rechte des Kontos lesen, `UNDETERMINED`. Nur diese Operation ergibt `OWN`. Ohne zählenden Nachweis
+  für sie und bei `UNREADABLE` gilt das Ergebnis als `UNDETERMINED`. Für `RIGHTS_BOUNDED` und Bestandslauf zählt sie
+  nicht.
+- Tragen zwei Konten denselben `resourceKey`, ist dieser für LH-FA-01.a mehrdeutig (`RESOURCE_IDENTITY_AMBIGUOUS`).
 - Vollständig ist eine Antwort nur, wenn jede Seite gelesen, die letzte `complete = true` und `limits` leer ist.
 - Der Nachweis belegt je Weg mindestens: direktes Recht, verschachtelte Gruppe, übernommene Rolle, Delegation, ein
   Konto, das sich selbst Rechte geben kann, eine nicht lesbare Seite und ein fehlendes Leserecht des Adapters.
@@ -5750,6 +5985,49 @@ PrerequisiteView { name: Text, needId: UUID, status: PrerequisiteStatus, action:
   `action` die ausgelöste Maßnahme.
 - `unknown` nennt jeden Teil und jede Voraussetzung mit unbekanntem Stand. Der Empfänger sieht von einer Voraussetzung
   nur `name` und `state`.
+
+### SPEC-135 — Authentisierter Kontext
+
+Jeder Aufruf der Anwendung trägt ihn; PAM bildet daraus `ActingPerson` (`SPEC-034`) und `SubjectRef` (`SPEC-089`).
+
+```text
+CallerContext {
+  security: SecurityContext, personId: Text?, representedPersonId: Text?, method: Text, validUntil: Instant?
+}
+```
+
+- `SecurityContext` ist der Typ der BLF (`open-iam:SPEC-042`); sein `proof` nennt Verfahren, Prüfzeitpunkt, Ende und
+  Bindung des Nachweises (`open-iam:SPEC-547`). Mandant und `PrincipalRef` stammen allein daraus.
+- `personId` ist gesetzt, wenn eine Person handelt, sonst handelt ein technischer Dienst. `method` und `authenticatedAt`
+  aus `SecurityContext` misst PAM an `AuthenticationRequirement` (`SPEC-077`).
+- Bei einem technischen Dienst sind `proof` und `validUntil` Pflicht, außer bei der Identität der Anwendung selbst
+  (LH-FA-01.a, „Subjekte“); `validUntil` ist nicht später als das Ende in `proof`. Eine Wirkung, die der Dienst
+  anfordert, beginnt nur davor.
+- Ein Kontext mit einem Zeitpunkt in der Zukunft oder ohne Mandanten ist ungültig (`SUBJECT_PROOF_INVALID`). PAM
+  speichert ihn nicht; Nachweise nennen Verfahren und Zeitpunkt der Anmeldung und, wenn es sie gibt, `evidenceRef`.
+
+**Grenze:** Dass der Kontext echt ist, verantwortet die Anwendung. PAM prüft Vollständigkeit, Zeit und Übereinstimmung
+mit dem Vorgang.
+
+### SPEC-136 — Registrierte Ressource
+
+```text
+RegisteredResource {
+  tenantId: TenantId, registrationId: UUID, assetId: UUID, resource: ResourceRef, kind: ACCOUNT | ROLE | GROUP | OTHER,
+  targetIdentity: Text?, identitySource: BLF | PREVIEW | RIGHTS | IDENTIFY | null, readAt: Instant?,
+  state: VERIFIED | UNVERIFIED | CHANGED | ABSENT | ENDED, observedIdentity: Text?, changedAt: Instant?, decisions: List<IdentityDecision>,
+  registeredBy: ActingPerson?, registeredAt: Instant, endedBy: ActingPerson?, endedAt: Instant?
+}
+IdentityDecision { newIdentity: Text?, verdict: SAME | OTHER, decidedBy: ActingPerson, decidedAt: Instant }
+```
+
+- `assetId` ist die fachliche Kennung. Mehrere Registrierungen dürfen sie teilen, höchstens eine nicht beendete je
+  Bindung und Klasse. Je `resource` besteht höchstens eine nicht beendete Registrierung.
+- `targetIdentity` ist die stabile Kennung wie in `SPEC-036` und fehlt nur bei `UNVERIFIED`. `observedIdentity` nennt
+  bei `CHANGED` die abweichende. Einer begünstigten Person zeigt PAM beide Werte nicht.
+- `registeredBy` fehlt, wenn PAM selbst registriert hat. Eine Entscheidung wirkt, wenn zwei verschiedene Personen
+  dasselbe `verdict` zu derselben `newIdentity` abgegeben haben, beide nach `changedAt`, dem Zeitpunkt, zu dem PAM die
+  jetzige Abweichung festgestellt hat.
 
 ## 3. Defaults und Konstanten
 
@@ -5853,6 +6131,11 @@ auditiert, ohne Konfigurationswerte und Zugangsdaten.
 | `SPEC-132` | `PREREQUISITE_UNCONFIRMED` | Eine Voraussetzung außerhalb von PAM ist nicht oder nicht mehr aktuell bestätigt (LH-FA-19.a) | nicht bereit; keine neue Herausgabe oder Zulassung |
 | `SPEC-133` | `PREREQUISITE_LOST` | Eine bestätigte Voraussetzung besteht nachweislich nicht mehr | Bereitmeldung zurücknehmen; Maßnahme nach `onLost`; Eskalation |
 | `SPEC-134` | `PREREQUISITE_NOT_RELEASED` | Das Ende einer Voraussetzung ist nach `maxRevocationTime` nicht belegt | Eskalation; Entzug bleibt ausstehend |
+| `SPEC-137` | `RESOURCE_NOT_REGISTERED` | Vorgabe, Abbildung, Regel oder Antrag nennt eine nicht registrierte Ressource (LH-FA-01.a) | abgewiesen |
+| `SPEC-138` | `RESOURCE_IDENTITY_AMBIGUOUS` | Mehrere Objekte zum Schlüssel, oder eine andere nicht beendete Registrierung in Bindung und Klasse trägt die Kennung | nicht registriert; kein Zugang |
+| `SPEC-139` | `RESOURCE_IDENTITY_UNVERIFIED` | Stabile Kennung nie lesbar | kein Schreiben; bei einem Konto keine Herausgabe |
+| `SPEC-140` | `RESOURCE_IDENTITY_CHANGED` | Ressource trägt eine andere Kennung als registriert oder fehlt | nichts Neues; Eskalation; Entscheidung durch zwei Personen |
+| `SPEC-141` | `SUBJECT_PROOF_INVALID` | Kontext unvollständig, abgelaufen oder ungültig (LH-FA-01.a) | abgewiesen, ohne Aufruf des Ziels |
 
 ## 5. Metriken und Tracing-Felder
 
@@ -5911,3 +6194,4 @@ schärft, deklariert die ADR aufwärts in ihrem `Schärft:`-Feld
 | 2026-12-25 | Neustart, Restore und Wiederherstellungsprotokoll (LH-FA-17.a) |
 | 2026-12-25 | Effektive Rechte und Bestandsaufnahme (LH-FA-05.a, LH-FA-14.a) |
 | 2026-12-25 | Komposition und gemeinsame Bereitmeldung (LH-FA-19.a) |
+| 2026-12-25 | Ressourcen und Subjekte, Wege der Ausführung, Zielbindung und Fremdbestand (LH-FA-01.a, LH-FA-12.a, LH-FA-13.a) |

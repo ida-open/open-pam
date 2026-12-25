@@ -121,7 +121,7 @@ eine eigene Transaktion und wird bis zum Erfolg wiederholt; Entzüge laufen weit
 | `ARC-007` | Audit und Betriebssteuerung | Verkettete Nachweise samt Nachholen, Prüfen und Aufbewahren; Eskalation in Stufen; offene Vorgänge mit zulässigen Schritten; Betriebsgrenzen; Wiederherstellungsprotokoll, Vergleich beim Start und Abgleich nach einem Restore |
 | `ARC-008` | Provisionierungsanbindung | Übersetzt zwischen Kern und BLF-Provisionierung, entscheidet nicht |
 | `ARC-009` | Testkit | Simuliertes Ziel und Vertragstests für die PAM-Verträge eines Adapters |
-| `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Ressourcen und Zuordnung; effektive Rechte; Bestandsläufe und Befunde, Abweichungen und ihre Entscheidung; Übernahme vorhandener Ressourcen |
+| `ARC-016` | Ressourcen und Bestand | Subjekte, Konten, Zuordnung; Registrierung von Ressourcen und Prüfung ihrer Kennung; effektive Rechte; Bestandsläufe und Befunde, Abweichungen und ihre Entscheidung; Übernahme vorhandener Ressourcen |
 
 ## 2. Schichten und Constraints
 
@@ -591,6 +591,29 @@ sequenceDiagram
     Note over Reg: Fremdes ändert PAM nicht
 ```
 
+### Use-Case: LH-FA-01 — Ressource registrieren
+
+```mermaid
+sequenceDiagram
+    actor P as Berechtigte Person
+    participant Reg as Ressourcen und Bestand
+    participant Bind as Adapter- und Bindungsverwaltung
+    participant Src as BLF-Provisionierung oder Adapter
+    participant Audit as Audit und Betriebssteuerung
+    P->>Reg: Bindung, Klasse, Schlüssel, Art
+    Reg->>Bind: Bindung freigegeben, Ressource im Bereich?
+    Bind-->>Reg: ja
+    Reg->>Src: stabile Kennung lesen
+    Src-->>Reg: genau eine, mehrere oder nicht lesbar
+    alt eindeutig, oder der Adapter bietet kein Lesen an
+        Reg->>Audit: Registrierung festhalten
+        Reg-->>P: registriert, belegt oder ohne belegte Kennung
+    else mehrdeutig oder Lesen gescheitert
+        Reg-->>P: abgewiesen
+    end
+    Note over Reg: gibt keinen Zugang, Kennung wird regelmäßig neu gelesen
+```
+
 ### Use-Case: LH-FA-19 — Gemeinsam mit anderen Fachdomänen freigeben
 
 ```mermaid
@@ -639,6 +662,8 @@ sequenceDiagram
 | Ziel weicht vom Sollzustand ab | `ARC-016` meldet und legt Entscheidungen vor; nichts wird von selbst wiederhergestellt | Abweichung, Eskalation |
 | Empfänger darf im Ziel mehr als genehmigt, oder das ist nicht lesbar | `ARC-016` stellt es fest; ist die Begrenzung verlangt, stellt `ARC-004` nichts bereit und folgt bei einem laufenden Grant der Entzugsvorgabe | Befund, Eskalation, Code |
 | Bestandslauf unvollständig oder überfällig | `ARC-016` schließt nichts aus Fehlendem und eskaliert; Grants mit verlangter Begrenzung entstehen nicht neu | Alter und Umfang des Bestands, Code |
+| Ressource trägt eine andere Kennung als registriert | `ARC-016` meldet; `ARC-003` und `ARC-004` lassen nichts Neues zu, Laufendes bleibt bis zu seinem Ende oder Widerruf; zwei nicht begünstigte Personen entscheiden über die neue Kennung | Eskalation, Code |
+| Nachweis des Aufrufers fehlt, ist abgelaufen oder passt nicht zum Empfänger | `ARC-001` weist ab, bevor ein Ziel aufgerufen wird | Code, Audit |
 | Konto des Empfängers mehrdeutig oder nicht lesbar | `ARC-003` lässt keinen Grant entstehen, der ihm ein Recht gibt | Code |
 | Ressource fremd oder im Ziel durch eine gleichnamige ersetzt | `ARC-012` schreibt nicht; `ARC-016` meldet und führt die Übernahme durch zwei Personen | Exposition, Eskalation |
 | Kennung einer Ressource im Ziel verloren | `ARC-012` schreibt nicht; `ARC-016` meldet und zeigt einer berechtigten Person den erwarteten Wert | Exposition, Eskalation |
